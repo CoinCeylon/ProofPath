@@ -1,0 +1,709 @@
+% ProofPath -- UniHack 2026 project proposal
+% Compile with: xelatex proofpath-proposal.tex (run twice for references/TOC)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.2cm,top=2.4cm,bottom=2.4cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Inter}[Scale=0.94]
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+\usepackage{microtype}
+\linespread{1.18}
+
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\usepackage{booktabs,tabularx,array,longtable,multirow}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+\usepackage{needspace}
+
+% ---------- colours ----------
+\definecolor{ink}{HTML}{1E2A26}
+\definecolor{forest}{HTML}{214A3B}
+\definecolor{sage}{HTML}{E6EEE8}
+\definecolor{sagedark}{HTML}{5E7F6E}
+\definecolor{amber}{HTML}{C9871A}
+\definecolor{amberbg}{HTML}{FBF2E2}
+\definecolor{cardano}{HTML}{1F5FBF}
+\definecolor{cardanobg}{HTML}{E5EDF9}
+\definecolor{midnight}{HTML}{5B3FBF}
+\definecolor{midnightbg}{HTML}{ECE8F8}
+\definecolor{offchain}{HTML}{138A7E}
+\definecolor{offchainbg}{HTML}{E1F3F0}
+\definecolor{rulegray}{HTML}{C9D3CD}
+\definecolor{muted}{HTML}{5A6660}
+\color{ink}
+
+\hypersetup{colorlinks=true,linkcolor=forest,urlcolor=cardano,citecolor=forest}
+
+% ---------- headings ----------
+\titleformat{\section}{\needspace{9\baselineskip}\Large\bfseries\color{forest}}{\thesection}{0.8em}{}
+\titleformat{name=\section,numberless}{\Large\bfseries\color{forest}}{}{0em}{}
+\titleformat{\subsection}{\needspace{6\baselineskip}\large\bfseries\color{forest}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ink}}{}{0em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.4em}
+\titlespacing*{\subsubsection}{0pt}{0.8em}{0.2em}
+
+% ---------- header/footer ----------
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-10pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{muted}ProofPath \textperiodcentered{} UniHack 2026 proposal}
+\fancyhead[R]{\small\color{muted}Draft v1.0 \textperiodcentered{} 22 November 2026}
+\fancyfoot[C]{\small\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegray}\leaders\hrule height \headrulewidth\hfill}}
+
+% ---------- lists ----------
+\setlist{itemsep=0.2em,topsep=0.3em,parsep=0pt}
+\setlist[itemize]{leftmargin=1.3em,label={\color{sagedark}\textbullet}}
+\setlist[enumerate]{leftmargin=1.6em}
+
+% ---------- tables ----------
+\renewcommand{\arraystretch}{1.3}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\arrayrulecolor{rulegray}
+
+% ---------- boxes ----------
+\newtcolorbox{keybox}[1][]{enhanced,breakable,colback=sage,colframe=forest,boxrule=0pt,leftrule=3pt,arc=0pt,
+  left=10pt,right=10pt,top=7pt,bottom=7pt,fonttitle=\bfseries\color{forest},coltitle=forest,colbacktitle=sage,
+  title={#1},attach title to upper={\par\smallskip}}
+\newtcolorbox{glancebox}[1][]{enhanced,colback=sage,colframe=forest,boxrule=0pt,leftrule=3pt,arc=0pt,
+  left=10pt,right=10pt,top=7pt,bottom=7pt,fonttitle=\bfseries\color{forest},coltitle=forest,colbacktitle=sage,
+  title={#1},attach title to upper={\par\smallskip}}
+\newtcolorbox{warnbox}[1][]{enhanced,breakable,colback=amberbg,colframe=amber,boxrule=0pt,leftrule=3pt,arc=0pt,
+  left=10pt,right=10pt,top=7pt,bottom=7pt,fonttitle=\bfseries,coltitle=amber!70!black,
+  title={#1},attach title to upper={\par\smallskip}}
+
+\newcommand{\inv}[1]{\textbf{\color{forest}#1}}
+
+\captionsetup{font={small,color=muted},labelfont={bf,color=forest},justification=raggedright,singlelinecheck=false}
+
+\makeatletter
+\renewcommand*\l@section[2]{\addpenalty{\@secpenalty}\addvspace{0.15em}\setlength\@tempdima{1.8em}\begingroup\parindent\z@\rightskip\@pnumwidth\parfillskip-\@pnumwidth\leavevmode\bfseries\advance\leftskip\@tempdima\hskip-\leftskip #1\nobreak\leaders\hbox{$\m@th\mkern 6mu\color{rulegray}.\mkern 6mu$}\hfill\nobreak\hb@xt@\@pnumwidth{\hss #2}\par\endgroup}
+\makeatother
+\begin{document}
+
+% =================== TITLE PAGE ===================
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[forest] (current page.north west) rectangle ([yshift=-9.2cm]current page.north east);
+  \node[anchor=north west,text width=16cm,align=left] at ([xshift=2.2cm,yshift=-2.1cm]current page.north west)
+   {\color{sage}\small\bfseries UNIHACK 2026 \textperiodcentered{} PROJECT PROPOSAL \textperiodcentered{} HYBRID CARDANO + MIDNIGHT};
+  \node[anchor=north west,text width=16.5cm,align=left] at ([xshift=2.2cm,yshift=-3.0cm]current page.north west)
+   {\color{white}\fontsize{40}{44}\selectfont\bfseries ProofPath};
+  \node[anchor=north west,text width=16.5cm,align=left] at ([xshift=2.2cm,yshift=-4.75cm]current page.north west)
+   {\color{white}\fontsize{19}{24}\selectfont Verifiable custody for school transport};
+  \node[anchor=north west,text width=15.5cm,align=left] at ([xshift=2.2cm,yshift=-6.1cm]current page.north west)
+   {\color{sage}\normalsize Who has confirmed the handover? A tamper-proof chain of custody for every child, every school day, from the morning van to the adult who collects them.};
+\end{tikzpicture}
+
+\vspace*{7.9cm}
+
+{\small\color{muted}
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}Y@{}}
+Team & 404 Braincells \\
+University & Edith Cowan University (ECU) Sri Lanka \\
+Members & Hansaka Jayasuriya (team leader), Janitha Illankoon (lead developer), Danula Osanda \\
+Event & UniHack 2026 \textperiodcentered{} submission deadline 14 December 2026, 12:00 noon \\
+Status & Draft v1.0, 22 November 2026. Project name as registered: ProofPath. \\
+\end{tabularx}}
+
+\vspace{0.2cm}
+{\footnotesize\color{muted} All amounts are on test networks; no real funds are used. Figures marked as targets or assumptions are to be validated in the pilot.}
+
+\vspace{0.4cm}
+
+\begin{glancebox}[At a glance]
+\small
+\begin{tabularx}{\linewidth}{@{}L{2.6cm}Y@{}}
+\textbf{Problem} & A Sri Lankan school child changes hands up to four times a day: guardian, van driver, school, driver, guardian. No shared record says who confirmed each handover. When something goes wrong, the driver, the school and the family each hold a partial account that nobody can verify, and each has a reason to blame the others. \\
+\textbf{Solution} & A web app in which every handover is confirmed by the \emph{two adults who see the child change hands}, using a co-presence handshake between their phones. A real-time coordinator raises alarms when a confirmation is missing. At the end of each day the signed records are sealed on Cardano, and private details and credentials are handled on Midnight. \\
+\textbf{Why a chain} & Once a day's handovers are sealed, no single party (not the driver, the school, the operator, or us) can alter or delete the record, and every seal carries signatures from independent roles. Many vans serve several schools, so there is no natural owner for a shared database. \\
+\textbf{Evidence plan} & A live field test of the mechanics on ECU Sri Lanka's two university buses with consenting adult volunteers, plus an interview and dismissal observation at a partner school. Testnets only. \\
+\textbf{Boundary} & The system proves \emph{who confirmed} a handover. It does not prove a child is safe. Staff still verify the physical event and investigate missing children. \\
+\end{tabularx}
+\end{glancebox}
+
+\vspace{0.2cm}
+\setcounter{tocdepth}{1}
+{\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+
+% =================== 1. PROBLEM ===================
+\section{The problem}
+
+Private school vans are a central part of the school day for many Sri Lankan families. In a typical day a child is handed over four times: from a guardian to the van driver in the morning, from the driver to the school, from the school back to the driver, and from the driver to a guardian or another authorised adult at the home stop.
+
+Today these handovers are verbal and visual. Coordination happens over phone calls and WhatsApp groups. GPS trackers, where they exist, answer \emph{where the van is}, not \emph{who has the child}. That leaves three gaps:
+
+\begin{enumerate}
+  \item \textbf{No shared record.} When a child is not where they are expected to be, nobody can establish quickly and reliably who last confirmed receiving them.
+  \item \textbf{Conflicting incentives.} After an incident, the driver, the school and the family each have reasons to describe events in their own favour. Any record held by one of them can be questioned by the others.
+  \item \textbf{No natural owner.} Many vans serve two to four schools on one route, and an operator may run several vans. No single school owns the route, so a database run by any one party is a record the others must simply trust.
+\end{enumerate}
+
+The scale of the problem, typical route structures, and how schools currently manage dismissal are \textbf{assumptions to be validated} through the partner-school interview and observation (Section~\ref{sec:pilot}).
+
+% =================== 2. USERS ===================
+\section{Users and stakeholders}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}Y Y@{}}
+\toprule
+\textbf{Role} & \textbf{What they need} & \textbf{What they do in ProofPath} \\
+\midrule
+Guardian & To know their child was received, arrived and was collected, and to be alerted quickly if not. & Confirms the morning and home handovers; changes the plan and names a collector; receives alerts. \\
+Van driver / operator & Protection from unfair blame; a credible safety record that wins customers. & Confirms every handover with the other adult; runs the route in the app. \\
+School gate staff & A fast, reliable way to confirm a van's children at arrival and dismissal. & Confirms a van's list in one batched step after a visual headcount; releases children only per the current plan. \\
+Authorised collector & To collect a child when the usual arrangement changes, without exposing personal details more widely than necessary. & Presents a one-time collector credential at the gate or stop. \\
+Safeguarding lead (school) & A way to resolve discrepancies and an auditable history. & Reviews flagged cases. Every override is signed and visible to the guardian. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =================== 3. SOLUTION ===================
+\section{Solution overview}
+
+\subsection{The core model: the last confirmed holder}
+
+ProofPath tracks a single question for every child on today's roster: \emph{who is the last adult confirmed to have received this child?} Custody moves only through a handover that both the giving and the receiving adult confirm while physically together. The system enforces these invariants:
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{1.1cm}Y@{}}
+\toprule
+\inv{I1} & Every child on today's roster has exactly one last confirmed holder at any time. \\
+\inv{I2} & Custody changes only through a handover signed by both the giver and the receiver, created through a co-presence handshake (Section~\ref{sec:handshake}). \\
+\inv{I3} & \textbf{End-of-route sweep.} A trip cannot close while any child's last confirmed holder is still the driver. If the route's end time passes in this state, an alarm fires. This covers the case of a child left asleep in the van. \\
+\inv{I4} & The gate may release a child only while the last confirmed holder is the school, and only to an adult authorised by the \emph{current} plan version. \\
+\inv{I5} & Silence is never success. A confirmation missing past its time window raises an alarm from the server. \\
+\inv{I6} & A sealed record is never altered. Corrections and overrides are new, signed records that reference the original and are visible to the guardian. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{The school day: four handovers, two witnesses each}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  card/.style={draw=none,fill=sage,rounded corners=4pt,minimum width=3.65cm,minimum height=3.05cm,align=left,inner sep=7pt,text width=3.3cm,anchor=north west,execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
+  arr/.style={-{Stealth[length=6pt]},thick,sagedark}]
+\foreach \i/\t/\w/\h in {
+  0/H1 \textperiodcentered{} Morning boarding/Guardian $\rightarrow$ Driver/Holder becomes: driver,
+  1/H2 \textperiodcentered{} Arrival at school/Driver $\rightarrow$ Gate staff/Holder becomes: school,
+  2/H3 \textperiodcentered{} Afternoon boarding/Gate staff $\rightarrow$ Driver/Holder becomes: driver,
+  3/H4 \textperiodcentered{} At the home stop/Driver $\rightarrow$ Guardian or collector/Holder becomes: guardian}{
+  \node[card] (c\i) at (\i*4.22,0) {{\small\bfseries\color{forest}\t}\\[3pt]{\small \w}\\[3pt]{\footnotesize\color{muted}\h}};
+}
+\foreach \i/\j in {0/1,1/2,2/3}{ \draw[arr] ([xshift=1pt,yshift=-1.35cm]c\i.north east) -- ([xshift=-1pt,yshift=-1.35cm]c\j.north west); }
+\end{tikzpicture}
+\caption{Each handover is confirmed by the two adults who see the child change hands. H2 and H3 are confirmed per van in one batched step (Section~\ref{sec:gate}).}
+\label{fig:flow}
+\end{figure}
+
+The two witnesses at each handover are chosen to have \textbf{independent or opposing incentives}. The driver wants to show the job was done; the guardian has the strongest reason of anyone to report a problem; gate staff are independent of the van operator. A false record therefore needs two people with different interests to collude, which is outside what any technical system can prevent (Section~\ref{sec:boundary}).
+
+\subsection{No badge for the child}
+
+Earlier drafts gave each child a QR badge. We removed it. In the two-witness design the badge was never the security mechanism; the adults are. A badge only identified the child faster, and it introduced a cloning problem (a photo of a printed QR scans like the original) and a tracking identifier on the child's bag. Instead, the adults select the child from the van's roster in the app (name plus class or grade, so two children with the same name are not confused) and both sign. Signed QR badges and NFC challenge-response tags remain on the roadmap (Section~\ref{sec:roadmap}) for operators who want an extra factor.
+
+\subsection{The co-presence handshake}
+\label{sec:handshake}
+
+Without a badge, the main risk is a confirmation made without being present, for example a guardian tapping ``confirm'' from bed while a helper hands the child over. ProofPath prevents this with a handshake between the two adults' phones:
+
+\begin{enumerate}
+  \item The receiving adult's app displays a short-lived QR code containing a signed handover offer.
+  \item The handing-over adult scans it, checks the details on screen, and countersigns.
+  \item Both signatures over the same record are sent to the coordinator (or queued if offline).
+\end{enumerate}
+
+A QR code can only be scanned at close range, so both phones must be in the same place at the same time. Signatures use standard WebCrypto primitives (Ed25519 or ECDSA P-256). The protocol is ours; the cryptography is not.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Field in the signed offer} & \textbf{Attack it stops} \\
+\midrule
+\texttt{trip\_id} & Replaying Monday's handshake on Tuesday, or on a different trip. \\
+\texttt{phase} (H1--H4) & Reusing an arrival confirmation as a boarding confirmation. \\
+\texttt{child\_refs} (salted) & Swapping which children the record covers after signing. Salted per trip so references cannot be linked across days. \\
+\texttt{giver\_key}, \texttt{receiver\_key} & Signing on behalf of someone else; both keys must be registered for the right roles. \\
+\texttt{plan\_version} & Handing a child over under a plan that has since changed (for example, a revoked collector). \\
+\texttt{prev\_state\_hash} & Conflicting transitions: the handover must extend the child's current custody state, so a stale or forked update is rejected. \\
+\texttt{nonce} & Replaying the same QR code twice. \\
+\texttt{issued\_at}, \texttt{expires\_at} & Forwarding a photo of the code to someone elsewhere. The code expires after about 30 seconds. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Residual risk.} Two colluding adults could relay the code over a live video call within 30 seconds. Collusion between both witnesses is accepted as out of scope.
+
+\subsection{School gate: batched confirmation}
+\label{sec:gate}
+
+Confirming each child individually at a gate with hundreds of children in fifteen minutes is not realistic. At H2 and H3 the driver proposes the van's list, gate staff do a visual headcount, untick anyone missing, and sign the whole list once. Each child's custody updates individually, but the human effort is one signature per van.
+
+\subsection{Changing the plan: authorised collectors}
+
+A guardian can change today's plan, for example to say an aunt will collect the child from school. The coordinator increments the plan version. The driver's app shows ``hold boarding'' and the child stays under school supervision. The guardian issues a \textbf{one-time collector credential} on Midnight (Section~\ref{sec:midnight}). At the gate, staff check the person and their credential; the credential proves it is valid for this trip and this plan version without revealing more than necessary, and it cannot be reused or used after the plan changes again. Staff and collector then complete the handover with the normal handshake. If the reason is sensitive (for example illness), it is shared only with the family and designated staff.
+
+\subsection{Guardians without smartphones}
+
+Grandparents and domestic helpers often do the morning and home handovers. Fallback: the coordinator sends the guardian a one-time code by SMS, the driver enters it, and the record is marked as a \textbf{weaker attestation} (one device, not two). The safety-record proof (Section~\ref{sec:midnight}) counts these separately.
+
+% =================== 4. ARCHITECTURE ===================
+\section{Architecture}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  box/.style={rounded corners=4pt,align=left,inner sep=7pt,text width=#1,anchor=north west,execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}},
+  arr/.style={-{Stealth[length=6pt]},thick,muted},
+  lbl/.style={font=\scriptsize,text=muted}]
+\node[box=3.3cm,fill=offchainbg] (pwa) at (0,0) {{\bfseries\color{offchain}Web app (PWA)}\\[3pt]\footnotesize Guardian, driver, gate staff, collector, reviewer\\[2pt] Handshake and signing keys\\[2pt] Offline queue\\[2pt] In-app alarms on duty};
+\node[box=4.5cm,fill=sage,right=1.0cm of pwa.north east,anchor=north west] (coord) {{\bfseries\color{forest}Coordinator (off-chain)}\\[3pt]\footnotesize Real-time custody authority\\[2pt] Watchdog timers\\[2pt] Alerts: push, SMS, calls\\[2pt] End-of-day relayer (pays fees)\\[2pt] Midnight proof server};
+\node[box=4.2cm,fill=cardanobg,right=0.95cm of coord.north east,anchor=north west] (ada) {{\bfseries\color{cardano}Cardano (public)}\\[3pt]\footnotesize Credential registry\\[2pt] Trip-seal validator (Aiken)\\[2pt] Sealed trips: salted roots};
+\node[box=4.2cm,fill=midnightbg,below=1.0cm of ada.south west,anchor=north west] (mid) {{\bfseries\color{midnight}Midnight (private)}\\[3pt]\footnotesize Private custody state\\[2pt] One-time collector credentials\\[2pt] Safety-record proofs};
+\draw[arr] ([yshift=-1.1cm]pwa.north east) -- ([yshift=-1.1cm]coord.north west) node[midway,above,lbl]{signed};
+\draw[arr] ([yshift=-0.9cm]coord.north east) -- ([yshift=-0.9cm]ada.north west) node[midway,above,lbl]{seal};
+\draw[arr] ([yshift=-2.3cm]coord.north east) -- ([yshift=-0.9cm]mid.north west) node[midway,below left,lbl,xshift=4pt]{proofs};
+\draw[{Stealth[length=5pt]}-{Stealth[length=5pt]},thick,dashed,muted] (ada.south) -- (mid.north) node[midway,right,lbl,xshift=2pt]{attested handoff (2-of-3)};
+\end{tikzpicture}
+\caption{Real-time decisions happen off-chain; the chains provide the tamper-proof record, credentials and proofs.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Design decision: the chain is not on the real-time path}
+
+A gate release cannot wait for Midnight proof generation (seconds), an attested cross-chain handoff, and Cardano block inclusion (tens of seconds) at a busy dismissal. ProofPath therefore uses an \textbf{off-chain coordinator as the real-time authority} and the chains as the \textbf{tamper-proof audit and dispute layer}, written at the end of each day.
+
+\begin{warnbox}[The trade-off, stated plainly]
+Conflicting transitions are \emph{rejected} in real time by the coordinator, and \emph{detected} on-chain when the day is sealed. The coordinator operator is trusted for real-time availability and ordering. It is \emph{not} trusted for the content of the record: it cannot forge a handover, because every handover carries both witnesses' signatures, and each witness's device keeps a copy of what it signed. Once sealed, no one can change the record.
+\end{warnbox}
+
+\subsection{Web app (PWA)}
+
+The client is an installable progressive web app, not a native app. A link or QR code is enough to install it, so drivers and volunteers can be onboarded in one afternoon with no app-store review, and one codebase serves every role. The Cardano and Midnight SDKs are TypeScript, so they fit naturally.
+
+\begin{itemize}
+  \item \textbf{Android first.} Most drivers will use budget Android phones; we test on one.
+  \item \textbf{Offline.} A service worker and IndexedDB queue signed events. Automatic background sync works on Chrome for Android; on iPhones the queue syncs when the app is next opened.
+  \item \textbf{Keys.} Signing keys are WebCrypto keys stored on the device. We request persistent storage and support \textbf{re-enrolment}: the school issues a new device key and revokes the old one. This also handles lost phones and staff turnover.
+  \item \textbf{No wallets.} Users never see a wallet, a seed phrase or a token. The coordinator's relayer submits transactions and pays fees.
+  \item \textbf{On-duty mode.} Drivers and gate staff tap ``Start route'' or ``Start dismissal'', which unlocks in-app audio (browsers block audio until a user gesture) and holds a Screen Wake Lock so the app is not suspended mid-route.
+\end{itemize}
+
+\subsection{Cardano layer: enforcement and the public record}
+
+\begin{itemize}
+  \item \textbf{Credential registry.} Each driver, gate-staff device key and school key is represented by a credential token minted under the issuing school's policy. Revocation burns the token. Validators read the registry through reference inputs (CIP-31), so many transactions can consult it concurrently.
+  \item \textbf{Trip-seal validator (Aiken).} At the end of the day, the relayer submits one transaction per van containing each trip's seal. For each trip, the validator checks:
+  \begin{enumerate}
+    \item each handover root is signed by keys holding valid credentials for the \emph{two different roles} required by that phase;
+    \item the transaction falls within the day's validity range;
+    \item the giver's root and the receiver's root for each phase \textbf{match}. If they do, the trip is sealed as \texttt{Complete}; if not, it is sealed as \texttt{Discrepancy} with the mismatching salted references;
+    \item the sealed output goes to a script from which it can never be spent, so a seal is permanent.
+  \end{enumerate}
+  \item \textbf{A mismatch is recorded, not rejected.} If the validator simply rejected mismatched seals, a driver who preferred no record would benefit from causing one. Instead, if one side never submits, the coordinator seals the other side's attestation as \texttt{Incomplete} after the deadline.
+  \item \textbf{Privacy on a public chain.} Only salted Merkle roots and outcomes are published. Salts are fresh per trip, so roots from different days cannot be linked to the same child. All writes are batched at the end of the day, so the chain does not reveal a van's real-time schedule.
+\end{itemize}
+
+\subsection{Midnight layer: private state and proofs}
+\label{sec:midnight}
+
+\begin{itemize}
+  \item \textbf{Private custody state.} Each child's custody state and plan version are held privately, with only commitments on the Midnight ledger.
+  \item \textbf{One-time collector credential} (core deliverable). The collector proves:
+  \begin{quote}\small
+  ``I know the secret for a credential committed in the authorised-collector set of this trip's \emph{current} plan version, and the one-time tag derived from my secret, this trip and this plan version has not been used.''
+  \end{quote}
+  A screenshot, an old credential or a credential from a superseded plan fails. The tag differs per trip and plan, so collections cannot be linked across days.
+  \item \textbf{Safety-record proof} (stretch goal). Exact handover times are kept private, because publishing them would reveal route schedules. A van operator proves:
+  \begin{quote}\small
+  ``Over the handover events committed under my sealed trip roots for this month, at least $p\%$ of handovers completed within their windows, and no child remained with the driver after the route ended.''
+  \end{quote}
+  The proof reveals no timestamps, routes or child references. Parents can compare operators on a proven record. A public chain alone cannot do this without exposing the timing data.
+  \item \textbf{Fees.} Midnight transactions consume DUST, generated by holding NIGHT. The coordinator's operator (school or van operator) holds NIGHT, so users never manage tokens and fees are predictable.
+  \item \textbf{Proof server trust.} Midnight proofs are generated by a proof server that needs Docker and several GB of RAM, which a phone cannot run. The proof server runs on the coordinator, which therefore \emph{sees the proof inputs}. Privacy is guaranteed against the public, other schools, other operators and drivers; it is \textbf{not} guaranteed against the coordinator operator, who already holds the roster. We state this openly.
+\end{itemize}
+
+\subsection{Cross-chain attested handoff}
+\label{sec:handoff}
+
+There is no trustless bridge between Midnight and Cardano that we can build in this timeframe. Where data must cross (sealed roots into Midnight for the safety-record proof, or a Midnight result referenced on Cardano), \textbf{agreed independent parties} verify the confirmed result on one chain and co-sign the matching action on the other, bound to the exact trip, round and values. We propose a 2-of-3 set: the school, the van operator, and an independent party such as the school's parent association. \textbf{Limits:} two colluding attesters can misreport, and a required attester can delay. This boundary is shown in the demo and documentation.
+
+% =================== 5. WHY BLOCKCHAIN ===================
+\section{Why a blockchain? The honest answer}
+
+Most of ProofPath could be built on a conventional stack. A judge should ask why it is not, so we answer directly.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}YY@{}}
+\toprule
+\textbf{Need} & \textbf{Conventional stack} & \textbf{ProofPath} \\
+\midrule
+Tamper-evident log & Signed events plus a trusted timestamping service (RFC 3161) or a transparency log & Daily seals on Cardano; permanent outputs \\
+Private custody data & Encrypted database; only school and guardian hold keys & Private state on Midnight \\
+Collector pass & Guardian-signed one-time token, or anonymous credentials (e.g.\ BBS+) & Midnight credential with one-time tag \\
+Driver registry & A database owned by one authority & Credential tokens on Cardano, readable by anyone \\
+Proven safety record & Statistics computed and published by whoever holds the data & ZK proof over committed events \\
+\midrule
+\textbf{Who must be trusted} & The log operator not to rewrite or show different versions to different parties. Transparency logs need independent monitors, which nobody runs for school vans. & No single party, after sealing. In real time, the coordinator, for availability and ordering only. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{keybox}[Our answer]
+A conventional stack can provide signatures and encryption. What it cannot provide cheaply is a \textbf{neutral witness}: in a market where the school, the operator and the family each have reasons to distrust whoever runs the log, and where one van serves several schools, a public chain is the cheapest place to put a record that none of them controls. The safety-record proof adds something a database cannot easily offer: a verifiable claim about private data, without trusting whoever computed it.
+\end{keybox}
+
+% =================== 6. ALERTS ===================
+\section{Alerts and notifications}
+
+\subsection{Alert tiers}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{0.8cm}L{4.2cm}L{3.6cm}Y@{}}
+\toprule
+\textbf{Tier} & \textbf{Event} & \textbf{Channel} & \textbf{Notes} \\
+\midrule
+0 & Status in the app & In-app & Always available; free. \\
+1 & Routine: boarded, arrived, collected & Web push & Free. Occasional delay is acceptable. \\
+2 & \textbf{Critical:} missed window, list mismatch, end-of-route sweep failure & SMS + push; in-app alarm for on-duty roles & Requires acknowledgement. \\
+3 & Tier 2 not acknowledged within $N$ minutes & SMS to next contact, then an automated call repeated once & Repeated calls from the same number within a few minutes pass Do Not Disturb on many phones by default. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Costs scale with \emph{incidents}, not with usage. This also makes the false-alarm rate a cost metric.
+
+\subsection{Rules that matter more than the channel}
+
+\begin{enumerate}
+  \item \textbf{Missed-handover alarms come from the server.} The alarm concerns an event that \emph{did not} happen, so it cannot depend on the phone that failed to send it. The coordinator runs watchdog timers: ``no school confirmation for van 3 by 7:45'' fires on the server.
+  \item \textbf{An alert is not delivered until acknowledged.} Tier 2 requires a tap or an SMS reply; otherwise it escalates to tier 3.
+  \item \textbf{Routing follows custody.} A tier 2 alert goes first to the \emph{last confirmed holder} (who is accountable) and the \emph{expected receiver} (who noticed the absence), and the guardian is informed. A morning miss between van and school alerts the driver and the school; an afternoon miss at the home stop alerts the driver and the guardian or collector.
+\end{enumerate}
+
+\subsection{What web push can and cannot do}
+
+Web push delivers \textbf{real OS-level notifications}: the browser's push service wakes the app's service worker, which shows a notification in the system tray, even when the app is closed. On iPhones this requires the app to be added to the home screen on iOS 16.4 or later.
+
+\begin{itemize}
+  \item It plays the phone's default notification sound. Custom alarm sounds are not supported, and vibration patterns are unreliable, so we do not depend on them.
+  \item \texttt{requireInteraction} keeps a notification on screen; \texttt{tag} with \texttt{renotify} makes an updated alert sound again.
+  \item Nothing bypasses silent or Do Not Disturb mode. That is why tier 2 uses SMS and tier 3 uses repeated calls.
+  \item Critical pushes are sent with \texttt{Urgency: high} to reduce battery-saver delays. Subscriptions are checked on every app open and renewed if they have expired.
+\end{itemize}
+
+\textbf{Time-to-live.} If a phone is off, the push service stores a message for its TTL and then silently drops it. We set routine pushes to 30 minutes (a stale ``boarded'' message has no value, and the status remains in the app) and critical pushes to 6 hours. SMS remains the guaranteed channel for critical alerts because carriers store and forward messages. \emph{Example:} a guardian's phone is off from 1pm to 3pm. A routine push at 1:30 is dropped; a critical alert at 2:00 arrives by SMS when the phone reconnects, and in the meantime tier 3 has already escalated to the next contact and the school.
+
+% =================== 7. PRIVACY ===================
+\section{Privacy design}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.9cm}Y@{}}
+\toprule
+\textbf{Where} & \textbf{What is stored} \\
+\midrule
+Cardano (public) & Credential tokens for drivers and staff devices; per-trip salted Merkle roots; seal outcome (\texttt{Complete}, \texttt{Discrepancy}, \texttt{Incomplete}). No names, no child identifiers, no exact times. \\
+Midnight (private + commitments) & Custody state and plan versions as private state; collector credential commitments; one-time tags; safety-record proofs. \\
+Coordinator (off-chain) & Roster (names, classes), guardian contacts, plan details, event timestamps, alert logs. Encrypted at rest; access by role. \\
+User devices & Signing keys; copies of the user's own signed events. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Data minimisation.} Medical details, addresses and notes stay off-chain and are shared only with designated staff.
+  \item \textbf{Linkability.} Fresh salts per trip and end-of-day batching prevent building a pattern-of-life record from the public chain. A residual risk remains: the number and timing of daily seals per van are visible.
+  \item \textbf{Personal Data Protection Act No.~9 of 2022.} Children's data requires guardian consent and a clearly identified data controller (the school or operator running the coordinator). The pilot uses adult volunteers only (Section~\ref{sec:pilot}).
+  \item \textbf{Proof server.} As stated in Section~\ref{sec:midnight}, the coordinator operator sees Midnight proof inputs.
+\end{itemize}
+
+% =================== 8. SECURITY ===================
+\section{Security: threat model}
+
+\begin{center}\small
+\begin{tabular}{@{}L{4.1cm}L{6.2cm}L{5.2cm}@{}}
+\toprule
+\textbf{Threat} & \textbf{Mitigation} & \textbf{Residual risk} \\
+\midrule
+Lazy or remote confirmation & Co-presence handshake; QR expires in about 30 s & Live relay by two colluding adults \\
+Driver ``boards'' a child who is not there & Guardian must countersign H1; school's H2 list must match & Guardian--driver collusion \\
+Driver withholds the day's submission & Coordinator seals the other side as \texttt{Incomplete} after the deadline & None for the record; real-time delay \\
+Backdated offline events & Signed timestamps cross-checked against both devices and sync time; flagged if inconsistent & Device clocks are claims, not facts \\
+Compromised gate device & Per-staff device keys; revocation by burning the credential; anomaly alerts & False confirmations until revoked \\
+Stale, screenshotted or revoked collector pass & One-time tag bound to trip and \emph{current} plan version & Revocation lag until the plan update propagates \\
+Insider override by a reviewer & Every override is a separate signed record, visible to the guardian, never replacing history & Malicious reviewer is detectable, not preventable \\
+Coordinator shows different states to different parties & Both witnesses sign; devices keep copies; daily seals compare independent roots & Real-time misinformation within one day \\
+Attester collusion & 2-of-3 independent attesters & Two colluding attesters \\
+Withheld signature (denial of service) & Watchdog alarms; manual safeguarding procedure & Operational disruption \\
+Alarm fatigue & Batched gate confirmation; tiered alerts; false-alarm rate tracked & Real alarms ignored if false alarms stay high \\
+Phone theft & Device key plus app PIN; re-enrolment and revocation & Short window before revocation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =================== 9. EDGE CASES ===================
+\section{Edge cases and responses}
+
+\begin{center}\small
+\begin{tabular}{@{}L{5.1cm}L{10.4cm}@{}}
+\toprule
+\textbf{Situation} & \textbf{Response} \\
+\midrule
+Expected child has no morning handover & Keep the entry open; call the family and driver; record a confirmed absence separately. \\
+Parent drops the child at school directly & Plan change to ``not travelling''; school confirms arrival from the guardian (a direct handover). \\
+Driver's list and gate staff's list differ & Seal as \texttt{Discrepancy}; tier 2 alert to driver and school; staff locate the child. \\
+Child still with the driver at route end & End-of-route sweep alarm (invariant I3); trip cannot close. \\
+No authorised collector at the home stop & Trip stays open with the driver; missed-pickup procedure; contact the family. \\
+Older child allowed to go home alone & Explicit \emph{self-release} permission in the plan, signed by the guardian; recorded as such, not as a missed pickup. \\
+Siblings & One collector credential can cover several children on the same plan. \\
+Route serving several schools & One trip, several gate teams; each school confirms only its own children. \\
+Van breaks down mid-route & Driver-to-driver handover recorded with the same handshake; both drivers need valid credentials. \\
+Substitute driver for the day & Operator issues a day credential; guardians are notified before boarding. \\
+Mass early dismissal (floods, strikes) & School issues a bulk plan change; drivers see the new schedule; normal handovers apply. \\
+Custody dispute or court order & Only guardians the school lists as authorised can change the plan; restricted adults are flagged to staff. \\
+Guardian without a smartphone & SMS one-time code entered by the driver; recorded as a weaker attestation. \\
+Offline device or dead phone & Manual safeguarding procedure; events reconciled on reconnection. \\
+Manual and digital records disagree & Case flagged; the safeguarding lead records a signed resolution; history preserved. \\
+Gate pickup races with boarding & One update wins in the coordinator; the other party is notified immediately. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =================== 10. BOUNDARY ===================
+\section{Safety boundary}
+\label{sec:boundary}
+
+\begin{warnbox}[What ProofPath does and does not guarantee]
+\textbf{Does:} prove who confirmed each handover, when they were together, and under which plan; raise alarms when a confirmation is missing; preserve a record that no single party can alter after sealing; prove an operator's record without exposing children's data.
+
+\textbf{Does not:} prove a child is physically safe; stop two colluding adults; replace staff checks, safeguarding procedures or emergency services.
+
+The pilot runs \textbf{alongside} existing procedures and never replaces them.
+\end{warnbox}
+
+% =================== 11. VIABILITY ===================
+\section{Viability and business model}
+
+\subsection{Who pays: hypotheses to validate}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.1cm}YY@{}}
+\toprule
+\textbf{Payer} & \textbf{Why they would pay} & \textbf{Risk} \\
+\midrule
+Van operators (primary) & A proven safety record and a listing in the public credential registry help win and keep customers. & Operators who prefer less accountability will not adopt voluntarily. \\
+Schools & Part of their safeguarding duty; reduces disputes at dismissal. & Budget and procurement cycles. \\
+Parents (add-on) & SMS alerts and a collector credential for a small monthly fee. & Willingness to pay unproven. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The interview at the partner school will test which of these is credible. The adoption path is one school and the operators serving it, with operators publicly listed as verified; expansion follows routes, since every additional school on a route increases the value of a neutral record.
+
+\subsection{Running costs}
+
+\begin{itemize}
+  \item \textbf{SMS.} Local gateways charge about LKR 0.50--0.64 per SMS~\cite{dialog,textlk}; international APIs cost several hundred times more~\cite{twilio}. Worst case, sending \emph{every} routine event by SMS: $4~\text{handovers} \times 22~\text{school days} = 88$ SMS per child per month, $\times$ LKR 0.64 $\approx$ \textbf{LKR 56 per child per month}. With tiering, routine events use free push and the actual figure is far lower.
+  \item \textbf{Cardano.} One transaction per van per day (all trips sealed together), about 200 per van per school year. Fees will be measured on testnet; mainnet is out of scope for the hackathon.
+  \item \textbf{Midnight.} DUST generated by NIGHT held by the operator; proof generation on the coordinator's server.
+  \item \textbf{Hosting.} One small server for the coordinator, proof server and relayer.
+\end{itemize}
+
+% =================== 12. PILOT ===================
+\section{Validation and pilot plan}
+\label{sec:pilot}
+
+\subsection{Field test on ECU Sri Lanka's buses (mechanics)}
+
+ECU Sri Lanka runs two university buses. Riders are adults, so this pilot cannot test guardian custody. It tests the \textbf{mechanics} with the same two-party flow: a rider and the driver confirm boarding and alighting with the handshake, and an end-of-day seal goes to Cardano testnet.
+
+\begin{itemize}
+  \item 3--5 days, approximately 2--8 December 2026, with consenting adult volunteers.
+  \item Testnet only; no real funds; pseudonymous IDs; no personal data beyond what volunteers consent to.
+  \item Runs alongside existing bus procedures and replaces nothing.
+  \item Request routed through the Software Engineering discipline lead, who encouraged ECU students to enter UniHack. In return, ECU receives a short report on boarding times.
+\end{itemize}
+
+\subsection{Partner school (problem validation)}
+
+No children's data is used. We ask for: (1) a 30-minute interview with the transport or gate coordinator; (2) permission to observe one afternoon dismissal, to test whether batched confirmation at the gate is realistic; (3) feedback on the flow and, ideally, a statement on whether they would trial it.
+
+\subsection{Metrics}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}Y L{4.0cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Target (to validate)} \\
+\midrule
+Handshake time per rider (scan, check, countersign) & $\le$ 10 s \\
+Batched gate confirmation per van & $\le$ 60 s \\
+Events lost (signed but never synced) & 0 \\
+Events created offline and synced later & Measured \\
+False alarms per bus per day & $\le$ 1 \\
+Tier 2 SMS delivery latency & $\le$ 60 s \\
+Web push delivery latency (Android, budget phone) & Measured \\
+Cardano testnet transactions and fees per day & Measured \\
+Midnight proof generation time on the coordinator & Measured \\
+Driver and staff feedback & Qualitative quotes \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =================== 13. SCOPE ===================
+\section{Hackathon scope}
+\label{sec:scope}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}Y@{}}
+\toprule
+\textbf{Build} & PWA with guardian, driver, gate staff, collector and reviewer roles; co-presence handshake; offline queue; coordinator with custody state, watchdog timers and tiered alerts (web push and SMS through a local gateway); Aiken trip-seal validator and credential registry on Cardano testnet; Compact collector credential contract on Midnight Preprod; end-of-day relayer. \\
+\textbf{Stretch} & Safety-record proof over a fixed small number of events; attested handoff with three demo attesters. \\
+\textbf{Simulated} & Tier 3 automated calls; multi-school routes in the demo data. \\
+\textbf{Out of scope} & Mainnet deployment; NFC badges; native apps; payments. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Three-minute demo script}
+
+\begin{enumerate}
+  \item Morning: guardian and driver complete the handshake; the guardian receives a push.
+  \item School: the driver proposes the list; gate staff untick one child; the trip is flagged and a tier 2 alert fires.
+  \item Plan change: the guardian names a collector; the driver sees ``hold boarding''; a screenshot of the credential is rejected; the real one works.
+  \item End of route: one child is left with the driver; the sweep alarm fires and the trip cannot close.
+  \item End of day: seals appear on Cardano testnet, one \texttt{Complete} and one \texttt{Discrepancy}; an attempt to seal with two signatures from the same role is rejected by the validator.
+\end{enumerate}
+
+% =================== 14. TIMELINE ===================
+\section{Timeline to submission}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}Y@{}}
+\toprule
+\textbf{Dates (2026)} & \textbf{Work} \\
+\midrule
+22--24 Nov & Toolchains on both chains; hello-world contracts deployed; design locked; pilot requests sent to ECU and the school. \\
+25 Nov -- 1 Dec & PWA, handshake, coordinator, Aiken validator and registry. \\
+26 Nov -- 4 Dec & Compact collector credential (in parallel). \\
+2--8 Dec & ECU bus field test; school interview and dismissal observation. \\
+5--10 Dec & Alert tiers and watchdog; attested handoff; safety-record proof (stretch). \\
+9--12 Dec & Metrics write-up, threat model document, README and documentation, demo video. \\
+13 Dec & Buffer; target submission. \\
+14 Dec, 12:00 & Official deadline. \\
+17 Dec & Finale, University of Kelaniya. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =================== 15. TEAM ===================
+\section{Team and roles}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.2cm}Y@{}}
+\toprule
+\textbf{Member} & \textbf{Responsibilities} \\
+\midrule
+Janitha Illankoon & Lead developer: PWA, coordinator, Aiken validator, Compact contracts, relayer. \\
+Hansaka Jayasuriya (team leader) & Threat model, security testing of the PWA and coordinator (ZAP/Burp), pilot coordination with ECU. \\
+Danula Osanda & School interview and observation, documentation, demo video, pitch. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =================== 16. ASSUMPTIONS ===================
+\section{Assumptions}
+
+\begin{center}\small
+\begin{tabular}{@{}L{0.8cm}L{7.6cm}L{7.0cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Assumption} & \textbf{How we validate it} \\
+\midrule
+A1 & Drivers, gate staff and most guardians have an Android smartphone with mobile data most of the day. & School interview; ECU pilot device survey. Fallback: SMS codes. \\
+A2 & Schools can assign gate staff to do one batched confirmation per van at arrival and dismissal. & Dismissal observation. \\
+A3 & A school or operator is willing to run the coordinator and be the data controller. & School interview. \\
+A4 & Three independent attesters can be found; at least two are honest. & Interview; documented as a trust assumption. \\
+A5 & Two independent adults at a handover do not collude. & Accepted residual risk. \\
+A6 & Local SMS costs about LKR 0.50--0.64 per message. & Gateway pricing; pilot invoices. \\
+A7 & Testnet behaviour approximates mainnet latency; fees are measured, not assumed. & Pilot measurements. \\
+A8 & No child personal data is stored on-chain; guardian consent satisfies the Personal Data Protection Act for the coordinator's records. & Review with the school; legal advice before any real deployment. \\
+A9 & The coordinator operator may see Midnight proof inputs. & Documented trust boundary. \\
+A10 & Device clocks are approximately correct; offline timestamps are treated as claims. & Cross-check against sync times in the pilot. \\
+A11 & Van operators are a credible primary payer. & School interview; operator conversation. \\
+A12 & Midnight and Cardano testnets and toolchains remain usable through December, despite recent version changes. & Pin versions; check the compatibility matrix weekly. \\
+A13 & ECU approves the bus field test within about one week. & Request sent 23 November. Fallback: a staged test with volunteers on campus. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =================== 17. RISKS ===================
+\section{Risks and limitations}
+
+\begin{itemize}
+  \item \textbf{Toolchain churn.} Midnight's ledger 9 upgrade on 6 November 2026 changed toolchain and proof server versions, and Preprod and mainnet currently use different versions~\cite{midnight-install}. Mitigation: pin versions to Preprod's compatibility matrix.
+  \item \textbf{Cross-chain trust.} The attested handoff is not trustless (Section~\ref{sec:handoff}).
+  \item \textbf{Adoption.} Operators who benefit from vagueness may resist. Mitigation: parents and schools choosing verified operators.
+  \item \textbf{Collusion and the physical world.} The record proves confirmations, not physical events (Section~\ref{sec:boundary}).
+  \item \textbf{Alarm fatigue.} If false alarms stay high, people will ignore real ones. Tracked as a pilot metric.
+  \item \textbf{Scope.} One main developer for about three weeks. Mitigation: the scope table in Section~\ref{sec:scope}, with the safety-record proof as a stretch goal.
+\end{itemize}
+
+% =================== 18. ROADMAP ===================
+\section{Roadmap beyond the hackathon}
+\label{sec:roadmap}
+
+\begin{itemize}
+  \item \textbf{Optional badges:} signed QR (stops forged badges) and NFC challenge-response tags such as NTAG~424 DNA (stops cloned badges) for operators who want an extra factor.
+  \item \textbf{Client-side proving} as Midnight tooling matures, removing the coordinator's view of proof inputs.
+  \item \textbf{Operator marketplace:} parents choose operators by proven safety record.
+  \item \textbf{Other custody chains} with the same shape: school excursions, day care, hospital patient transfers.
+\end{itemize}
+
+% =================== 19. OPEN DECISIONS ===================
+\section{Open decisions}
+
+\begin{enumerate}
+  \item Primary payer (operators, schools or parents), after the school interview.
+  \item Who runs the coordinator in a real deployment: school, operator, or a neutral third party.
+  \item The attester set for the cross-chain handoff.
+  \item Values for alarm windows and the acknowledgement timeout $N$, set from pilot data.
+\end{enumerate}
+
+% =================== REFERENCES ===================
+\begin{thebibliography}{9}\small
+\bibitem{unihack} CoinCeylon. \emph{UniHack 2026: rules, judging criteria and timeline.} \url{https://www.coinceylon.com/unihack2026/}
+\bibitem{midnight-install} Midnight Network. \emph{Install the toolchain} and \emph{Lace wallet} guides. \url{https://docs.midnight.network/getting-started/installation}
+\bibitem{midnight-tokens} Midnight Network. \emph{Tokens on Midnight: NIGHT and DUST.} \url{https://docs.midnight.network/tokens/overview}
+\bibitem{cardano-eutxo} Cardano Developer Portal. \emph{The Extended UTXO Model} and \emph{Write a Validator.} \url{https://developers.cardano.org/docs/developers/curriculum/fundamentals/core-concepts/eutxo/}
+\bibitem{aiken} Aiken. \emph{Language tour: validators.} \url{https://aiken-lang.org/language-tour/validators}
+\bibitem{dialog} Sent.dm. \emph{Sri Lanka SMS pricing} (Dialog, Mobitel, Hutch rates). \url{https://www.sent.dm/resources/sri-lanka-sms-pricing}
+\bibitem{textlk} Text.lk. \emph{SMS gateway Sri Lanka.} \url{https://text.lk/}
+\bibitem{twilio} Twilio. \emph{SMS pricing for Sri Lanka.} \url{https://www.twilio.com/sms/pricing/lk}
+\bibitem{mdn} MDN Web Docs. \emph{Push API} and \emph{Screen Wake Lock API.} \url{https://developer.mozilla.org/en-US/docs/Web/API/Push_API}
+\end{thebibliography}
+
+\end{document}

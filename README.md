@@ -4,7 +4,7 @@
 
 > Who has confirmed the handover? A tamper-proof chain of custody for every child, every school day, from the morning van to the adult who collects them.
 
-ProofPath is a UniHack 2026 project from Edith Cowan University (ECU) Sri Lanka, built on a hybrid **Cardano + Midnight** design.
+ProofPath is a UniHack 2026 project by team **404 Braincells** from Edith Cowan University (ECU) Sri Lanka, built on a hybrid **Cardano + Midnight** design.
 
 > [!NOTE]
 > **Status: early draft.** The project is at the proposal stage. Read the full proposal: [docs/proofpath-proposal-draft-v1.0.pdf](docs/proofpath-proposal-draft-v1.0.pdf) (Draft v1.0, 22 November 2026). No code has been written yet. Everything runs on test networks only; no real funds are used.
@@ -99,8 +99,8 @@ ProofPath **does not** prove a child is physically safe, stop two colluding adul
 | Member | Responsibilities |
 |---|---|
 | Janitha Illankoon | Lead developer: PWA, coordinator, Aiken validator, Compact contracts, relayer |
-| [Team leader] | Threat model, security testing, pilot coordination with ECU |
-| [Member 3] | School interview and observation, documentation, demo video, pitch |
+| Hansaka Jayasuriya (team leader) | Threat model, security testing, pilot coordination with ECU |
+| Danula Osanda | School interview and observation, documentation, demo video, pitch |
 
 ## Documents
 
