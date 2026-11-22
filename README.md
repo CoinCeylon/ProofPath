@@ -1,4 +1,4 @@
-# ProofPath (Project Proposal)
+# ProofPath.
 
 **Verifiable custody for school transport.**
 
