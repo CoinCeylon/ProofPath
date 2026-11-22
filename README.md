@@ -102,6 +102,26 @@ ProofPath **does not** prove a child is physically safe, stop two colluding adul
 | Hansaka Jayasuriya (team leader) | Threat model, security testing, pilot coordination with ECU |
 | Danula Osanda | School interview and observation, documentation, demo video, pitch |
 
+## Contributing
+
+> [!IMPORTANT]
+> **Don't edit the proposal files directly.** `docs/proofpath-proposal.tex` and the PDF are maintained by Janitha only. A PDF can't be merged, so two people editing it at once means one person's work gets lost.
+
+**To suggest a change to the proposal**, [open an issue](https://github.com/JanithaIllankoon/ProofPath/issues/new) instead:
+
+1. Give it a short title, for example `proposal: clarify the end-of-route sweep`.
+2. Say which section or page it's about.
+3. Describe the change. Paste the new wording if you've written it.
+
+Janitha will review it, update the LaTeX source, rebuild the PDF and close the issue.
+
+**For anything else** (the README, code, other files), use a pull request:
+
+1. Run `git pull` to get the latest version.
+2. Create a branch: `git checkout -b short-description`.
+3. Commit your changes and `git push -u origin short-description`.
+4. Open a pull request on GitHub. Janitha will review and merge it.
+
 ## Documents
 
 - [Project proposal, Draft v1.0](docs/proofpath-proposal-draft-v1.0.pdf): full design, threat model, edge cases, pilot plan, assumptions and open decisions
