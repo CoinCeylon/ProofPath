@@ -305,7 +305,7 @@ The client is an installable progressive web app, not a native app. A link or QR
 \begin{itemize}
   \item \textbf{Android first.} Most drivers will use budget Android phones; we test on one.
   \item \textbf{Offline.} A service worker and IndexedDB queue signed events. Automatic background sync works on Chrome for Android; on iPhones the queue syncs when the app is next opened.
-  \item \textbf{Keys.} Signing keys are WebCrypto keys stored on the device. We request persistent storage and support \textbf{re-enrolment}: the school issues a new device key and revokes the old one. This also handles lost phones and staff turnover.
+  \item \textbf{Keys.} Signing keys are WebCrypto keys stored on the device. We request persistent storage and support \textbf{re-enrolment}: the credential's issuer (the van operator for drivers, the school for gate staff) issues a new device key and revokes the old one. This also handles lost phones and staff turnover.
   \item \textbf{No wallets.} Users never see a wallet, a seed phrase or a token. The coordinator's relayer submits transactions and pays fees.
   \item \textbf{On-duty mode.} Drivers and gate staff tap ``Start route'' or ``Start dismissal'', which unlocks in-app audio (browsers block audio until a user gesture) and holds a Screen Wake Lock so the app is not suspended mid-route.
 \end{itemize}
@@ -313,7 +313,7 @@ The client is an installable progressive web app, not a native app. A link or QR
 \subsection{Cardano layer: enforcement and the public record}
 
 \begin{itemize}
-  \item \textbf{Credential registry.} Each driver, gate-staff device key and school key is represented by a credential token minted under the issuing school's policy. Revocation burns the token. Validators read the registry through reference inputs (CIP-31), so many transactions can consult it concurrently.
+  \item \textbf{Credential registry.} Each driver key is represented by a credential token minted under its van operator's policy, and each gate-staff device key and school key under the issuing school's policy. The validator accepts each role only from its matching policy, so an operator cannot create a gate-staff credential. Revocation burns the token. Validators read the registry through reference inputs (CIP-31), so many transactions can consult it concurrently.
   \item \textbf{Trip-seal validator (Aiken).} At the end of the day, the relayer submits one transaction per van containing each trip's seal. For each trip, the validator checks:
   \begin{enumerate}
     \item each handover root is signed by keys holding valid credentials for the \emph{two different roles} required by that phase;
