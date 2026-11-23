@@ -47,7 +47,7 @@
         <mxCell id="edge12" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.02663;entryY=0.66101;entryPerimeter=0;" edge="1" source="issuer" target="key" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge13" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.18784;entryY=0.89059;entryPerimeter=0;" edge="1" source="operator" target="subdriver" parent="1">
+        <mxCell id="edge13" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.00760;entryY=0.58682;entryPerimeter=0;" edge="1" source="operator" target="subdriver" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="edge14" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.10294;entryY=0.19612;entryPerimeter=0;" edge="1" source="operator" target="safety" parent="1">
@@ -221,7 +221,7 @@
         <mxCell id="edge52" style="endArrow=open;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;dashed=1;dashPattern=5 4;exitX=0.95315;exitY=0.28869;exitPerimeter=0;entryX=0.06699;entryY=0.75000;entryPerimeter=0;" edge="1" source="subdriver" target="registry" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="edge53" style="endArrow=open;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;dashed=1;dashPattern=5 4;exitX=0.06699;exitY=0.25000;exitPerimeter=0;entryX=0.95315;entryY=0.71131;entryPerimeter=0;" edge="1" source="subnotify" target="subdriver" parent="1">
+        <mxCell id="edge53" style="endArrow=open;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;dashed=1;dashPattern=5 4;exitX=0.00000;exitY=0.50000;exitPerimeter=0;entryX=1.00000;entryY=0.50000;entryPerimeter=0;" edge="1" source="subnotify" target="subdriver" parent="1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="edge54" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.82139;entryY=0.11698;entryPerimeter=0;" edge="1" source="mid" target="proof" parent="1">
@@ -272,6 +272,12 @@
               <mxPoint x="1270" y="1120" />
             </Array>
           </mxGeometry>
+        </mxCell>
+        <mxCell id="edge62" style="endArrow=none;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;exitX=1.00000;exitY=0.44118;exitPerimeter=0;entryX=0.00760;entryY=0.41318;entryPerimeter=0;" edge="1" source="issuer" target="approve" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge63" style="endArrow=open;endFill=0;startArrow=none;strokeColor=#171717;strokeWidth=1.35;rounded=0;noEdgeStyle=1;dashed=1;dashPattern=5 4;exitX=0.95315;exitY=0.28869;exitPerimeter=0;entryX=0.01704;entryY=0.62941;entryPerimeter=0;" edge="1" source="approve" target="registry" parent="1">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="parent" value="Guardian" style="shape=umlActor;fontFamily=Arial;fontColor=#111111;strokeColor=#171717;strokeWidth=1.5;fillColor=#FFFFFF;html=0;fontSize=18;verticalLabelPosition=bottom;verticalAlign=top;spacingTop=3;" vertex="1" parent="1">
           <mxGeometry x="77.0" y="229.0" width="50" height="68" as="geometry" />
@@ -409,7 +415,7 @@
           <mxGeometry x="1425.5" y="1381.5" width="333" height="77" as="geometry" />
         </mxCell>
         <mxCell id="subdriver" value="Issue or revoke a driver’s&#10;regular or day credential" style="ellipse;fontFamily=Arial;fontColor=#111111;strokeColor=#171717;strokeWidth=1.5;fillColor=#FFFFFF;html=0;whiteSpace=wrap;fontSize=19;" vertex="1" parent="1">
-          <mxGeometry x="291.5" y="1433.5" width="333" height="77" as="geometry" />
+          <mxGeometry x="291.5" y="1545.5" width="333" height="77" as="geometry" />
         </mxCell>
         <mxCell id="roots" value="Check role signatures&#10;and compare handover roots" style="ellipse;fontFamily=Arial;fontColor=#111111;strokeColor=#171717;strokeWidth=1.5;fillColor=#FFFFFF;html=0;whiteSpace=wrap;fontSize=19;" vertex="1" parent="1">
           <mxGeometry x="858.5" y="1443.5" width="333" height="77" as="geometry" />
@@ -431,6 +437,9 @@
         </mxCell>
         <mxCell id="subnotify" value="Notify guardians of the&#10;substitute driver" style="ellipse;fontFamily=Arial;fontColor=#111111;strokeColor=#171717;strokeWidth=1.5;fillColor=#FFFFFF;html=0;whiteSpace=wrap;fontSize=19;" vertex="1" parent="1">
           <mxGeometry x="858.5" y="1543.5" width="333" height="77" as="geometry" />
+        </mxCell>
+        <mxCell id="approve" value="Approve or remove&#10;a van operator" style="ellipse;fontFamily=Arial;fontColor=#111111;strokeColor=#171717;strokeWidth=1.5;fillColor=#FFFFFF;html=0;whiteSpace=wrap;fontSize=19;" vertex="1" parent="1">
+          <mxGeometry x="291.5" y="1433.5" width="333" height="77" as="geometry" />
         </mxCell>
         <mxCell id="label28" value="«include»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
           <mxGeometry x="700.5" y="179.0" width="82" height="20" as="geometry" />
@@ -505,10 +514,10 @@
           <mxGeometry x="639" y="705" width="82" height="20" as="geometry" />
         </mxCell>
         <mxCell id="label52" value="«include»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="704" y="1408" width="82" height="20" as="geometry" />
+          <mxGeometry x="704" y="1463" width="82" height="20" as="geometry" />
         </mxCell>
         <mxCell id="label53" value="«extend»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
-          <mxGeometry x="704" y="1515" width="82" height="20" as="geometry" />
+          <mxGeometry x="700" y="1573" width="82" height="20" as="geometry" />
         </mxCell>
         <mxCell id="label56" value="«extend»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
           <mxGeometry x="1184" y="750" width="82" height="20" as="geometry" />
@@ -521,6 +530,9 @@
         </mxCell>
         <mxCell id="label59" value="«extend»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
           <mxGeometry x="649" y="417" width="82" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="label63" value="«include»" style="text;html=0;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=16;fillColor=#FFFFFF;strokeColor=none;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="696" y="1403" width="82" height="20" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

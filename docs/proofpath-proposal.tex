@@ -313,7 +313,7 @@ The client is an installable progressive web app, not a native app. A link or QR
 \subsection{Cardano layer: enforcement and the public record}
 
 \begin{itemize}
-  \item \textbf{Credential registry.} Each driver key is represented by a credential token minted under its van operator's policy, and each gate-staff device key and school key under the issuing school's policy. The validator accepts each role only from its matching policy, so an operator cannot create a gate-staff credential. Revocation burns the token. Validators read the registry through reference inputs (CIP-31), so many transactions can consult it concurrently.
+  \item \textbf{Credential registry.} Each driver key is represented by a credential token minted under its van operator's policy, and each gate-staff device key and school key under the issuing school's policy. The validator accepts each role only from its matching policy, so an operator cannot create a gate-staff credential. A school approves each van operator it works with by recording the operator's policy in the registry under the school's own policy. The validator accepts a driver credential only if its operator is approved by a school on that trip, and removing the approval invalidates all of that operator's driver credentials at once. Revocation burns the token. Validators read the registry through reference inputs (CIP-31), so many transactions can consult it concurrently.
   \item \textbf{Trip-seal validator (Aiken).} At the end of the day, the relayer submits one transaction per van containing each trip's seal. For each trip, the validator checks:
   \begin{enumerate}
     \item each handover root is signed by keys holding valid credentials for the \emph{two different roles} required by that phase;
