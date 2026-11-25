@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="5739" viewBox="0 0 1320 5739" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" fill="#000">
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="6043" viewBox="0 0 1320 6043" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif" fill="#000">
 <title id="title">ProofPath implementation and merge plan, 25–29 November 2026</title>
 <desc id="desc">Four custody handovers and the runtime architecture, followed by five daily integration milestones. Each day groups small implementation units by proposed owner and joins all three work lanes at a testable merge gate.</desc>
 <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#000"/></marker></defs>
-<rect width="1320" height="5739" fill="#fff"/>
+<rect width="1320" height="6043" fill="#fff"/>
 <g id="overview">
 <text x="48" y="77" font-size="52" font-weight="700">ProofPath</text>
 <text x="1272" y="70" font-size="23" font-weight="700" text-anchor="end">25–29 November 2026</text>
@@ -47,7 +47,7 @@
 <text x="882" y="507" font-size="17">Proof service → commitments and spent tags.</text>
 <rect x="866" y="541" width="406" height="76" fill="#fff" stroke="#000" stroke-width="1.4"/>
 <text x="882" y="569" font-size="20" font-weight="700">Cardano testnet</text>
-<text x="882" y="594" font-size="17">End-of-day relayer → salted trip seals.</text>
+<text x="882" y="594" font-size="17">Credential registry and daily trip seals.</text>
 <path d="M790 488H828 M828 405V579" fill="none" stroke="#000" stroke-width="1.4"/>
 <path d="M828 405H864" fill="none" stroke="#000" stroke-width="1.5" marker-end="url(#arrow)"/>
 <path d="M828 492H864" fill="none" stroke="#000" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -197,10 +197,10 @@
 <text x="48" y="2023" font-size="26" font-weight="700">26 NOV</text>
 <text x="194" y="2023" font-size="27" font-weight="700">Complete one signed handover on two phones</text>
 <g id="nov-26-janitha">
-<rect x="48" y="2046" width="392" height="617" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="2046" width="392" height="757" fill="#fff" stroke="#000" stroke-width="1.3"/>
 <rect x="48" y="2046" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
 <text x="64" y="2068" font-size="15" font-weight="700" fill="#fff">Janitha</text>
-<text x="64" y="2092" font-size="20" font-weight="700" fill="#fff">Signing &amp; registry adapter</text>
+<text x="64" y="2092" font-size="20" font-weight="700" fill="#fff">Signing, registry &amp; pass contract</text>
 <text x="64" y="2134" font-size="19" font-weight="700">Device signer</text>
 <text x="64" y="2159" font-size="17">Create a persistent PIN-unlocked device key.</text>
 <text x="64" y="2181" font-size="17">Test one Ed25519 signature vector in the</text>
@@ -224,9 +224,15 @@
 <text x="64" y="2601" font-size="17">Implement issuer mint, day credential, burn</text>
 <text x="64" y="2623" font-size="17">and school approval checks against fixtures.</text>
 <text x="64" y="2645" font-size="17">Queue the funded testnet run.</text>
+<path d="M64 2674h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="2694" font-size="19" font-weight="700">Compact collector contract</text>
+<text x="64" y="2719" font-size="17">Write the plan and pass commitments and the</text>
+<text x="64" y="2741" font-size="17">one-time tag circuit. Compile with the pinned</text>
+<text x="64" y="2763" font-size="17">toolchain, deploy to Preprod and publish the</text>
+<text x="64" y="2785" font-size="17">contract address in the API fixtures.</text>
 </g>
 <g id="nov-26-hansaka">
-<rect x="464" y="2046" width="392" height="617" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="464" y="2046" width="392" height="757" fill="#fff" stroke="#000" stroke-width="1.3"/>
 <rect x="464" y="2046" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
 <text x="480" y="2068" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
 <text x="480" y="2092" font-size="20" font-weight="700" fill="#fff">Keys, custody &amp; evidence API</text>
@@ -255,7 +261,7 @@
 <text x="480" y="2645" font-size="17">creation from mismatched claims.</text>
 </g>
 <g id="nov-26-danula">
-<rect x="880" y="2046" width="392" height="617" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="880" y="2046" width="392" height="757" fill="#fff" stroke="#000" stroke-width="1.3"/>
 <rect x="880" y="2046" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
 <text x="896" y="2068" font-size="15" font-weight="700" fill="#fff">Danula</text>
 <text x="896" y="2092" font-size="20" font-weight="700" fill="#fff">Device setup &amp; handover pages</text>
@@ -282,338 +288,365 @@
 <text x="896" y="2604" font-size="17">unanswered offer expires without moving</text>
 <text x="896" y="2626" font-size="17">custody.</text>
 </g>
-<path d="M244 2663v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 2663v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M1076 2663v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M244 2676h832" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 2676v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
-<rect x="48" y="2692" width="1224" height="79" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="2692" width="123" height="79" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="2737.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
-<text x="189" y="2720" font-size="19" font-weight="700">Device keys → enrolment &amp; evidence API → guardian, driver and gate pages</text>
-<text x="189" y="2747" font-size="17">Complete H1 and H4 with two phones. Untick one rider in each gate direction and retain two verifiable claims.</text>
-<rect x="48" y="2781" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="2781" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="2837.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">IF BLOCKED</text>
-<text x="189" y="2809" font-size="19" font-weight="700">Protect the two-phone route</text>
-<text x="189" y="2836" font-size="17">If network access or funding is still blocked, continue with labelled local adapters. Reserve 28 Nov for live integration and keep the 29 Nov</text>
-<text x="189" y="2858" font-size="17">rehearsal intact.</text>
+<path d="M244 2803v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 2803v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M1076 2803v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M244 2816h832" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 2816v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
+<rect x="48" y="2832" width="1224" height="79" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="2832" width="123" height="79" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="2877.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
+<text x="189" y="2860" font-size="19" font-weight="700">Device keys → enrolment &amp; evidence API → guardian, driver and gate pages</text>
+<text x="189" y="2887" font-size="17">Complete H1 and H4 with two phones. Untick one rider in each gate direction and retain two verifiable claims.</text>
+<rect x="48" y="2921" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="2921" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="2977.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">IF BLOCKED</text>
+<text x="189" y="2949" font-size="19" font-weight="700">Protect the two-phone route</text>
+<text x="189" y="2976" font-size="17">If network access or funding is still blocked, continue with labelled local adapters. Reserve 28 Nov for live integration and keep the 29 Nov</text>
+<text x="189" y="2998" font-size="17">rehearsal intact.</text>
 </g>
 <g id="nov-27">
-<path d="M48 2901H1272" fill="none" stroke="#000" stroke-width="2.4"/>
-<text x="48" y="2939" font-size="26" font-weight="700">27 NOV</text>
-<text x="194" y="2939" font-size="27" font-weight="700">Connect pickup, alarms and case resolution</text>
+<path d="M48 3041H1272" fill="none" stroke="#000" stroke-width="2.4"/>
+<text x="48" y="3079" font-size="26" font-weight="700">27 NOV</text>
+<text x="194" y="3079" font-size="27" font-weight="700">Connect pickup, alarms and case resolution</text>
 <g id="nov-27-janitha">
-<rect x="48" y="2962" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="2962" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="64" y="2984" font-size="15" font-weight="700" fill="#fff">Janitha</text>
-<text x="64" y="3008" font-size="20" font-weight="700" fill="#fff">Compact pass &amp; proof service</text>
-<text x="64" y="3050" font-size="19" font-weight="700">Collector key binding</text>
-<text x="64" y="3075" font-size="17">Collector creates a device-only signing key.</text>
-<text x="64" y="3097" font-size="17">Guardian verifies the collector and fingerprint.</text>
-<text x="64" y="3119" font-size="17">Bind the key, secret commitment, child set,</text>
-<text x="64" y="3141" font-size="17">location, trip and signed plan version.</text>
-<path d="M64 3171h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="3191" font-size="19" font-weight="700">Confirmation worker</text>
-<text x="64" y="3216" font-size="17">Submit the plan and pass commitments. Keep</text>
-<text x="64" y="3238" font-size="17">the pass pending until both confirm for the</text>
-<text x="64" y="3260" font-size="17">current version. Retry submissions by</text>
-<text x="64" y="3282" font-size="17">transaction ID.</text>
-<path d="M64 3312h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="3332" font-size="19" font-weight="700">Proof preparation</text>
-<text x="64" y="3357" font-size="17">After both commitments confirm, authenticate</text>
-<text x="64" y="3379" font-size="17">the collector’s phone over HTTPS and accept</text>
-<text x="64" y="3401" font-size="17">the circuit witness. Keep it in memory only and</text>
-<text x="64" y="3423" font-size="17">exclude request bodies from logs and traces.</text>
-<text x="64" y="3445" font-size="17">Discard it after proving.</text>
-<path d="M64 3475h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="3495" font-size="19" font-weight="700">Ready pass</text>
-<text x="64" y="3520" font-size="17">Verify membership and unused tag. Cache the</text>
-<text x="64" y="3542" font-size="17">proof and prepared spend by trip, version,</text>
-<text x="64" y="3564" font-size="17">location, child set, tag and collector key. Mark</text>
-<text x="64" y="3586" font-size="17">ready. Submit the spend only after signed</text>
-<text x="64" y="3608" font-size="17">pickup.</text>
+<rect x="48" y="3102" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="3102" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="64" y="3124" font-size="15" font-weight="700" fill="#fff">Janitha</text>
+<text x="64" y="3148" font-size="20" font-weight="700" fill="#fff">Pass proof service &amp; seal draft</text>
+<text x="64" y="3190" font-size="19" font-weight="700">Collector key binding</text>
+<text x="64" y="3215" font-size="17">Collector creates a device-only signing key.</text>
+<text x="64" y="3237" font-size="17">Guardian verifies the collector and fingerprint.</text>
+<text x="64" y="3259" font-size="17">Bind the key, secret commitment, child set,</text>
+<text x="64" y="3281" font-size="17">location, trip and signed plan version.</text>
+<path d="M64 3311h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="3331" font-size="19" font-weight="700">Confirmation worker</text>
+<text x="64" y="3356" font-size="17">Submit the plan and pass commitments. Keep</text>
+<text x="64" y="3378" font-size="17">the pass pending until both confirm for the</text>
+<text x="64" y="3400" font-size="17">current version. Retry submissions by</text>
+<text x="64" y="3422" font-size="17">transaction ID.</text>
+<path d="M64 3452h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="3472" font-size="19" font-weight="700">Proof preparation</text>
+<text x="64" y="3497" font-size="17">After both commitments confirm, authenticate</text>
+<text x="64" y="3519" font-size="17">the collector’s phone over HTTPS and accept</text>
+<text x="64" y="3541" font-size="17">the circuit witness. Keep it in memory only and</text>
+<text x="64" y="3563" font-size="17">exclude request bodies from logs and traces.</text>
+<text x="64" y="3585" font-size="17">Discard it after proving.</text>
+<path d="M64 3615h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="3635" font-size="19" font-weight="700">Ready pass</text>
+<text x="64" y="3660" font-size="17">Verify membership and unused tag. Cache the</text>
+<text x="64" y="3682" font-size="17">proof and prepared spend by trip, version,</text>
+<text x="64" y="3704" font-size="17">location, child set, tag and collector key. Mark</text>
+<text x="64" y="3726" font-size="17">ready. Submit the spend only after signed</text>
+<text x="64" y="3748" font-size="17">pickup.</text>
+<path d="M64 3778h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="3798" font-size="19" font-weight="700">Seal validator draft</text>
+<text x="64" y="3823" font-size="17">Write the Aiken trip-seal validator against</text>
+<text x="64" y="3845" font-size="17">the signed fixtures. Unit-test Complete,</text>
+<text x="64" y="3867" font-size="17">Discrepancy, Incomplete and a same-role</text>
+<text x="64" y="3889" font-size="17">double signature before the 28 Nov deploy.</text>
 </g>
 <g id="nov-27-hansaka">
-<rect x="464" y="2962" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="464" y="2962" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="480" y="2984" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
-<text x="480" y="3008" font-size="20" font-weight="700" fill="#fff">Pickup &amp; incident APIs</text>
-<text x="480" y="3050" font-size="19" font-weight="700">Plan and claim</text>
-<text x="480" y="3075" font-size="17">Verify signed, role-authorised plan edits and</text>
-<text x="480" y="3097" font-size="17">increment the version. A gate pickup holds H3.</text>
-<text x="480" y="3119" font-size="17">A home-stop collector keeps H3 boarding and</text>
-<text x="480" y="3141" font-size="17">replaces the H4 recipient.</text>
-<path d="M480 3171h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="3191" font-size="19" font-weight="700">Atomic redemption</text>
-<text x="480" y="3216" font-size="17">Recheck location, holder, live version, cached</text>
-<text x="480" y="3238" font-size="17">proof, unused tag and fresh collector</text>
-<text x="480" y="3260" font-size="17">signature. In one commit mark used, transfer</text>
-<text x="480" y="3282" font-size="17">custody and queue the prepared spend. Retry</text>
-<text x="480" y="3304" font-size="17">submission idempotently.</text>
-<path d="M480 3334h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="3354" font-size="19" font-weight="700">Case and close endpoints</text>
-<text x="480" y="3379" font-size="17">Return driver-held riders and block route close.</text>
-<text x="480" y="3401" font-size="17">Accept a reviewer-signed resolution as a new</text>
-<text x="480" y="3423" font-size="17">record visible to the guardian. Merge before</text>
-<text x="480" y="3445" font-size="17">the incident screens.</text>
-<path d="M480 3475h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="3495" font-size="19" font-weight="700">Watchdog and alerts</text>
-<text x="480" y="3520" font-size="17">Routine → push. Miss, mismatch or sweep →</text>
-<text x="480" y="3542" font-size="17">duty alarm, SMS and push to holder and</text>
-<text x="480" y="3564" font-size="17">receiver. Inform guardian. Timeout →</text>
-<text x="480" y="3586" font-size="17">next-contact SMS and simulated call.</text>
-<path d="M480 3616h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="3636" font-size="19" font-weight="700">Invite and acknowledgement API</text>
-<text x="480" y="3661" font-size="17">Redeem one invite against the intended</text>
-<text x="480" y="3683" font-size="17">collector key after guardian approval. Issue</text>
-<text x="480" y="3705" font-size="17">scoped SMS links. Consume each confirmed</text>
-<text x="480" y="3727" font-size="17">acknowledgement once and cancel the</text>
-<text x="480" y="3749" font-size="17">escalation timer.</text>
+<rect x="464" y="3102" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="464" y="3102" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="480" y="3124" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
+<text x="480" y="3148" font-size="20" font-weight="700" fill="#fff">Pickup &amp; incident APIs</text>
+<text x="480" y="3190" font-size="19" font-weight="700">Plan and claim</text>
+<text x="480" y="3215" font-size="17">Verify signed, role-authorised plan edits and</text>
+<text x="480" y="3237" font-size="17">increment the version. A gate pickup holds H3.</text>
+<text x="480" y="3259" font-size="17">A home-stop collector keeps H3 boarding and</text>
+<text x="480" y="3281" font-size="17">replaces the H4 recipient.</text>
+<path d="M480 3311h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="3331" font-size="19" font-weight="700">Atomic redemption</text>
+<text x="480" y="3356" font-size="17">Recheck location, holder, live version, cached</text>
+<text x="480" y="3378" font-size="17">proof, unused tag and fresh collector</text>
+<text x="480" y="3400" font-size="17">signature. In one commit mark used, transfer</text>
+<text x="480" y="3422" font-size="17">custody and queue the prepared spend. Retry</text>
+<text x="480" y="3444" font-size="17">submission idempotently.</text>
+<path d="M480 3474h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="3494" font-size="19" font-weight="700">Case and close endpoints</text>
+<text x="480" y="3519" font-size="17">Return driver-held riders and block route close.</text>
+<text x="480" y="3541" font-size="17">Accept a reviewer-signed resolution as a new</text>
+<text x="480" y="3563" font-size="17">record visible to the guardian. Merge before</text>
+<text x="480" y="3585" font-size="17">the incident screens.</text>
+<path d="M480 3615h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="3635" font-size="19" font-weight="700">Watchdog and alerts</text>
+<text x="480" y="3660" font-size="17">Routine → push. Miss, mismatch or sweep →</text>
+<text x="480" y="3682" font-size="17">duty alarm, SMS and push to holder and</text>
+<text x="480" y="3704" font-size="17">receiver. Inform guardian. Timeout →</text>
+<text x="480" y="3726" font-size="17">next-contact SMS and simulated call.</text>
+<path d="M480 3756h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="3776" font-size="19" font-weight="700">Invite and acknowledgement API</text>
+<text x="480" y="3801" font-size="17">Redeem one invite against the intended</text>
+<text x="480" y="3823" font-size="17">collector key after guardian approval. Issue</text>
+<text x="480" y="3845" font-size="17">scoped SMS links. Consume each confirmed</text>
+<text x="480" y="3867" font-size="17">acknowledgement once and cancel the</text>
+<text x="480" y="3889" font-size="17">escalation timer.</text>
 </g>
 <g id="nov-27-danula">
-<rect x="880" y="2962" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="880" y="2962" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="896" y="2984" font-size="15" font-weight="700" fill="#fff">Danula</text>
-<text x="896" y="3008" font-size="20" font-weight="700" fill="#fff">Collector &amp; incident pages</text>
-<text x="896" y="3050" font-size="19" font-weight="700">Pass delivery</text>
-<text x="896" y="3075" font-size="17">Invite via a single-use URL fragment. Create</text>
-<text x="896" y="3097" font-size="17">the key and secret on the collector’s phone.</text>
-<text x="896" y="3119" font-size="17">Share the public binding for approval. After</text>
-<text x="896" y="3141" font-size="17">confirmation, send the witness over HTTPS.</text>
-<path d="M896 3171h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="3191" font-size="19" font-weight="700">Signed plan editor</text>
-<text x="896" y="3216" font-size="17">Guardian signs the collector, pickup location</text>
-<text x="896" y="3238" font-size="17">and version of each change. Require explicit</text>
-<text x="896" y="3260" font-size="17">guardian signature for self-release. School</text>
-<text x="896" y="3282" font-size="17">staff sign only authorised schedule edits.</text>
-<path d="M896 3312h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="3332" font-size="19" font-weight="700">Pickup page</text>
-<text x="896" y="3357" font-size="17">Show pending, ready, stale or used. Gate staff</text>
-<text x="896" y="3379" font-size="17">verify identity at school, the driver at H4. The</text>
-<text x="896" y="3401" font-size="17">collector signs the receiver offer and the</text>
-<text x="896" y="3423" font-size="17">releasing adult signs the return. Require a live</text>
-<text x="896" y="3445" font-size="17">pass check.</text>
-<path d="M896 3475h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="3495" font-size="19" font-weight="700">Sweep and review</text>
-<text x="896" y="3520" font-size="17">List blocked riders from the close API. Show</text>
-<text x="896" y="3542" font-size="17">two signed claims, add a signed resolution and</text>
-<text x="896" y="3564" font-size="17">display it on the guardian timeline.</text>
-<path d="M896 3594h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="3614" font-size="19" font-weight="700">Alert acknowledgement</text>
-<text x="896" y="3639" font-size="17">SMS opens a signed, expiring link. An explicit</text>
-<text x="896" y="3661" font-size="17">confirm tap posts the one-use</text>
-<text x="896" y="3683" font-size="17">acknowledgement. An in-app tap uses the</text>
-<text x="896" y="3705" font-size="17">same endpoint.</text>
+<rect x="880" y="3102" width="392" height="806" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="880" y="3102" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="896" y="3124" font-size="15" font-weight="700" fill="#fff">Danula</text>
+<text x="896" y="3148" font-size="20" font-weight="700" fill="#fff">Collector &amp; incident pages</text>
+<text x="896" y="3190" font-size="19" font-weight="700">Pass delivery</text>
+<text x="896" y="3215" font-size="17">Invite via a single-use URL fragment. Create</text>
+<text x="896" y="3237" font-size="17">the key and secret on the collector’s phone.</text>
+<text x="896" y="3259" font-size="17">Share the public binding for approval. After</text>
+<text x="896" y="3281" font-size="17">confirmation, send the witness over HTTPS.</text>
+<path d="M896 3311h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="3331" font-size="19" font-weight="700">Signed plan editor</text>
+<text x="896" y="3356" font-size="17">Guardian signs the collector, pickup location</text>
+<text x="896" y="3378" font-size="17">and version of each change. Require explicit</text>
+<text x="896" y="3400" font-size="17">guardian signature for self-release. School</text>
+<text x="896" y="3422" font-size="17">staff sign only authorised schedule edits.</text>
+<path d="M896 3452h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="3472" font-size="19" font-weight="700">Pickup page</text>
+<text x="896" y="3497" font-size="17">Show pending, ready, stale or used. Gate staff</text>
+<text x="896" y="3519" font-size="17">verify identity at school, the driver at H4. The</text>
+<text x="896" y="3541" font-size="17">collector signs the receiver offer and the</text>
+<text x="896" y="3563" font-size="17">releasing adult signs the return. Require a live</text>
+<text x="896" y="3585" font-size="17">pass check.</text>
+<path d="M896 3615h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="3635" font-size="19" font-weight="700">Sweep and review</text>
+<text x="896" y="3660" font-size="17">List blocked riders from the close API. Show</text>
+<text x="896" y="3682" font-size="17">two signed claims, add a signed resolution and</text>
+<text x="896" y="3704" font-size="17">display it on the guardian timeline.</text>
+<path d="M896 3734h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="3754" font-size="19" font-weight="700">Alert acknowledgement</text>
+<text x="896" y="3779" font-size="17">SMS opens a signed, expiring link. An explicit</text>
+<text x="896" y="3801" font-size="17">confirm tap posts the one-use</text>
+<text x="896" y="3823" font-size="17">acknowledgement. An in-app tap uses the</text>
+<text x="896" y="3845" font-size="17">same endpoint.</text>
 </g>
-<path d="M244 3768v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 3768v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M1076 3768v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M244 3781h832" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 3781v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
-<rect x="48" y="3797" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="3797" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="3853.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
-<text x="189" y="3825" font-size="19" font-weight="700">Confirmed pass &amp; incident APIs → pickup, sweep and reviewer screens</text>
-<text x="189" y="3852" font-size="17">Use fixtures to prove readiness leaves the tag unused. Allow one pickup at the signed location. Reject pending, stale and reused passes.</text>
-<text x="189" y="3874" font-size="17">A gate pickup holds boarding. A home pickup permits H3. Confirm a missed-window SMS link stops escalation.</text>
+<path d="M244 3908v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 3908v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M1076 3908v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M244 3921h832" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 3921v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
+<rect x="48" y="3937" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="3937" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="3993.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
+<text x="189" y="3965" font-size="19" font-weight="700">Confirmed pass &amp; incident APIs → pickup, sweep and reviewer screens</text>
+<text x="189" y="3992" font-size="17">Use fixtures to prove readiness leaves the tag unused. Allow one pickup at the signed location. Reject pending, stale and reused passes.</text>
+<text x="189" y="4014" font-size="17">A gate pickup holds boarding. A home pickup permits H3. Confirm a missed-window SMS link stops escalation.</text>
 </g>
 <g id="nov-28">
-<path d="M48 3917H1272" fill="none" stroke="#000" stroke-width="2.4"/>
-<text x="48" y="3955" font-size="26" font-weight="700">28 NOV</text>
-<text x="194" y="3955" font-size="27" font-weight="700">Reconcile offline events and publish real seals</text>
+<path d="M48 4057H1272" fill="none" stroke="#000" stroke-width="2.4"/>
+<text x="48" y="4095" font-size="26" font-weight="700">28 NOV</text>
+<text x="194" y="4095" font-size="27" font-weight="700">Reconcile offline events and publish real seals</text>
 <g id="nov-28-janitha">
-<rect x="48" y="3978" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="3978" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="64" y="4000" font-size="15" font-weight="700" fill="#fff">Janitha</text>
-<text x="64" y="4024" font-size="20" font-weight="700" fill="#fff">Aiken validator &amp; relayer</text>
-<text x="64" y="4066" font-size="19" font-weight="700">Registry on testnet</text>
-<text x="64" y="4091" font-size="17">Deploy issuer policies and school approval.</text>
-<text x="64" y="4113" font-size="17">Check driver and staff keys against their own</text>
-<text x="64" y="4135" font-size="17">issuers. Test a revoked key and an</text>
-<text x="64" y="4157" font-size="17">unapproved operator.</text>
-<path d="M64 4188h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="4211" font-size="19" font-weight="700">Gate seal validation</text>
-<text x="64" y="4236" font-size="17">Verify device-signed, domain-separated gate</text>
-<text x="64" y="4258" font-size="17">roots against approved credentials and</text>
-<text x="64" y="4280" font-size="17">expected batch scope. Require distinct driver</text>
-<text x="64" y="4302" font-size="17">and staff keys for H2/H3.</text>
-<path d="M64 4333h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="4356" font-size="19" font-weight="700">Day manifest &amp; sealing</text>
-<text x="64" y="4381" font-size="17">After cutoff check the signed plan manifest.</text>
-<text x="64" y="4403" font-size="17">Missing required proof → Incomplete.</text>
-<text x="64" y="4425" font-size="17">Else any mismatch → Discrepancy.</text>
-<text x="64" y="4447" font-size="17">Else → Complete. If both faults occur,</text>
-<text x="64" y="4469" font-size="17">retain both in the audit record.</text>
-<path d="M64 4500h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="4523" font-size="19" font-weight="700">Public submission</text>
-<text x="64" y="4548" font-size="17">Batch once per van. Publish salted</text>
-<text x="64" y="4570" font-size="17">commitments and outcome in an immutable</text>
-<text x="64" y="4592" font-size="17">output. Keep names, bitmaps and exact times</text>
-<text x="64" y="4614" font-size="17">private. Confirm the Cardano receipt and</text>
-<text x="64" y="4636" font-size="17">Midnight issue/spend receipts.</text>
+<rect x="48" y="4118" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="4118" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="64" y="4140" font-size="15" font-weight="700" fill="#fff">Janitha</text>
+<text x="64" y="4164" font-size="20" font-weight="700" fill="#fff">Aiken validator &amp; relayer</text>
+<text x="64" y="4206" font-size="19" font-weight="700">Registry on testnet</text>
+<text x="64" y="4231" font-size="17">Deploy issuer policies and school approval.</text>
+<text x="64" y="4253" font-size="17">Check driver and staff keys against their own</text>
+<text x="64" y="4275" font-size="17">issuers. Test a revoked key and an</text>
+<text x="64" y="4297" font-size="17">unapproved operator.</text>
+<path d="M64 4328h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="4351" font-size="19" font-weight="700">Gate seal validation</text>
+<text x="64" y="4376" font-size="17">Verify device-signed, domain-separated gate</text>
+<text x="64" y="4398" font-size="17">roots against approved credentials and</text>
+<text x="64" y="4420" font-size="17">expected batch scope. Require distinct driver</text>
+<text x="64" y="4442" font-size="17">and staff keys for H2/H3.</text>
+<path d="M64 4473h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="4496" font-size="19" font-weight="700">Day manifest &amp; sealing</text>
+<text x="64" y="4521" font-size="17">After cutoff check the signed plan manifest.</text>
+<text x="64" y="4543" font-size="17">Missing required proof → Incomplete.</text>
+<text x="64" y="4565" font-size="17">Else any mismatch → Discrepancy.</text>
+<text x="64" y="4587" font-size="17">Else → Complete. If both faults occur,</text>
+<text x="64" y="4609" font-size="17">retain both in the audit record.</text>
+<path d="M64 4640h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="4663" font-size="19" font-weight="700">Public submission</text>
+<text x="64" y="4688" font-size="17">Batch once per van. Publish salted</text>
+<text x="64" y="4710" font-size="17">commitments and outcome in an immutable</text>
+<text x="64" y="4732" font-size="17">output. Keep names, bitmaps and exact times</text>
+<text x="64" y="4754" font-size="17">private. Confirm the Cardano receipt and</text>
+<text x="64" y="4776" font-size="17">Midnight issue/spend receipts.</text>
 </g>
 <g id="nov-28-hansaka">
-<rect x="464" y="3978" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="464" y="3978" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="480" y="4000" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
-<text x="480" y="4024" font-size="20" font-weight="700" fill="#fff">Replay, exceptions &amp; delivery</text>
-<text x="480" y="4066" font-size="19" font-weight="700">Capture-time validation</text>
-<text x="480" y="4091" font-size="17">For queued pairs verify signed times fall in the</text>
-<text x="480" y="4113" font-size="17">offer window. Compare device clocks and sync</text>
-<text x="480" y="4135" font-size="17">time. Flag suspect timing for review. Preserve</text>
-<text x="480" y="4157" font-size="17">the live expiry rule.</text>
-<path d="M480 4187h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="4207" font-size="19" font-weight="700">Dependency replay</text>
-<text x="480" y="4232" font-size="17">Buffer each rider until the exact signed parent</text>
-<text x="480" y="4254" font-size="17">arrives. H2 requires that driver as holder. H3</text>
-<text x="480" y="4276" font-size="17">requires that school. Replay once and send</text>
-<text x="480" y="4298" font-size="17">conflicting parents or stale plans to review.</text>
-<path d="M480 4328h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="4348" font-size="19" font-weight="700">Exceptional routes</text>
-<text x="480" y="4373" font-size="17">Support sibling passes, substitute alerts and</text>
-<text x="480" y="4395" font-size="17">school-signed bulk schedules. Export a</text>
-<text x="480" y="4417" font-size="17">coordinator-signed manifest binding expected</text>
-<text x="480" y="4439" font-size="17">stages to verified plan edits and their versions.</text>
-<path d="M480 4469h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="4489" font-size="19" font-weight="700">Evidence &amp; delivery</text>
-<text x="480" y="4514" font-size="17">Serve family inclusion paths and seal receipts.</text>
-<text x="480" y="4536" font-size="17">Send a real outbound SMS. Validate</text>
-<text x="480" y="4558" font-size="17">acknowledgement expiry, single use and</text>
-<text x="480" y="4580" font-size="17">cancellation of further escalation.</text>
+<rect x="464" y="4118" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="464" y="4118" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="480" y="4140" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
+<text x="480" y="4164" font-size="20" font-weight="700" fill="#fff">Replay, exceptions &amp; delivery</text>
+<text x="480" y="4206" font-size="19" font-weight="700">Capture-time validation</text>
+<text x="480" y="4231" font-size="17">For queued pairs verify signed times fall in the</text>
+<text x="480" y="4253" font-size="17">offer window. Compare device clocks and sync</text>
+<text x="480" y="4275" font-size="17">time. Flag suspect timing for review. Preserve</text>
+<text x="480" y="4297" font-size="17">the live expiry rule.</text>
+<path d="M480 4327h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="4347" font-size="19" font-weight="700">Dependency replay</text>
+<text x="480" y="4372" font-size="17">Buffer each rider until the exact signed parent</text>
+<text x="480" y="4394" font-size="17">arrives. H2 requires that driver as holder. H3</text>
+<text x="480" y="4416" font-size="17">requires that school. Replay once and send</text>
+<text x="480" y="4438" font-size="17">conflicting parents or stale plans to review.</text>
+<path d="M480 4468h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="4488" font-size="19" font-weight="700">Exceptional routes</text>
+<text x="480" y="4513" font-size="17">Support sibling passes, substitute alerts and</text>
+<text x="480" y="4535" font-size="17">school-signed bulk schedules. Export a</text>
+<text x="480" y="4557" font-size="17">coordinator-signed manifest binding expected</text>
+<text x="480" y="4579" font-size="17">stages to verified plan edits and their versions.</text>
+<path d="M480 4609h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="4629" font-size="19" font-weight="700">Evidence &amp; delivery</text>
+<text x="480" y="4654" font-size="17">Serve family inclusion paths and seal receipts.</text>
+<text x="480" y="4676" font-size="17">Send a real outbound SMS. Validate</text>
+<text x="480" y="4698" font-size="17">acknowledgement expiry, single use and</text>
+<text x="480" y="4720" font-size="17">cancellation of further escalation.</text>
 </g>
 <g id="nov-28-danula">
-<rect x="880" y="3978" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="880" y="3978" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="896" y="4000" font-size="15" font-weight="700" fill="#fff">Danula</text>
-<text x="896" y="4024" font-size="20" font-weight="700" fill="#fff">Recovery &amp; audit pages</text>
-<text x="896" y="4066" font-size="19" font-weight="700">Persistent outbox</text>
-<text x="896" y="4091" font-size="17">Cache app shell and store both signed claims</text>
-<text x="896" y="4113" font-size="17">in IndexedDB. On reconnect or reopen, send</text>
-<text x="896" y="4135" font-size="17">parents first. Retain witness copies after</text>
-<text x="896" y="4157" font-size="17">acknowledgement.</text>
-<path d="M896 4188h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="4211" font-size="19" font-weight="700">Sync &amp; fallback controls</text>
-<text x="896" y="4236" font-size="17">Show pending, committed or disputed per</text>
-<text x="896" y="4258" font-size="17">rider. Add absence, direct drop-off, driver</text>
-<text x="896" y="4280" font-size="17">transfer, SMS fallback and self-release</text>
-<text x="896" y="4302" font-size="17">controls.</text>
-<path d="M896 4333h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="4356" font-size="19" font-weight="700">Reviewer audit page</text>
-<text x="896" y="4381" font-size="17">Compare independent gate lists. Show missing</text>
-<text x="896" y="4403" font-size="17">evidence separately from mismatches, family</text>
-<text x="896" y="4425" font-size="17">receipt inclusion, weak attestations and live</text>
-<text x="896" y="4447" font-size="17">transaction links.</text>
+<rect x="880" y="4118" width="392" height="683" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="880" y="4118" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="896" y="4140" font-size="15" font-weight="700" fill="#fff">Danula</text>
+<text x="896" y="4164" font-size="20" font-weight="700" fill="#fff">Recovery &amp; audit pages</text>
+<text x="896" y="4206" font-size="19" font-weight="700">Persistent outbox</text>
+<text x="896" y="4231" font-size="17">Cache app shell and store both signed claims</text>
+<text x="896" y="4253" font-size="17">in IndexedDB. On reconnect or reopen, send</text>
+<text x="896" y="4275" font-size="17">parents first. Retain witness copies after</text>
+<text x="896" y="4297" font-size="17">acknowledgement.</text>
+<path d="M896 4328h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="4351" font-size="19" font-weight="700">Sync &amp; fallback controls</text>
+<text x="896" y="4376" font-size="17">Show pending, committed or disputed per</text>
+<text x="896" y="4398" font-size="17">rider. Add absence, direct drop-off, driver</text>
+<text x="896" y="4420" font-size="17">transfer, SMS fallback and self-release</text>
+<text x="896" y="4442" font-size="17">controls.</text>
+<path d="M896 4473h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="4496" font-size="19" font-weight="700">Reviewer audit page</text>
+<text x="896" y="4521" font-size="17">Compare independent gate lists. Show missing</text>
+<text x="896" y="4543" font-size="17">evidence separately from mismatches, family</text>
+<text x="896" y="4565" font-size="17">receipt inclusion, weak attestations and live</text>
+<text x="896" y="4587" font-size="17">transaction links.</text>
 </g>
-<path d="M244 4661v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 4661v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M1076 4661v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M244 4674h832" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 4674v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
-<rect x="48" y="4690" width="1224" height="90" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="4690" width="123" height="90" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="4735.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
-<text x="189" y="4718" font-size="19" font-weight="700">Replay &amp; expected stages → signed roots &amp; relayer → reviewer audit</text>
-<text x="189" y="4745" font-size="17">Queue H2, then send its exact H1 twice. Expect one transfer. On a separate trip, a different H1 leaves H2 unresolved.</text>
-<text x="189" y="4765" font-size="17">Repeat for H3 with the school as giver. Verify all three seal outcomes and both networks’ receipts.</text>
+<path d="M244 4801v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 4801v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M1076 4801v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M244 4814h832" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 4814v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
+<rect x="48" y="4830" width="1224" height="90" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="4830" width="123" height="90" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="4875.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">MERGE</text>
+<text x="189" y="4858" font-size="19" font-weight="700">Replay &amp; expected stages → signed roots &amp; relayer → reviewer audit</text>
+<text x="189" y="4885" font-size="17">Queue H2, then send its exact H1 twice. Expect one transfer. On a separate trip, a different H1 leaves H2 unresolved.</text>
+<text x="189" y="4905" font-size="17">Repeat for H3 with the school as giver. Verify all three seal outcomes and both networks’ receipts.</text>
 </g>
 <g id="nov-29">
-<path d="M48 4788H1272" fill="none" stroke="#000" stroke-width="2.4"/>
-<text x="48" y="4826" font-size="26" font-weight="700">29 NOV</text>
-<text x="194" y="4826" font-size="27" font-weight="700">Rehearse and release the verified build</text>
+<path d="M48 4928H1272" fill="none" stroke="#000" stroke-width="2.4"/>
+<text x="48" y="4966" font-size="26" font-weight="700">29 NOV</text>
+<text x="194" y="4966" font-size="27" font-weight="700">Rehearse and release the verified build</text>
 <g id="nov-29-janitha">
-<rect x="48" y="4849" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="4849" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="64" y="4871" font-size="15" font-weight="700" fill="#fff">Janitha</text>
-<text x="64" y="4895" font-size="20" font-weight="700" fill="#fff">Network acceptance</text>
-<text x="64" y="4937" font-size="19" font-weight="700">Seal checks</text>
-<text x="64" y="4962" font-size="17">Verify both school scopes. Reject two drivers</text>
-<text x="64" y="4984" font-size="17">signing a gate batch. Accept a breakdown</text>
-<text x="64" y="5006" font-size="17">transfer with two distinct authorised drivers in</text>
-<text x="64" y="5028" font-size="17">the exception log.</text>
-<path d="M64 5058h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="5078" font-size="19" font-weight="700">Privacy &amp; proof checks</text>
-<text x="64" y="5103" font-size="17">Verify family receipt inclusion and live chain</text>
-<text x="64" y="5125" font-size="17">receipts. Preparing the proof leaves the tag</text>
-<text x="64" y="5147" font-size="17">unused. A fresh signature from the bound</text>
-<text x="64" y="5169" font-size="17">collector key authorises one spend.</text>
-<path d="M64 5199h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="64" y="5219" font-size="19" font-weight="700">Release revision</text>
-<text x="64" y="5244" font-size="17">Pin the tested PWA, coordinator and contract</text>
-<text x="64" y="5266" font-size="17">versions. Deploy that revision to the existing</text>
-<text x="64" y="5288" font-size="17">HTTPS staging origin.</text>
+<rect x="48" y="4989" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="4989" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="64" y="5011" font-size="15" font-weight="700" fill="#fff">Janitha</text>
+<text x="64" y="5035" font-size="20" font-weight="700" fill="#fff">Network acceptance</text>
+<text x="64" y="5077" font-size="19" font-weight="700">Seal checks</text>
+<text x="64" y="5102" font-size="17">Verify both school scopes. Reject two drivers</text>
+<text x="64" y="5124" font-size="17">signing a gate batch. Accept a breakdown</text>
+<text x="64" y="5146" font-size="17">transfer with two distinct authorised drivers in</text>
+<text x="64" y="5168" font-size="17">the exception log.</text>
+<path d="M64 5198h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="5218" font-size="19" font-weight="700">Privacy &amp; proof checks</text>
+<text x="64" y="5243" font-size="17">Verify family receipt inclusion and live chain</text>
+<text x="64" y="5265" font-size="17">receipts. Preparing the proof leaves the tag</text>
+<text x="64" y="5287" font-size="17">unused. A fresh signature from the bound</text>
+<text x="64" y="5309" font-size="17">collector key authorises one spend.</text>
+<path d="M64 5339h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="64" y="5359" font-size="19" font-weight="700">Release revision</text>
+<text x="64" y="5384" font-size="17">Pin the tested PWA, coordinator and contract</text>
+<text x="64" y="5406" font-size="17">versions. Deploy that revision to the existing</text>
+<text x="64" y="5428" font-size="17">HTTPS staging origin.</text>
 </g>
 <g id="nov-29-hansaka">
-<rect x="464" y="4849" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="464" y="4849" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="480" y="4871" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
-<text x="480" y="4895" font-size="20" font-weight="700" fill="#fff">Failure and race checks</text>
-<text x="480" y="4937" font-size="19" font-weight="700">Custody races</text>
-<text x="480" y="4962" font-size="17">Race gate pickup against boarding. A</text>
-<text x="480" y="4984" font-size="17">home-stop designation still permits H3. Reject</text>
-<text x="480" y="5006" font-size="17">the wrong location, stale version, wrong key</text>
-<text x="480" y="5028" font-size="17">and second redemption.</text>
-<path d="M480 5055h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="5075" font-size="19" font-weight="700">Offline &amp; alarm checks</text>
-<text x="480" y="5100" font-size="17">Exercise an unscanned offer, delayed pair,</text>
-<text x="480" y="5122" font-size="17">missing parent, skew and duplicate sync.</text>
-<text x="480" y="5144" font-size="17">Confirm the server sweep, SMS link and</text>
-<text x="480" y="5166" font-size="17">timeout escalation.</text>
-<path d="M480 5193h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="480" y="5213" font-size="19" font-weight="700">Exception coverage</text>
-<text x="480" y="5238" font-size="17">Check authorised skips, weak SMS evidence,</text>
-<text x="480" y="5260" font-size="17">self-release and substitutes against the</text>
-<text x="480" y="5282" font-size="17">expected manifest. Record rejected and</text>
-<text x="480" y="5304" font-size="17">unresolved events.</text>
+<rect x="464" y="4989" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="464" y="4989" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="480" y="5011" font-size="15" font-weight="700" fill="#fff">Hansaka</text>
+<text x="480" y="5035" font-size="20" font-weight="700" fill="#fff">Failure and race checks</text>
+<text x="480" y="5077" font-size="19" font-weight="700">Custody races</text>
+<text x="480" y="5102" font-size="17">Race gate pickup against boarding. A</text>
+<text x="480" y="5124" font-size="17">home-stop designation still permits H3. Reject</text>
+<text x="480" y="5146" font-size="17">the wrong location, stale version, wrong key</text>
+<text x="480" y="5168" font-size="17">and second redemption.</text>
+<path d="M480 5195h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="5215" font-size="19" font-weight="700">Offline &amp; alarm checks</text>
+<text x="480" y="5240" font-size="17">Exercise an unscanned offer, delayed pair,</text>
+<text x="480" y="5262" font-size="17">missing parent, skew and duplicate sync.</text>
+<text x="480" y="5284" font-size="17">Confirm the server sweep, SMS link and</text>
+<text x="480" y="5306" font-size="17">timeout escalation.</text>
+<path d="M480 5333h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="480" y="5353" font-size="19" font-weight="700">Exception coverage</text>
+<text x="480" y="5378" font-size="17">Check authorised skips, weak SMS evidence,</text>
+<text x="480" y="5400" font-size="17">self-release and substitutes against the</text>
+<text x="480" y="5422" font-size="17">expected manifest. Record rejected and</text>
+<text x="480" y="5444" font-size="17">unresolved events.</text>
 </g>
 <g id="nov-29-danula">
-<rect x="880" y="4849" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="880" y="4849" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="896" y="4871" font-size="15" font-weight="700" fill="#fff">Danula</text>
-<text x="896" y="4895" font-size="20" font-weight="700" fill="#fff">End-to-end walkthrough</text>
-<text x="896" y="4937" font-size="19" font-weight="700">Normal route</text>
-<text x="896" y="4962" font-size="17">Run H1–H4 with two phones and two school</text>
-<text x="896" y="4984" font-size="17">groups. Each gate sees its own riders. Record</text>
-<text x="896" y="5006" font-size="17">holder and receipt at every stop.</text>
-<path d="M896 5036h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="5056" font-size="19" font-weight="700">Disputed route</text>
-<text x="896" y="5081" font-size="17">Run one school pickup and one home-stop</text>
-<text x="896" y="5103" font-size="17">pickup. Verify the right adult signs each. Then</text>
-<text x="896" y="5125" font-size="17">show a missing rider, the blocked sweep and a</text>
-<text x="896" y="5147" font-size="17">guardian-visible resolution.</text>
-<path d="M896 5177h360" fill="none" stroke="#000" stroke-width="0.7"/>
-<text x="896" y="5197" font-size="19" font-weight="700">Demo handoff</text>
-<text x="896" y="5222" font-size="17">Reset the seeded trips. Show both network</text>
-<text x="896" y="5244" font-size="17">receipts, seal outcomes, SMS</text>
-<text x="896" y="5266" font-size="17">acknowledgement and offline recovery from</text>
-<text x="896" y="5288" font-size="17">the released revision.</text>
+<rect x="880" y="4989" width="392" height="472" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="880" y="4989" width="392" height="56" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="896" y="5011" font-size="15" font-weight="700" fill="#fff">Danula</text>
+<text x="896" y="5035" font-size="20" font-weight="700" fill="#fff">End-to-end walkthrough</text>
+<text x="896" y="5077" font-size="19" font-weight="700">Normal route</text>
+<text x="896" y="5102" font-size="17">Run H1–H4 with two phones and two school</text>
+<text x="896" y="5124" font-size="17">groups. Each gate sees its own riders. Record</text>
+<text x="896" y="5146" font-size="17">holder and receipt at every stop.</text>
+<path d="M896 5176h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="5196" font-size="19" font-weight="700">Disputed route</text>
+<text x="896" y="5221" font-size="17">Run one school pickup and one home-stop</text>
+<text x="896" y="5243" font-size="17">pickup. Verify the right adult signs each. Then</text>
+<text x="896" y="5265" font-size="17">show a missing rider, the blocked sweep and a</text>
+<text x="896" y="5287" font-size="17">guardian-visible resolution.</text>
+<path d="M896 5317h360" fill="none" stroke="#000" stroke-width="0.7"/>
+<text x="896" y="5337" font-size="19" font-weight="700">Demo handoff</text>
+<text x="896" y="5362" font-size="17">Reset the seeded trips. Show both network</text>
+<text x="896" y="5384" font-size="17">receipts, seal outcomes, SMS</text>
+<text x="896" y="5406" font-size="17">acknowledgement and offline recovery from</text>
+<text x="896" y="5428" font-size="17">the released revision.</text>
 </g>
-<path d="M244 5321v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 5321v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M1076 5321v13" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M244 5334h832" fill="none" stroke="#000" stroke-width="1.3"/>
-<path d="M660 5334v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
-<rect x="48" y="5350" width="1224" height="79" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="5350" width="123" height="79" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="5395.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">RELEASE</text>
-<text x="189" y="5378" font-size="19" font-weight="700">Merge passing fixes → deploy the tested revision → repeat both routes</text>
-<text x="189" y="5405" font-size="17">Dual-chain release requires real Cardano and Midnight receipts, real push/SMS and a passing two-phone walkthrough.</text>
-<rect x="48" y="5439" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="48" y="5439" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
-<text x="109.5" y="5495.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">FALLBACK</text>
-<text x="189" y="5467" font-size="19" font-weight="700">If a live dependency misses the deadline</text>
-<text x="189" y="5494" font-size="17">Show the working integrated demo on 29 Nov. Label each local adapter or undelivered channel, list missing receipts, and keep dual-chain</text>
-<text x="189" y="5516" font-size="17">release pending.</text>
+<path d="M244 5461v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 5461v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M1076 5461v13" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M244 5474h832" fill="none" stroke="#000" stroke-width="1.3"/>
+<path d="M660 5474v14" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
+<rect x="48" y="5490" width="1224" height="79" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="5490" width="123" height="79" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="5535.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">RELEASE</text>
+<text x="189" y="5518" font-size="19" font-weight="700">Merge passing fixes → deploy the tested revision → repeat both routes</text>
+<text x="189" y="5545" font-size="17">Dual-chain release requires real Cardano and Midnight receipts, real push/SMS and a passing two-phone walkthrough.</text>
+<rect x="48" y="5579" width="1224" height="101" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<rect x="48" y="5579" width="123" height="101" fill="#000" stroke="#000" stroke-width="1.3"/>
+<text x="109.5" y="5635.5" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">FALLBACK</text>
+<text x="189" y="5607" font-size="19" font-weight="700">If a live dependency misses the deadline</text>
+<text x="189" y="5634" font-size="17">Show the working integrated demo on 29 Nov. Label each local adapter or undelivered channel, list missing receipts, and keep dual-chain</text>
+<text x="189" y="5656" font-size="17">release pending.</text>
 </g>
-<text x="48" y="5590" font-size="24" font-weight="700">After the integrated release</text>
+<text x="48" y="5730" font-size="24" font-weight="700">After the integrated release · 30 Nov – 13 Dec</text>
 <g id="stretch">
-<rect x="48" y="5608" width="574" height="90" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<rect x="698" y="5608" width="574" height="90" fill="#fff" stroke="#000" stroke-width="1.3"/>
-<text x="64" y="5639" font-size="20" font-weight="700">Attested cross-chain handoff</text>
-<text x="64" y="5667" font-size="17">Two of three attesters bind a confirmed root to its trip and round.</text>
-<path d="M622 5653h73" fill="none" stroke="#000" stroke-width="1.3" marker-end="url(#arrow)"/>
-<text x="714" y="5639" font-size="20" font-weight="700">Operator safety-record proof</text>
-<text x="714" y="5667" font-size="17">Use attested roots to prove the on-time rate and a clear end-of-route</text>
-<text x="714" y="5687" font-size="17">sweep from private events.</text>
+<rect x="48" y="5748" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="64" y="5773" font-size="19" font-weight="700">Attested cross-chain handoff</text>
+<text x="64" y="5799" font-size="17">Two of three attesters bind a confirmed</text>
+<text x="64" y="5821" font-size="17">root to its trip and round.</text>
+<rect x="464" y="5748" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="480" y="5773" font-size="19" font-weight="700">Operator safety-record proof</text>
+<text x="480" y="5799" font-size="17">Use attested roots to prove the on-time rate</text>
+<text x="480" y="5821" font-size="17">and a clear end-of-route sweep from</text>
+<text x="480" y="5843" font-size="17">private events.</text>
+<rect x="880" y="5748" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="896" y="5773" font-size="19" font-weight="700">Private custody state</text>
+<text x="896" y="5799" font-size="17">Move each child’s custody state and plan</text>
+<text x="896" y="5821" font-size="17">version from the coordinator store into</text>
+<text x="896" y="5843" font-size="17">Midnight private state.</text>
+<rect x="48" y="5881" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="64" y="5906" font-size="19" font-weight="700">Security testing · Hansaka</text>
+<text x="64" y="5932" font-size="17">Run ZAP and Burp against the released</text>
+<text x="64" y="5954" font-size="17">PWA and coordinator. Fix findings before</text>
+<text x="64" y="5976" font-size="17">the field test.</text>
+<rect x="464" y="5881" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="480" y="5906" font-size="19" font-weight="700">ECU bus field test · Hansaka</text>
+<text x="480" y="5932" font-size="17">Rider and driver confirm boarding and</text>
+<text x="480" y="5954" font-size="17">alighting with the handshake. Seal each</text>
+<text x="480" y="5976" font-size="17">day on Cardano testnet.</text>
+<rect x="880" y="5881" width="392" height="121" fill="#fff" stroke="#000" stroke-width="1.3"/>
+<text x="896" y="5906" font-size="19" font-weight="700">Write-up &amp; demo · Danula</text>
+<text x="896" y="5932" font-size="17">School interview and observation, metrics,</text>
+<text x="896" y="5954" font-size="17">threat model, README, demo video and</text>
+<text x="896" y="5976" font-size="17">pitch.</text>
 </g>
 </svg>
