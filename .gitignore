@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+
+# local trip stores and secrets
+*.sqlite
+*.sqlite-journal
+*.db
+
+# contract build output
+contracts/aiken/build/
+contracts/aiken/plutus.json
+contracts/compact/managed/
+
+# latex build output
+docs/*.aux
+docs/*.out
+docs/*.toc
+docs/*.synctex.gz
