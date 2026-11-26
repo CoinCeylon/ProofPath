@@ -5,7 +5,8 @@
   "workspaces": [
     "packages/*",
     "services/*",
-    "apps/*"
+    "apps/*",
+    "fixtures"
   ],
   "engines": {
     "node": ">=22"
@@ -14,6 +15,7 @@
     "dev:api": "npm run dev -w @proofpath/api",
     "dev:web": "npm run dev -w @proofpath/web",
     "build": "npm run build -w @proofpath/web",
+    "fixtures": "npm run generate -w @proofpath/fixtures",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run"
   },

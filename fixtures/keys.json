@@ -1,0 +1,47 @@
+{
+  "_note": "TEST KEYS ONLY. Each secret key is derived from a public label (see fixtureKey in build.ts), so anyone can recompute it. Never use for real people.",
+  "actors": [
+    {
+      "actorId": "guardian-1",
+      "role": "guardian",
+      "publicKeyHex": "f3b09c50cbbd8e0940d83f72cb44a44f566c24f99963d1d78257fffa4921b976",
+      "secretKeyHex": "48d781c3b29f389b6922d30f6b1d7fcda61e25e53b9d6c22cfca1c050a2a2adc"
+    },
+    {
+      "actorId": "guardian-2",
+      "role": "guardian",
+      "publicKeyHex": "2a9f736660dcc4e4a12e6e76e8e463c70705bfc96cff476ea6d6477511d072e5",
+      "secretKeyHex": "88a59a4e51208f888d4b60f64b7c065d8e2b3184e7c1aa015b4f3e602f69ca5f"
+    },
+    {
+      "actorId": "driver-1",
+      "role": "driver",
+      "publicKeyHex": "359b31b203581c2c33df1dcc8bcb26b3a7994bd19251b5edd45bd44c8511ee17",
+      "secretKeyHex": "92e0529a368dcd7735c51da78a47aa9081e9627f1673f14db511e142ada2a664"
+    },
+    {
+      "actorId": "gate-a",
+      "role": "gate_staff",
+      "publicKeyHex": "11867fd1e527c438b9f2ba2781078b17e9f4e7fe9266a28598191da0943b81b5",
+      "secretKeyHex": "063dba4ad8f8e43f9cfe8d56dd1d302e8dbbb8ca19aa03f533e566dc9c8c8b6a"
+    },
+    {
+      "actorId": "gate-b",
+      "role": "gate_staff",
+      "publicKeyHex": "d1fb078290d1f5efe79ca7d01ae3e5159c06df8e8f8df9373bb6a7167a0e7590",
+      "secretKeyHex": "84b7a6409892a514a271659277c87386ac395e88d0ff03b9a5f559b698bfc616"
+    },
+    {
+      "actorId": "collector-1",
+      "role": "collector",
+      "publicKeyHex": "8177678ba238d1709dbfbc081c6a768fb800f6a36e6d14165fa3567fc84371aa",
+      "secretKeyHex": "cb4cede0b9f08943deebbccc6b1e96f6987213ff1245167a2347497f7f3b3c29"
+    },
+    {
+      "actorId": "reviewer-1",
+      "role": "reviewer",
+      "publicKeyHex": "d9bc2e05d0ae1b8f132f5b1936bacba2b0e299a27b95d783ea146b25a9e13554",
+      "secretKeyHex": "ce627cef4406970fd535024d53771373c36fad7bd45bf08142aad9353fd42700"
+    }
+  ]
+}
