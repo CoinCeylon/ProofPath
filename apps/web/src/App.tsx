@@ -1,53 +1,436 @@
-import { useEffect, useState } from 'react';
-import { PHASES, PHASE_RULES, PROTOCOL_VERSION } from '@proofpath/protocol';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  PHASES,
+  PHASE_RULES,
+  PROTOCOL_VERSION,
+  ROLES,
+  type Role,
+} from '@proofpath/protocol';
+import {
+  fetchDemoActors,
+  fetchHealth,
+  fetchRoster,
+  fetchTrips,
+  type Actor,
+  type RosterResponse,
+  type ScopedTripSummary,
+} from './api.js';
+import { PhoneChecks } from './PhoneChecks.js';
 
-type ApiState =
+type RouteKey = Role | 'checks';
+
+const ROLE_LABELS: Readonly<Record<Role, string>> = {
+  guardian: 'Guardian',
+  driver: 'Driver',
+  gate_staff: 'Gate Staff',
+  collector: 'Collector',
+  reviewer: 'Reviewer',
+};
+
+const STORAGE_ACTOR_KEY = 'proofpath.actorId';
+
+function parseRoute(hash: string): RouteKey {
+  const clean = hash.replace(/^#\/?/, '').trim();
+  if (clean === 'checks') return 'checks';
+  if ((ROLES as readonly string[]).includes(clean)) return clean as Role;
+  return 'guardian';
+}
+
+type ApiHealthState =
   | { status: 'loading' }
   | { status: 'ok'; protocolVersion: number }
   | { status: 'error'; message: string };
 
-// Web shell. The five role routes, roster rows and phone capability checks
-// are built on top of this in the 25 Nov web shell task.
-export function App() {
-  const [api, setApi] = useState<ApiState>({ status: 'loading' });
+type ActorsState =
+  | { status: 'loading' }
+  | { status: 'ready'; actors: Actor[] }
+  | { status: 'error'; message: string };
 
+type RosterState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'empty'; reason: string }
+  | { status: 'ready'; trips: ScopedTripSummary[]; roster: RosterResponse }
+  | { status: 'error'; message: string };
+
+export function App() {
+  const [online, setOnline] = useState<boolean>(() => navigator.onLine);
+  const [route, setRoute] = useState<RouteKey>(() => parseRoute(window.location.hash));
+  const [health, setHealth] = useState<ApiHealthState>({ status: 'loading' });
+  const [actorsState, setActorsState] = useState<ActorsState>({ status: 'loading' });
+  const [actorId, setActorId] = useState<string | null>(() =>
+    localStorage.getItem(STORAGE_ACTOR_KEY),
+  );
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [rosterState, setRosterState] = useState<RosterState>({ status: 'idle' });
+
+  const currentActor =
+    actorsState.status === 'ready'
+      ? actorsState.actors.find((a) => a.id === actorId) ?? null
+      : null;
+
+  // Track browser online / offline state
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((body: { protocolVersion: number }) => setApi({ status: 'ok', protocolVersion: body.protocolVersion }))
-      .catch((e: unknown) => setApi({ status: 'error', message: e instanceof Error ? e.message : String(e) }));
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, []);
 
-  const mismatch = api.status === 'ok' && api.protocolVersion !== PROTOCOL_VERSION;
+  // Track hash route changes (#/guardian, #/driver, ..., #/checks)
+  useEffect(() => {
+    const onHash = () => setRoute(parseRoute(window.location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  function navigate(next: RouteKey) {
+    window.location.hash = `#/${next}`;
+    setRoute(next);
+  }
+
+  function signIn(actor: Actor) {
+    localStorage.setItem(STORAGE_ACTOR_KEY, actor.id);
+    setActorId(actor.id);
+    setSelectedTripId(null);
+    navigate(actor.role);
+  }
+
+  function signOut() {
+    localStorage.removeItem(STORAGE_ACTOR_KEY);
+    setActorId(null);
+    setSelectedTripId(null);
+    setRosterState({ status: 'idle' });
+  }
+
+  const loadBootstrap = useCallback(async () => {
+    setHealth({ status: 'loading' });
+    setActorsState({ status: 'loading' });
+    try {
+      const [h, d] = await Promise.all([fetchHealth(), fetchDemoActors()]);
+      setHealth({ status: 'ok', protocolVersion: h.protocolVersion });
+      setActorsState({ status: 'ready', actors: d.actors });
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setHealth({ status: 'error', message: msg });
+      setActorsState({ status: 'error', message: msg });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBootstrap();
+  }, [loadBootstrap]);
+
+  const loadRoleRoster = useCallback(async () => {
+    if (!currentActor) {
+      setRosterState({ status: 'idle' });
+      return;
+    }
+    setRosterState({ status: 'loading' });
+    try {
+      const { trips } = await fetchTrips(currentActor);
+      const activeTrip =
+        (selectedTripId ? trips.find((t) => t.id === selectedTripId) : undefined) ?? trips[0];
+
+      if (!activeTrip) {
+        setRosterState({
+          status: 'empty',
+          reason:
+            currentActor.role === 'collector'
+              ? 'No active collector pass assigned to you yet.'
+              : 'No trips are currently scheduled for this account.',
+        });
+        return;
+      }
+
+      const roster = await fetchRoster(currentActor, activeTrip.id);
+      if (roster.riders.length === 0) {
+        setRosterState({
+          status: 'empty',
+          reason: 'No riders are assigned in your scope for this trip.',
+        });
+        return;
+      }
+
+      setSelectedTripId(activeTrip.id);
+      setRosterState({ status: 'ready', trips, roster });
+    } catch (e: unknown) {
+      setRosterState({
+        status: 'error',
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }, [currentActor, selectedTripId]);
+
+  useEffect(() => {
+    if (route !== 'checks' && currentActor && currentActor.role === route) {
+      void loadRoleRoster();
+    }
+  }, [route, currentActor, loadRoleRoster]);
+
+  const mismatch = health.status === 'ok' && health.protocolVersion !== PROTOCOL_VERSION;
 
   return (
-    <main>
-      <h1>ProofPath</h1>
-      <p>Verifiable custody for school transport</p>
+    <div className="app-shell">
+      {!online && (
+        <div className="banner banner-offline" role="status">
+          You are offline. Live API requests will fail until connection returns.
+        </div>
+      )}
 
-      <section>
-        <h2>Coordinator</h2>
-        {api.status === 'loading' && <p>Connecting…</p>}
-        {api.status === 'error' && <p>Unreachable ({api.message}). Is the API running?</p>}
-        {api.status === 'ok' && !mismatch && <p>Connected · protocol v{api.protocolVersion}</p>}
-        {mismatch && (
-          <p>
-            Protocol mismatch: app v{PROTOCOL_VERSION}, coordinator v{api.status === 'ok' ? api.protocolVersion : '?'}
-          </p>
+      <header className="top-bar">
+        <div>
+          <h1>ProofPath</h1>
+          <p className="muted">Verifiable custody for school transport</p>
+        </div>
+
+        <div className="status-pill">
+          {health.status === 'loading' && 'Connecting…'}
+          {health.status === 'error' && `API offline (${health.message})`}
+          {health.status === 'ok' && !mismatch && `Coordinator OK · v${health.protocolVersion}`}
+          {mismatch && `Protocol mismatch (app v${PROTOCOL_VERSION})`}
+        </div>
+      </header>
+
+      {/* Role navigation: 5 roles + Phone Checks */}
+      <nav className="role-nav" aria-label="Role navigation">
+        {ROLES.map((r) => (
+          <button
+            key={r}
+            type="button"
+            className={route === r ? 'nav-btn active' : 'nav-btn'}
+            onClick={() => navigate(r)}
+          >
+            {ROLE_LABELS[r]}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={route === 'checks' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('checks')}
+        >
+          Phone Checks
+        </button>
+      </nav>
+
+      {/* Signed-in account strip */}
+      {currentActor && (
+        <div className="session-bar">
+          <span>
+            Signed in as <strong>{currentActor.displayName}</strong> ({ROLE_LABELS[currentActor.role]}
+            {currentActor.schoolId ? ` · ${currentActor.schoolId}` : ''})
+          </span>
+          <button type="button" onClick={signOut}>
+            Switch account
+          </button>
+        </div>
+      )}
+
+      <main>
+        {route === 'checks' ? (
+          <PhoneChecks />
+        ) : !currentActor ? (
+          <SignInCard state={actorsState} onSignIn={signIn} onRetry={() => void loadBootstrap()} />
+        ) : currentActor.role !== route ? (
+          <section className="card">
+            <h2>{ROLE_LABELS[route]} View</h2>
+            <p className="muted">
+              You are currently signed in as <strong>{currentActor.displayName}</strong> (
+              {ROLE_LABELS[currentActor.role]}). Pick a {ROLE_LABELS[route]} account to view this
+              route&apos;s scoped roster:
+            </p>
+            <div className="actor-grid">
+              {actorsState.status === 'ready' &&
+                actorsState.actors
+                  .filter((a) => a.role === route)
+                  .map((a) => (
+                    <button key={a.id} type="button" className="actor-btn" onClick={() => signIn(a)}>
+                      <strong>{a.displayName}</strong>
+                      <span className="muted">{a.id}</span>
+                    </button>
+                  ))}
+            </div>
+          </section>
+        ) : (
+          <RoleRosterView
+            role={route}
+            state={rosterState}
+            onSelectTrip={setSelectedTripId}
+            onRetry={() => void loadRoleRoster()}
+          />
         )}
-      </section>
 
-      <section>
-        <h2>Custody path</h2>
-        <ol>
-          {PHASES.map((p) => (
-            <li key={p}>
-              <strong>{p}</strong> {PHASE_RULES[p].name} · {PHASE_RULES[p].giver.join('/')} →{' '}
-              {PHASE_RULES[p].receiver.join('/')}
-            </li>
+        <section className="card compact">
+          <h3>Standard Custody Path</h3>
+          <ol className="phase-list">
+            {PHASES.map((p) => (
+              <li key={p}>
+                <strong>{p}</strong> {PHASE_RULES[p].name} ({PHASE_RULES[p].giver.join('/')} →{' '}
+                {PHASE_RULES[p].receiver.join('/')})
+              </li>
+            ))}
+          </ol>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+interface SignInCardProps {
+  state: ActorsState;
+  onSignIn: (actor: Actor) => void;
+  onRetry: () => void;
+}
+
+function SignInCard({ state, onSignIn, onRetry }: SignInCardProps) {
+  return (
+    <section className="card">
+      <h2>Sign In (Demo Accounts)</h2>
+      <p className="muted">Choose a role account to inspect its scoped trip and roster.</p>
+
+      {state.status === 'loading' && <p className="state-box">Loading demo accounts…</p>}
+
+      {state.status === 'error' && (
+        <div className="state-box state-error">
+          <p>Could not load accounts: {state.message}</p>
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {state.status === 'ready' && state.actors.length === 0 && (
+        <p className="state-box">No demo accounts returned by the coordinator.</p>
+      )}
+
+      {state.status === 'ready' && state.actors.length > 0 && (
+        <div className="actor-grid">
+          {state.actors.map((actor) => (
+            <button
+              key={actor.id}
+              type="button"
+              className="actor-btn"
+              onClick={() => onSignIn(actor)}
+            >
+              <strong>{actor.displayName}</strong>
+              <span className="muted">
+                {ROLE_LABELS[actor.role]}
+                {actor.schoolId ? ` · ${actor.schoolId}` : ''}
+                {actor.vanId ? ` · ${actor.vanId}` : ''}
+              </span>
+            </button>
           ))}
-        </ol>
+        </div>
+      )}
+    </section>
+  );
+}
+
+interface RoleRosterViewProps {
+  role: Role;
+  state: RosterState;
+  onSelectTrip: (tripId: string) => void;
+  onRetry: () => void;
+}
+
+function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewProps) {
+  if (state.status === 'idle' || state.status === 'loading') {
+    return (
+      <section className="card">
+        <h2>{ROLE_LABELS[role]} Roster</h2>
+        <p className="state-box">Loading trip and roster…</p>
       </section>
-    </main>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <section className="card">
+        <h2>{ROLE_LABELS[role]} Roster</h2>
+        <div className="state-box state-error">
+          <p>Failed to load roster: {state.message}</p>
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (state.status === 'empty') {
+    return (
+      <section className="card">
+        <h2>{ROLE_LABELS[role]} Roster</h2>
+        <div className="state-box">
+          <p>{state.reason}</p>
+          <button type="button" onClick={onRetry}>
+            Refresh
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const { trips, roster } = state;
+  const schoolNames = new Map(roster.schools.map((s) => [s.id, s.name]));
+
+  return (
+    <section className="card">
+      {/* Trip Header */}
+      <div className="trip-header">
+        <div>
+          <h2>{roster.trip.vanLabel}</h2>
+          <p className="muted">
+            Trip <code>{roster.trip.id}</code> · {roster.trip.date} · Status:{' '}
+            <strong>{roster.trip.status}</strong>
+          </p>
+          <p className="muted">
+            Schools: {roster.schools.map((s) => s.name).join(', ') || 'None in scope'}
+          </p>
+        </div>
+        <div className="trip-actions">
+          {trips.length > 1 && (
+            <select
+              aria-label="Select trip"
+              value={roster.trip.id}
+              onChange={(e) => onSelectTrip(e.target.value)}
+            >
+              {trips.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.vanLabel} ({t.date})
+                </option>
+              ))}
+            </select>
+          )}
+          <button type="button" onClick={onRetry}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {/* Roster Rows */}
+      <h3>Riders in your scope ({roster.riders.length})</h3>
+      <ul className="roster-list">
+        {roster.riders.map((rider) => (
+          <li key={rider.id} className="roster-row">
+            <div>
+              <strong>{rider.displayName}</strong>{' '}
+              <span className="muted">({rider.grade})</span>
+              <div className="muted">
+                {schoolNames.get(rider.schoolId) ?? rider.schoolId} · Plan v{rider.planVersion} ·
+                Stages: {rider.expectedStages.join(' → ')}
+              </div>
+            </div>
+            <span className={`holder-pill holder-${rider.currentHolder}`}>
+              Holder: {rider.currentHolder}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
