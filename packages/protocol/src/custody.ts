@@ -1,14 +1,23 @@
 // Shared custody vocabulary for the PWA, the coordinator and the fixtures.
-// The signed evidence schema (exact signed bytes, gate scope, parent maps,
-// seal outcomes) is added on top of this in the 25 Nov evidence schema task.
+// The signed evidence schema built on top of this is in events.ts and evidence.ts.
 
-export const PROTOCOL_VERSION = 0;
+/** Bumped whenever a signed byte layout changes. Version 1: first evidence schema. */
+export const PROTOCOL_VERSION = 1;
 
 export const ROLES = ['guardian', 'driver', 'gate_staff', 'collector', 'reviewer'] as const;
 export type Role = (typeof ROLES)[number];
 
-/** Who ends up holding the child. Gate staff hold on behalf of the school. */
-export type Holder = 'guardian' | 'driver' | 'school' | 'collector';
+/** One-byte role codes used inside signed messages. Never reuse a code. */
+export const ROLE_CODES: Readonly<Record<Role, number>> = {
+  guardian: 1,
+  driver: 2,
+  gate_staff: 3,
+  collector: 4,
+  reviewer: 5,
+};
+
+/** Who holds the child. Gate staff hold on behalf of the school; `released` is a recorded self-release. */
+export type Holder = 'guardian' | 'driver' | 'school' | 'collector' | 'released';
 
 export const PHASES = ['H1', 'H2', 'H3', 'H4'] as const;
 export type Phase = (typeof PHASES)[number];

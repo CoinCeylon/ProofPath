@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION } from '@proofpath/protocol';
 import { buildApp } from './app.js';
 
 describe('coordinator api', () => {
@@ -6,7 +7,7 @@ describe('coordinator api', () => {
     const app = buildApp();
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, protocolVersion: 0 });
+    expect(res.json()).toMatchObject({ ok: true, protocolVersion: PROTOCOL_VERSION });
     await app.close();
   });
 

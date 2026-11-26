@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fromHex, generateKeyPair, sign, toHex, verify } from './signing.js';
+import { fromHex, toHex } from './bytes.js';
+import { generateKeyPair, sign, verify } from './signing.js';
 import { PHASE_RULES } from './custody.js';
 
 const msg = new TextEncoder().encode('trip-1|H1|child-7');
