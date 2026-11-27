@@ -46,7 +46,7 @@ The **Preprod run** needs, in the repo's `.env` (never committed; see `.env.exam
 
 | Variable | What |
 |---|---|
-| `BLOCKFROST_PREPROD_PROJECT_ID` | A Blockfrost project for the Preprod network |
+| `BLOCKFROST_PREPROD_PROJECT_ID` | Optional. A Blockfrost project for Cardano Preprod. Without it the script uses Koios's public Preprod API (`preprod.koios.rest`), which needs no key, so a free Blockfrost project can go to Midnight instead |
 | `PREPROD_WALLET_SEED` | The 24-word seed of a test-only wallet with at least 40 tADA from the Preprod faucet |
 
 The wallet only pays fees and the minimum ada locked with each token; the fixture issuer keys sign as the issuers. A submitted run writes `preprod-run.json` with every transaction hash.
