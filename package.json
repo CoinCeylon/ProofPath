@@ -20,7 +20,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "deploy:plan": "npm run plan -w @proofpath/deploy",
-    "deploy:run": "npm run run -w @proofpath/deploy --"
+    "deploy:run": "npm run run -w @proofpath/deploy --",
+    "compact:compile": "node contracts/compact/scripts/compile.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",

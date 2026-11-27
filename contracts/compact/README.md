@@ -9,6 +9,40 @@ The collector proves: "I know the secret for a credential committed in the autho
 | Plan and pass commitments, one-time tag circuit, deploy to Preprod | 26 Nov |
 | Confirmation worker, proof preparation, ready pass | 27 Nov |
 
+### Collector contract (in progress)
+
+| Step | What | Status |
+|---|---|---|
+| M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
+| M2 | Simulator tests in TypeScript against the compiled contract | Next |
+| M3 | Full compile with proving keys; coordinator helpers to build collector sets and paths | Planned |
+| M4 | Deploy to Preprod, publish the address in the API fixtures | Planned |
+
+**How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
+
+At pickup, `collect(trip, version)` proves the collector's pass is in the current version's set without revealing which one, then publishes and records the *one-time tag* `oneTimeTag(secret, trip, version)`:
+
+- a second use of the same pass (a screenshot) repeats the tag and fails;
+- a pass from a superseded plan fails, because the version is no longer current;
+- tags differ per trip and version, so pickups can't be linked across days.
+
+| Ledger | Holds |
+|---|---|
+| `coordinator` | Hash of the coordinator's secret |
+| `plans` | Per trip (32-byte id): `{ version, planCommitment, collectorsRoot }` |
+| `usedTags` | Every one-time tag already used |
+
+Collector sets hold up to 256 passes (Merkle depth 8). Hashes are domain-separated: `proofpath:coordinator:v1`, `proofpath:pass:v1`, `proofpath:tag:v1`.
+
+### Compile
+
+```sh
+npm run compact:compile -- --skip-zk   # TypeScript and ZKIR only, a few seconds
+npm run compact:compile                # with proving keys
+```
+
+On Windows the script runs the pinned compiler inside WSL. Output goes to `managed/collector` (git-ignored).
+
 ## Setup
 
 Pinned to Midnight's Preprod support matrix (ledger 9, checked 25 Nov 2026):
