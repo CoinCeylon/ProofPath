@@ -14,8 +14,8 @@ The collector proves: "I know the secret for a credential committed in the autho
 | Step | What | Status |
 |---|---|---|
 | M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
-| M2 | Simulator tests in TypeScript against the compiled contract | Next |
-| M3 | Full compile with proving keys; coordinator helpers to build collector sets and paths | Planned |
+| M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
+| M3 | Full compile with proving keys; coordinator API for passes and plans | Next |
 | M4 | Deploy to Preprod, publish the address in the API fixtures | Planned |
 
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
@@ -42,6 +42,23 @@ npm run compact:compile                # with proving keys
 ```
 
 On Windows the script runs the pinned compiler inside WSL. Output goes to `managed/collector` (git-ignored).
+
+### Test
+
+```sh
+npm run check -w @proofpath/collector   # compile (no ZK keys), typecheck, run the tests
+```
+
+`src/simulator.ts` runs the compiled contract in the Compact runtime (`@midnight-ntwrk/compact-runtime` 0.21.0, pinned to match the compiler), exactly as a transaction runs before its proof is made. `src/collector-set.ts` builds a plan's collector set with the ledger's own Merkle tree and gives each collector their path. The tests check:
+
+- only the coordinator publishes, and a trip's version only goes up;
+- a pass in the current plan collects once and its tag is recorded;
+- the same pass again (a screenshot) is refused;
+- a pass removed in a new plan version is refused under both the old and the new version;
+- a stranger is refused, whether borrowing someone's path or forging one;
+- the same pass gives unlinkable tags on different trips and versions, and no secret or pass commitment ever reaches the ledger.
+
+The tests skip when the contract hasn't been compiled, so the rest of the repo's tests run without the Compact toolchain.
 
 ## Setup
 

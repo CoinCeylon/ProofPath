@@ -7,7 +7,8 @@
     "services/*",
     "apps/*",
     "fixtures",
-    "contracts/deploy"
+    "contracts/deploy",
+    "contracts/compact"
   ],
   "engines": {
     "node": ">=22"
