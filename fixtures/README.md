@@ -9,8 +9,9 @@ One source of test data for every lane. The coordinator seed, the web pages and 
 | File | What it holds | Used by |
 |---|---|---|
 | `seed.json` | One van, two schools, seven actors with their test public keys, and trip `trip-demo-1` with four children and a fresh trip salt. Same shape as the coordinator's trip store. | `services/api` loads it automatically when its store is empty |
-| `keys.json` | Test public and secret keys for every actor, so pages and scripts can sign as them | Web pages, demo scripts |
+| `keys.json` | Test public and secret keys for every actor, every credential issuer (operators and schools) and the registry-only devices, so pages and scripts can sign as them | Web pages, demo scripts |
 | `examples.json` | Ten signed handovers with their expected outcome | Coordinator tests, web pages, contract tests |
+| `registry.json` | The credential registry on the trip day: issuers, credentials, school approvals, and nine key checks with their expected result | Registry adapter, coordinator key checks, Aiken registry tests |
 
 ## The signed examples
 
@@ -32,6 +33,20 @@ Chain examples happen in order on the demo day. Alternatives branch off the chai
 | `h4-family-1` | yes | Home pickup for family 1 |
 
 At the end of the chain child-4 is still with the driver, so the end-of-route sweep must block route close (`endOfDay` in `examples.json`).
+
+## The credential registry
+
+`registry.json` is built only through the registry rules in `@proofpath/protocol` (`approveOperator`, `mintCredential`, `burnCredential`), so every step is one the rules accept.
+
+| Holder | Credential |
+|---|---|
+| `driver-1` | Driver, from `operator-1` |
+| `gate-a`, `gate-b` | Gate staff, from `school-a` and `school-b` |
+| `driver-sub-1` | Day credential from `operator-1` for the trip day (substitute driver) |
+| `driver-x` | Driver from `operator-2`, which no school has approved |
+| `gate-a-old` | Minted, then burned by `school-a` when gate A got a new phone |
+
+Both schools approve `operator-1`. The `checks` list records what `checkKey` returns for each case: valid driver and gate staff, gate staff at the wrong school, a driver key used as gate staff, the substitute driver on their day and the day after, the unapproved operator's driver, the burned phone, and a guardian key (guardians are not in the registry).
 
 ## Changing fixtures
 

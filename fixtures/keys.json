@@ -43,5 +43,51 @@
       "publicKeyHex": "d9bc2e05d0ae1b8f132f5b1936bacba2b0e299a27b95d783ea146b25a9e13554",
       "secretKeyHex": "ce627cef4406970fd535024d53771373c36fad7bd45bf08142aad9353fd42700"
     }
+  ],
+  "issuers": [
+    {
+      "issuerId": "operator-1",
+      "kind": "operator",
+      "publicKeyHex": "be2e4fb56ac718323b4567301dedd620b572fec7a85159a3bb0a126cbc422473",
+      "secretKeyHex": "0a467aeb374c21549dc5bb0cc5f5a8bbdb9a925f694448ef99197527a6948f34"
+    },
+    {
+      "issuerId": "operator-2",
+      "kind": "operator",
+      "publicKeyHex": "9ade5574fc23553e65222e6b7595dfca875a9abd99ea42b32ac3c0b3d38ede69",
+      "secretKeyHex": "ecc53f5f488a144018ee4ecd7a06191e71aeabe1fc18ba2448d4d27c7a6d23d6"
+    },
+    {
+      "issuerId": "school-a",
+      "kind": "school",
+      "publicKeyHex": "965d3a7d89c3c269b4da195a178077b854f52d5f965ef97816ba67c81d55594d",
+      "secretKeyHex": "d1dfb0ae137d8b85f843ea70b12c5321c5133d7b32a835ab24c51097c280d467"
+    },
+    {
+      "issuerId": "school-b",
+      "kind": "school",
+      "publicKeyHex": "1add824d5fcd422335130a4606105ce82d54e2b374d97bff4133cf18495eadc4",
+      "secretKeyHex": "80d7b8a869abda1606e8f29c35c34cc11a5fed3bab2e0386d2d8150bf385f473"
+    }
+  ],
+  "devices": [
+    {
+      "deviceId": "driver-sub-1",
+      "role": "driver",
+      "publicKeyHex": "c6c4779c06c7dd51c8a4d56e4a6c79b12e446b805df95b42b830bc7178f4bab9",
+      "secretKeyHex": "8098b85cb5f5ade25c1c3bf03cd8b0b947aaa69bd45b77c2c9815751bb741e04"
+    },
+    {
+      "deviceId": "driver-x",
+      "role": "driver",
+      "publicKeyHex": "d39a5c395b6e57c857f0f0f6b6c419ddb01a282c32ac481697de6a0a5fc4534f",
+      "secretKeyHex": "2fef85b27e1970ab39f867e43058d0d52f5fe4f5d8f57ac4cf1054720681f6f2"
+    },
+    {
+      "deviceId": "gate-a-old",
+      "role": "gate_staff",
+      "publicKeyHex": "9f7858660680e8527a6f12be271eb5c5c76c7da3bdcdc3d62660260bee3de65e",
+      "secretKeyHex": "b33365ffe2a20ffc572c4c65f7946c06750db2cf5994d7f6761c5424f8e5dc28"
+    }
   ]
 }

@@ -1,10 +1,15 @@
 import {
+  approveOperator,
+  burnCredential,
+  checkKey,
   childRef,
+  EMPTY_REGISTRY,
   gateOfferDigest,
   hash,
   holderAfter,
   isOfferLive,
   keyPairFromSeed,
+  mintCredential,
   observedSet,
   parentMap,
   signGateOffer,
@@ -22,7 +27,12 @@ import {
   type GateReturn,
   type GateVerdict,
   type Holder,
+  type IssuerKind,
   type KeyPair,
+  type RegistryError,
+  type RegistryResult,
+  type RegistryRole,
+  type Registry,
   type ParentLink,
   type Role,
   type StopEvidence,
@@ -116,6 +126,7 @@ export function buildSeed() {
 }
 
 export function buildKeys() {
+  const entry = (label: string) => ({ publicKeyHex: toHex(fixtureKey(label).publicKey), secretKeyHex: toHex(fixtureKey(label).secretKey) });
   return {
     _note:
       'TEST KEYS ONLY. Each secret key is derived from a public label (see fixtureKey in build.ts), so anyone can recompute it. Never use for real people.',
@@ -125,6 +136,108 @@ export function buildKeys() {
       publicKeyHex: pub(a.id),
       secretKeyHex: toHex(secret(a.id)),
     })),
+    issuers: ISSUERS.map((i) => ({ issuerId: i.id, kind: i.kind, ...entry(i.id) })),
+    devices: REGISTRY_DEVICES.map((d) => ({ deviceId: d.id, role: d.role, ...entry(d.id) })),
+  };
+}
+
+// ---------------------------------------------------------------- credential registry
+
+/** Van operators and schools that issue credentials. Keys come from fixtureKey(id), like actors. */
+const ISSUERS: { id: string; kind: IssuerKind }[] = [
+  { id: 'operator-1', kind: 'operator' },
+  { id: 'operator-2', kind: 'operator' },
+  { id: 'school-a', kind: 'school' },
+  { id: 'school-b', kind: 'school' },
+];
+
+/** Device keys that exist only in the registry fixture, for cases the trip itself doesn't need. */
+const REGISTRY_DEVICES: { id: string; role: RegistryRole; note: string }[] = [
+  { id: 'driver-sub-1', role: 'driver', note: 'Substitute driver for the trip day, on a day credential from operator-1' },
+  { id: 'driver-x', role: 'driver', note: 'Driver of operator-2, which no school has approved' },
+  { id: 'gate-a-old', role: 'gate_staff', note: "Gate A's previous phone, burned by school-a when it was replaced" },
+];
+
+const ISSUED_AT = Date.parse('2026-11-25T08:00:00Z');
+const keyOf = (label: string) => toHex(fixtureKey(label).publicKey);
+
+function step(r: RegistryResult, what: string): Registry {
+  if (!r.ok) throw new Error(`registry fixture: ${what} failed with ${r.error}`);
+  return r.registry;
+}
+
+interface RegistryCheck {
+  name: string;
+  holder: string;
+  publicKeyHex: string;
+  role: RegistryRole;
+  at: number;
+  schoolIds: string[];
+  expected: 'ok' | RegistryError;
+}
+
+/**
+ * The registry as it stands on the trip day, built only through the registry
+ * rules (so the rules accept every step), plus key checks with their outcome.
+ */
+export function buildRegistry() {
+  let r: Registry = {
+    ...EMPTY_REGISTRY,
+    issuers: ISSUERS.map((i) => ({ id: i.id, kind: i.kind, publicKey: keyOf(i.id) })),
+  };
+  r = step(approveOperator(r, 'school-a', 'operator-1', ISSUED_AT), 'school-a approves operator-1');
+  r = step(approveOperator(r, 'school-b', 'operator-1', ISSUED_AT + 5 * 60_000), 'school-b approves operator-1');
+  const mint = (issuerId: string, holder: string, role: RegistryRole, minted = ISSUED_AT, expiresAt?: number) => {
+    r = step(
+      mintCredential(r, issuerId, { role, publicKey: keyOf(holder), at: minted, ...(expiresAt ? { expiresAt } : {}) }),
+      `${issuerId} mints ${holder}`,
+    );
+  };
+  mint('operator-1', 'driver-1', 'driver');
+  mint('school-a', 'gate-a-old', 'gate_staff');
+  r = step(burnCredential(r, 'school-a', keyOf('gate-a-old')), 'school-a burns gate-a-old');
+  mint('school-a', 'gate-a', 'gate_staff', ISSUED_AT + 60 * 60_000);
+  mint('school-b', 'gate-b', 'gate_staff');
+  mint('operator-2', 'driver-x', 'driver');
+  mint('operator-1', 'driver-sub-1', 'driver', at('00:30:00'), Date.parse('2026-11-27T00:00:00Z'));
+
+  const tripSchools = ['school-a', 'school-b'];
+  const boarding = at('01:30:00');
+  const check = (
+    name: string,
+    holder: string,
+    role: RegistryRole,
+    schoolIds: string[],
+    expected: RegistryCheck['expected'],
+    when = boarding,
+  ): RegistryCheck => ({ name, holder, publicKeyHex: keyOf(holder), role, at: when, schoolIds, expected });
+
+  const checks: RegistryCheck[] = [
+    check('driver on the trip', 'driver-1', 'driver', tripSchools, 'ok'),
+    check('gate staff at their own school', 'gate-a', 'gate_staff', ['school-a'], 'ok'),
+    check('gate staff at another school', 'gate-a', 'gate_staff', ['school-b'], 'wrong_school'),
+    check('driver key used as gate staff', 'driver-1', 'gate_staff', ['school-a'], 'wrong_role'),
+    check('substitute driver on their day', 'driver-sub-1', 'driver', tripSchools, 'ok'),
+    check('substitute driver the next day', 'driver-sub-1', 'driver', tripSchools, 'expired', Date.parse('2026-11-27T01:30:00Z')),
+    check('driver of an unapproved operator', 'driver-x', 'driver', tripSchools, 'operator_not_approved'),
+    check("gate A's burned old phone", 'gate-a-old', 'gate_staff', ['school-a'], 'not_registered'),
+    check('guardian key (guardians are not in the registry)', 'guardian-1', 'driver', tripSchools, 'not_registered'),
+  ];
+  for (const c of checks) {
+    const got = checkKey(r, { publicKey: c.publicKeyHex, role: c.role, at: c.at, schoolIds: c.schoolIds });
+    const outcome = got.ok ? 'ok' : got.error;
+    if (outcome !== c.expected) throw new Error(`registry check "${c.name}": expected ${c.expected}, got ${outcome}`);
+  }
+
+  return {
+    _note:
+      'Generated by fixtures/src/build.ts. TEST DATA ONLY. The credential registry on the trip day, as the Cardano registry will hold it. Do not edit by hand: run `npm run fixtures`.',
+    registry: r,
+    holders: Object.fromEntries(
+      [...ACTORS.map((a) => a.id), ...REGISTRY_DEVICES.map((d) => d.id)].map((id) => [keyOf(id), id]),
+    ),
+    devices: REGISTRY_DEVICES,
+    checks,
   };
 }
 
@@ -581,6 +694,7 @@ export function buildAll(): Record<string, unknown> {
     'seed.json': buildSeed(),
     'keys.json': buildKeys(),
     'examples.json': buildExamples(),
+    'registry.json': buildRegistry(),
   };
 }
 
