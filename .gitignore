@@ -24,3 +24,7 @@ docs/*.synctex.gz
 
 # local claude code settings
 .claude/
+
+# midnight testkit logs and wallet state
+logs/
+.states/

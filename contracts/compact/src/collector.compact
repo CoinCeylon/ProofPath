@@ -1,0 +1,124 @@
+// ProofPath one-time collector credential (Midnight).
+//
+// A guardian names a collector by giving them a pass: a random 32-byte
+// secret. Only the pass commitment, hash(secret), goes into the collector set
+// of the trip's plan. For each trip the coordinator publishes the current plan
+// version, a commitment to the plan's contents and the Merkle root of the
+// collector set.
+//
+// At pickup the collector proves, without revealing which pass they hold:
+//   "I know the secret for a pass committed in the collector set of this
+//    trip's current plan version, and the one-time tag derived from my secret,
+//    this trip and this plan version has not been used."
+//
+// The tag is published and recorded, so the same pass works once per trip and
+// plan version: a screenshot or a second use fails, a pass from a superseded
+// plan fails, and tags for different trips or versions can't be linked.
+
+pragma language_version >= 0.28;
+
+import CompactStandardLibrary;
+
+/** Collector sets hold up to 2^8 = 256 passes per trip and plan version. */
+export struct PlanEntry {
+  version: Uint<32>;
+  /** Commitment to the plan's contents (children, stops, collectors), kept off chain. */
+  planCommitment: Bytes<32>;
+  /** Merkle root of the pass commitments allowed to collect under this version. */
+  collectorsRoot: MerkleTreeDigest;
+}
+
+struct KeyInput {
+  domain: Bytes<32>;
+  secret: Bytes<32>;
+}
+
+struct TagInput {
+  domain: Bytes<32>;
+  secret: Bytes<32>;
+  trip: Bytes<32>;
+  version: Uint<32>;
+}
+
+/** Hash of the coordinator's secret. Only the coordinator publishes plans. */
+export ledger coordinator: Bytes<32>;
+
+/** Current plan per trip, keyed by the trip's 32-byte identifier. */
+export ledger plans: Map<Bytes<32>, PlanEntry>;
+
+/** Every one-time tag already used. */
+export ledger usedTags: Set<Bytes<32>>;
+
+witness coordinatorSecret(): Bytes<32>;
+witness collectorSecret(): Bytes<32>;
+witness collectorPath(commitment: Bytes<32>): MerkleTreePath<8, Bytes<32>>;
+
+constructor(coordinatorKeyHash: Bytes<32>) {
+  coordinator = disclose(coordinatorKeyHash);
+}
+
+/** The value stored in `coordinator` for a coordinator secret. */
+export pure circuit coordinatorKey(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<KeyInput>(KeyInput { domain: pad(32, "proofpath:coordinator:v1"), secret: secret });
+}
+
+/** A pass commitment: what goes into a plan's collector set. */
+export pure circuit passCommitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<KeyInput>(KeyInput { domain: pad(32, "proofpath:pass:v1"), secret: secret });
+}
+
+/** The one-time tag for a pass on one trip and plan version. */
+export pure circuit oneTimeTag(secret: Bytes<32>, trip: Bytes<32>, version: Uint<32>): Bytes<32> {
+  return persistentHash<TagInput>(TagInput {
+    domain: pad(32, "proofpath:tag:v1"),
+    secret: secret,
+    trip: trip,
+    version: version
+  });
+}
+
+/**
+ * Coordinator only: publish a trip's plan, or a new version of it after a
+ * plan change. Versions only go up, so passes for the old version stop working.
+ */
+export circuit publishPlan(
+  trip: Bytes<32>,
+  version: Uint<32>,
+  planCommitment: Bytes<32>,
+  collectorsRoot: MerkleTreeDigest
+): [] {
+  assert(coordinatorKey(coordinatorSecret()) == coordinator, "only the coordinator publishes plans");
+  const t = disclose(trip);
+  const v = disclose(version);
+  if (plans.member(t)) {
+    assert(v > plans.lookup(t).version, "plan version must increase");
+  }
+  plans.insert(t, PlanEntry {
+    version: v,
+    planCommitment: disclose(planCommitment),
+    collectorsRoot: disclose(collectorsRoot)
+  });
+}
+
+/**
+ * Collector: prove a pass for this trip's current plan version and use it.
+ * Returns the one-time tag, which the coordinator matches before release.
+ */
+export circuit collect(trip: Bytes<32>, version: Uint<32>): Bytes<32> {
+  const t = disclose(trip);
+  const v = disclose(version);
+  assert(plans.member(t), "no plan for this trip");
+  const plan = plans.lookup(t);
+  assert(plan.version == v, "pass is not for the current plan version");
+
+  const secret = collectorSecret();
+  const commitment = passCommitment(secret);
+  const path = collectorPath(commitment);
+  assert(path.leaf == commitment, "path is for another pass");
+  assert(merkleTreePathRoot<8, Bytes<32>>(path) == plan.collectorsRoot, "pass is not in this plan's collector set");
+
+  const tag = disclose(oneTimeTag(secret, t, v));
+  assert(!usedTags.member(tag), "pass already used");
+  usedTags.insert(tag);
+  return tag;
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@proofpath/collector",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "check": "node scripts/compile.mjs --skip-zk && tsc -p . && vitest run --root ../.. contracts/compact",
+    "preprod": "tsx src/preprod.ts"
+  },
+  "dependencies": {
+    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@midnight-ntwrk/midnight-js": "5.0.1",
+    "@midnight-ntwrk/midnight-js-protocol": "5.0.1",
+    "@midnight-ntwrk/testkit-js": "5.0.1",
+    "@midnightntwrk/wallet-sdk": "2.0.1",
+    "@proofpath/protocol": "*",
+    "rxjs": "7.8.2",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

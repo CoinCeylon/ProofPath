@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Blockfrost, Emulator, generateEmulatorAccount, Lucid, type LucidEvolution } from '@lucid-evolution/lucid';
+import { Blockfrost, Emulator, generateEmulatorAccount, Koios, Lucid, type LucidEvolution, type Provider } from '@lucid-evolution/lucid';
 import { build } from './aiken.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
 import { expectedHoldings, loadScripts, privateKeyFromSeed, runStep, type StepContext, type StepResult } from './registry-tx.js';
@@ -8,16 +8,19 @@ import { expectedHoldings, loadScripts, privateKeyFromSeed, runStep, type StepCo
 // Step 6b: run preprod-plan.json.
 //
 //   npm run deploy:run                     dry run on Lucid's emulator (default): no funds, no network
-//   npm run deploy:run -- --preprod        check the wallet and Blockfrost access, submit nothing
+//   npm run deploy:run -- --preprod        check the wallet and provider access, submit nothing
 //   npm run deploy:run -- --preprod --yes  submit the transactions to Preprod
 //
-// Preprod needs BLOCKFROST_PREPROD_PROJECT_ID and PREPROD_WALLET_SEED in the
-// repo's .env (never committed). The wallet only pays fees and min-ada; the
-// fixture issuer keys sign as the issuers.
+// Preprod needs PREPROD_WALLET_SEED in the repo's .env (never committed).
+// With BLOCKFROST_PREPROD_PROJECT_ID set it uses Blockfrost; without it, Koios's
+// public Preprod API, which needs no key, so a free Blockfrost project can go
+// to Midnight. The wallet only pays fees and min-ada; the fixture issuer keys
+// sign as the issuers.
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 export const RUN_FILE = resolve(import.meta.dirname, '../preprod-run.json');
 const BLOCKFROST_PREPROD = 'https://cardano-preprod.blockfrost.io/api/v0';
+const KOIOS_PREPROD = 'https://preprod.koios.rest/api/v1';
 /** Enough tADA for nine transactions with min-ada outputs, with room to spare. */
 const MIN_WALLET_LOVELACE = 40_000_000n;
 
@@ -101,9 +104,11 @@ async function preprod(submit: boolean): Promise<void> {
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   const projectId = process.env.BLOCKFROST_PREPROD_PROJECT_ID;
   const seed = process.env.PREPROD_WALLET_SEED;
-  if (!projectId || !seed) throw new Error('Set BLOCKFROST_PREPROD_PROJECT_ID and PREPROD_WALLET_SEED in .env (see contracts/deploy/README.md)');
+  if (!seed) throw new Error('Set PREPROD_WALLET_SEED in .env (see contracts/deploy/README.md)');
+  const provider: Provider = projectId ? new Blockfrost(BLOCKFROST_PREPROD, projectId) : new Koios(KOIOS_PREPROD);
+  console.log(`provider: ${projectId ? 'Blockfrost' : 'Koios (public, no key)'}`);
 
-  const lucid = await Lucid(new Blockfrost(BLOCKFROST_PREPROD, projectId), 'Preprod');
+  const lucid = await Lucid(provider, 'Preprod');
   lucid.selectWallet.fromSeed(seed);
   const address = await lucid.wallet().address();
   const lovelace = (await lucid.wallet().getUtxos()).reduce((sum, u) => sum + (u.assets.lovelace ?? 0n), 0n);
@@ -111,7 +116,7 @@ async function preprod(submit: boolean): Promise<void> {
   if (lovelace < MIN_WALLET_LOVELACE) throw new Error(`fee wallet needs at least ${Number(MIN_WALLET_LOVELACE) / 1e6} tADA from the Preprod faucet`);
 
   if (!submit) {
-    console.log('Wallet and Blockfrost are ready. Nothing submitted: add --yes to run the plan on Preprod.');
+    console.log('Wallet and provider are ready. Nothing submitted: add --yes to run the plan on Preprod.');
     return;
   }
   const report = await execute(context(lucid, 'preprod', () => Date.now()), 'preprod', console.log);
