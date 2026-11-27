@@ -1,11 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as Rx from 'rxjs';
 import type { Logger } from 'pino';
 import { NetworkId } from '@midnightntwrk/wallet-sdk';
 import { deployContract, findDeployedContract } from '@midnight-ntwrk/midnight-js/contracts';
 import { CompiledContract } from '@midnight-ntwrk/midnight-js-protocol/v9/compact-js';
 import {
   inMemoryPrivateStateProvider,
+  logger as testkitLogger,
   initializeMidnightProviders,
   MidnightWalletProvider,
   syncWallet,
@@ -142,10 +144,29 @@ interface WalletReport {
 
 async function openWallet(s: Settings): Promise<{ provider: MidnightWalletProvider; report: WalletReport }> {
   const seed = WalletSeeds.fromMnemonic(s.mnemonic).masterSeed;
+  // testkit's own logger prints every sync update (dozens a second); keep only warnings.
+  testkitLogger.level = 'warn';
   const provider = await MidnightWalletProvider.build(quietLogger, s.env, seed);
   console.log('syncing wallet (a new wallet’s first sync can take a long time)…');
   await provider.start(false);
-  return { provider, report: await walletReport(provider) };
+  const progress = provider.wallet
+    .state()
+    .pipe(Rx.throttleTime(30_000))
+    .subscribe((state) => console.log(`  synced: shielded ${pct(state.shielded.progress)}, tNIGHT ${pct(state.unshielded.progress)}, tDUST ${pct(state.dust.progress)}`));
+  try {
+    return { provider, report: await walletReport(provider) };
+  } finally {
+    progress.unsubscribe();
+  }
+}
+
+/** How far one wallet's sync has got, as a percentage of the chain it has to scan. */
+function pct(p: { appliedIndex?: bigint; highestIndex?: bigint; isStrictlyComplete(): boolean } | undefined): string {
+  if (!p) return '?';
+  if (p.isStrictlyComplete()) return 'done';
+  const applied = Number(p.appliedIndex ?? 0n);
+  const highest = Number(p.highestIndex ?? 0n);
+  return highest > 0 ? `${Math.min(99.9, (100 * applied) / highest).toFixed(1)}%` : 'starting';
 }
 
 async function walletReport(provider: MidnightWalletProvider): Promise<WalletReport> {
