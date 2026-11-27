@@ -109,19 +109,32 @@ const INDEX_POLL_MS = 3_000;
 const INDEX_TIMEOUT_MS = 5 * 60_000;
 
 /**
- * Waits until the provider's view of the fee wallet includes this
- * transaction's change output. Blockfrost confirms a transaction before its
- * address index catches up; building the next transaction earlier would try to
- * spend coins this one already spent ("All inputs are spent").
+ * Blockfrost confirms a transaction before its address indexes catch up, and
+ * each address can catch up at a different moment. Polls until `ready` holds.
  */
-async function waitForIndex(ctx: StepContext, txHash: string): Promise<void> {
+async function waitUntil(what: string, ready: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + INDEX_TIMEOUT_MS;
   for (;;) {
-    const utxos = await ctx.lucid.wallet().getUtxos();
-    if (utxos.some((u) => u.txHash === txHash)) return;
-    if (Date.now() > deadline) throw new Error(`${txHash} confirmed but the wallet's coins were not updated within 5 minutes`);
+    if (await ready()) return;
+    if (Date.now() > deadline) throw new Error(`timed out after 5 minutes waiting for ${what}`);
     await new Promise((r) => setTimeout(r, INDEX_POLL_MS));
   }
+}
+
+/** The registry outputs holding `unit`, as the provider sees them now. */
+const heldAt = (ctx: StepContext, unit: string) => ctx.lucid.utxosAtWithUnit(ctx.scripts.registryAddress, unit);
+
+/**
+ * Waits until the provider shows this transaction's effects: the fee wallet's
+ * change output (so the next transaction doesn't reuse spent coins), and the
+ * registry token arriving (mint) or gone (burn).
+ */
+async function waitForIndex(ctx: StepContext, txHash: string, unit: string, burned: boolean): Promise<void> {
+  await waitUntil(`the wallet to show ${txHash}`, async () => (await ctx.lucid.wallet().getUtxos()).some((u) => u.txHash === txHash));
+  await waitUntil(`the registry to ${burned ? 'drop' : 'show'} ${unit}`, async () => {
+    const held = await heldAt(ctx, unit);
+    return burned ? held.length === 0 : held.some((u) => u.txHash === txHash);
+  });
 }
 
 export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepResult> {
@@ -133,7 +146,7 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
 
   // A rerun after a failure skips approvals and credentials already on chain, so nothing is minted twice.
   if (step.action !== 'burn') {
-    const existing = await ctx.lucid.utxosAtWithUnit(ctx.scripts.registryAddress, unit);
+    const existing = await heldAt(ctx, unit);
     const first = existing[0];
     if (first) return { step, txHash: first.txHash, ...(first.datum ? { datum: first.datum } : {}), skipped: true };
   }
@@ -150,8 +163,12 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
 
   let datum: string | undefined;
   if (step.action === 'burn') {
-    const held: UTxO[] = await ctx.lucid.utxosAtWithUnit(ctx.scripts.registryAddress, unit);
-    if (held.length === 0) throw new Error(`nothing to burn: ${step.holder} is not in the registry`);
+    // The token may have been minted moments ago; give the index time to show it.
+    let held: UTxO[] = [];
+    await waitUntil(`${step.holder} to appear in the registry so it can be burned`, async () => {
+      held = await heldAt(ctx, unit);
+      return held.length > 0;
+    });
     tx = tx
       .collectFrom(held, Data.void())
       .attach.SpendingValidator(ctx.scripts.registry)
@@ -174,7 +191,7 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
   const signed = await built.sign.withWallet().sign.withPrivateKey(signingKey).complete();
   const txHash = await signed.submit();
   await ctx.lucid.awaitTx(txHash);
-  await waitForIndex(ctx, txHash);
+  await waitForIndex(ctx, txHash, unit, step.action === 'burn');
   return { step, txHash, ...(datum !== undefined ? { datum } : {}) };
 }
 
