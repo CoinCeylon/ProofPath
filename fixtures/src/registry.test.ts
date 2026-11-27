@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkKey, mintCredential, toHex, type Registry, type RegistryError, type RegistryRole } from '@proofpath/protocol';
+import {
+  checkKey,
+  fromHex,
+  LocalRegistryAdapter,
+  mintCredential,
+  signRegistryAction,
+  toHex,
+  type Registry,
+  type RegistryAction,
+  type RegistryError,
+  type RegistryRole,
+} from '@proofpath/protocol';
 import { fixtureKey } from './build.js';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
@@ -52,5 +63,42 @@ describe('registry fixture', () => {
     for (const schoolId of seed.trips[0].schoolIds) {
       expect(file.registry.approvals).toContainEqual(expect.objectContaining({ schoolId, operatorId: van.operatorId }));
     }
+  });
+});
+
+describe('local adapter seeded from the registry fixture', () => {
+  const now = file.checks[0]?.at ?? 0;
+  const issuerSecret = (id: string) => fromHex(keys.issuers.find((i) => i.issuerId === id)?.secretKeyHex ?? '');
+  const keyOf = (holder: string) => Object.entries(file.holders).find(([, h]) => h === holder)?.[0] ?? '';
+  let n = 0;
+  const nonce = () => (++n).toString(16).padStart(32, '0');
+  const signed = (a: RegistryAction, signer = a.issuerId) => signRegistryAction(a, issuerSecret(signer));
+  const driverOnTrip = { publicKey: keyOf('driver-1'), role: 'driver' as const, at: now, schoolIds: ['school-a', 'school-b'] };
+
+  it('accepts actions signed with the fixture issuer keys', async () => {
+    const reg = new LocalRegistryAdapter(file.registry, () => now);
+
+    // school-a stops working with operator-1: driver-1 still counts on this trip through school-b.
+    expect(await reg.submit(signed({ type: 'remove_approval', issuerId: 'school-a', nonce: nonce(), at: now, operatorId: 'operator-1' }))).toMatchObject({ ok: true });
+    expect(await reg.checkKey(driverOnTrip)).toMatchObject({ ok: true });
+    expect(await reg.checkKey({ ...driverOnTrip, schoolIds: ['school-a'] })).toEqual({ ok: false, error: 'operator_not_approved' });
+
+    // operator-1 revokes driver-1's phone.
+    expect(await reg.submit(signed({ type: 'burn', issuerId: 'operator-1', nonce: nonce(), at: now, publicKey: keyOf('driver-1') }))).toMatchObject({ ok: true });
+    expect(await reg.checkKey(driverOnTrip)).toEqual({ ok: false, error: 'not_registered' });
+  });
+
+  it('rejects an action for one issuer signed with another issuer’s key', async () => {
+    const reg = new LocalRegistryAdapter(file.registry, () => now);
+    const forged = signed({ type: 'burn', issuerId: 'operator-1', nonce: nonce(), at: now, publicKey: keyOf('driver-1') }, 'school-a');
+    expect(await reg.submit(forged)).toEqual({ ok: false, error: 'bad_signature' });
+    expect(await reg.checkKey(driverOnTrip)).toMatchObject({ ok: true });
+  });
+
+  it('does not change the fixture it was seeded from', async () => {
+    const before = JSON.stringify(file.registry);
+    const reg = new LocalRegistryAdapter(file.registry, () => now);
+    await reg.submit(signed({ type: 'burn', issuerId: 'school-b', nonce: nonce(), at: now, publicKey: keyOf('gate-b') }));
+    expect(JSON.stringify(file.registry)).toBe(before);
   });
 });
