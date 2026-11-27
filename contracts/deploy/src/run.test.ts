@@ -26,6 +26,24 @@ describe.skipIf(!aikenBinary())('Preprod plan on the emulator', () => {
     expect(report.holdings).toHaveLength(7);
   }, 240_000);
 
+  it('can be rerun after a failure without minting anything twice', async () => {
+    const ctx = await emulatorContext();
+    const first = [];
+    for (const step of ctx.plan.steps.slice(0, 3)) first.push(await runStep(ctx, step));
+    expect(first.every((r) => !r.skipped)).toBe(true);
+
+    // "Crash" after step 3, then run the whole plan again.
+    const rerun = [];
+    for (const step of ctx.plan.steps) rerun.push(await runStep(ctx, step));
+    expect(rerun.slice(0, 3).every((r) => r.skipped)).toBe(true);
+    expect(rerun.slice(0, 3).map((r) => r.txHash)).toEqual(first.map((r) => r.txHash));
+    expect(rerun.slice(3).every((r) => !r.skipped)).toBe(true);
+
+    const tokens = (await ctx.lucid.utxosAt(ctx.scripts.registryAddress)).flatMap((u) => Object.keys(u.assets).filter((k) => k !== 'lovelace'));
+    expect(tokens).toHaveLength(7);
+    expect(new Set(tokens).size).toBe(7);
+  }, 240_000);
+
   it('is refused by the policy when an operator tries to mint gate staff', async () => {
     const ctx = await emulatorContext();
     const forged = {

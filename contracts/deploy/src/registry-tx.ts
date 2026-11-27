@@ -99,10 +99,30 @@ export interface StepResult {
   txHash: string;
   /** The datum locked with the token, for mints and approvals. */
   datum?: string;
+  /** True when the token was already in the registry from an earlier run, so nothing was submitted. */
+  skipped?: boolean;
 }
 
 const VALID_BEFORE_MS = 60_000;
 const VALID_FOR_MS = 10 * 60_000;
+const INDEX_POLL_MS = 3_000;
+const INDEX_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * Waits until the provider's view of the fee wallet includes this
+ * transaction's change output. Blockfrost confirms a transaction before its
+ * address index catches up; building the next transaction earlier would try to
+ * spend coins this one already spent ("All inputs are spent").
+ */
+async function waitForIndex(ctx: StepContext, txHash: string): Promise<void> {
+  const deadline = Date.now() + INDEX_TIMEOUT_MS;
+  for (;;) {
+    const utxos = await ctx.lucid.wallet().getUtxos();
+    if (utxos.some((u) => u.txHash === txHash)) return;
+    if (Date.now() > deadline) throw new Error(`${txHash} confirmed but the wallet's coins were not updated within 5 minutes`);
+    await new Promise((r) => setTimeout(r, INDEX_POLL_MS));
+  }
+}
 
 export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepResult> {
   const issuer = ctx.plan.issuers.find((i) => i.id === step.issuer);
@@ -110,6 +130,14 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
   const signingKey = ctx.issuerKeys[step.issuer];
   if (!issuer || !policy || !signingKey) throw new Error(`unknown issuer ${step.issuer}`);
   const unit = issuer.policyId + step.tokenName;
+
+  // A rerun after a failure skips approvals and credentials already on chain, so nothing is minted twice.
+  if (step.action !== 'burn') {
+    const existing = await ctx.lucid.utxosAtWithUnit(ctx.scripts.registryAddress, unit);
+    const first = existing[0];
+    if (first) return { step, txHash: first.txHash, ...(first.datum ? { datum: first.datum } : {}), skipped: true };
+  }
+
   const now = ctx.now();
   const from = now - VALID_BEFORE_MS;
 
@@ -146,6 +174,7 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
   const signed = await built.sign.withWallet().sign.withPrivateKey(signingKey).complete();
   const txHash = await signed.submit();
   await ctx.lucid.awaitTx(txHash);
+  await waitForIndex(ctx, txHash);
   return { step, txHash, ...(datum !== undefined ? { datum } : {}) };
 }
 

@@ -31,7 +31,7 @@ function issuerKeys(): Record<string, string> {
 export interface RunReport {
   mode: 'emulator' | 'preprod';
   registryAddress: string;
-  steps: { action: string; issuer: string; holder: string; txHash: string }[];
+  steps: { action: string; issuer: string; holder: string; txHash: string; skipped?: boolean }[];
   /** Tokens at the registry address afterwards, each with the datum it was locked with. */
   holdings: { unit: string; datum: string }[];
 }
@@ -48,7 +48,7 @@ async function execute(ctx: StepContext, mode: RunReport['mode'], log: (line: st
   for (const [n, step] of plan.steps.entries()) {
     const r = await runStep(ctx, step);
     results.push(r);
-    log(`${n + 1}/${plan.steps.length} ${step.action} ${step.issuer} → ${'holder' in step ? step.holder : step.operator}: ${r.txHash}`);
+    log(`${n + 1}/${plan.steps.length} ${step.action} ${step.issuer} → ${'holder' in step ? step.holder : step.operator}: ${r.txHash}${r.skipped ? ' (already on chain, skipped)' : ''}`);
   }
 
   // The registry address must hold exactly the expected tokens, each with its datum.
@@ -74,6 +74,7 @@ async function execute(ctx: StepContext, mode: RunReport['mode'], log: (line: st
       issuer: r.step.issuer,
       holder: 'holder' in r.step ? r.step.holder : r.step.operator,
       txHash: r.txHash,
+      ...(r.skipped ? { skipped: true } : {}),
     })),
     holdings,
   };
