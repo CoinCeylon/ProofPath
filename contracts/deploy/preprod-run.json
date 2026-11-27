@@ -1,0 +1,99 @@
+{
+  "mode": "preprod",
+  "registryAddress": "addr_test1wq59970h87k63h3akwra82xs8htuf9nq2dct2uuf8xdgwrsa84q4n",
+  "steps": [
+    {
+      "action": "approve",
+      "issuer": "school-a",
+      "holder": "operator-1",
+      "txHash": "7fa1abaf30458a95777323d8f7859f1c04111b03d439c20f96a119f082c65a56",
+      "skipped": true
+    },
+    {
+      "action": "approve",
+      "issuer": "school-b",
+      "holder": "operator-1",
+      "txHash": "6e0933abf3bd5b299cee43f5948be96a23b6ac87f182168721ad54d71753dfb4",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "operator-1",
+      "holder": "driver-1",
+      "txHash": "8afd0327b281e9bab26b7202ba14cec4357263775a3bcb6acff9c2e3b8500c18",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "school-a",
+      "holder": "gate-a",
+      "txHash": "79e002db2d9efbf1e0ce561ac1f77e365d4d8b0bd58201226f27b174d045ce19",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "school-b",
+      "holder": "gate-b",
+      "txHash": "5e9be33a3ec6f6ab36aefc09b792f02dca2ffa26f001b9d8eb8eb81e1c6aa580",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "operator-2",
+      "holder": "driver-x",
+      "txHash": "1af25dee2ed72b8e2fbb2d579414a1a12a7ffa774ec73a018970474e407c554c",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "operator-1",
+      "holder": "driver-sub-1",
+      "txHash": "5a3154e792eebdc0859a4bbbe6f52828db779f95fb7552d0878faed272cebdcc",
+      "skipped": true
+    },
+    {
+      "action": "mint",
+      "issuer": "school-a",
+      "holder": "gate-a-old",
+      "txHash": "75e114b6b8434e8245682e69594510560dc92208e5c9259c9089775aba76f53c",
+      "skipped": true
+    },
+    {
+      "action": "burn",
+      "issuer": "school-a",
+      "holder": "gate-a-old",
+      "txHash": "6cec6370a25dcef92fb3a12afc0ab16a6adef92bb473229fab2fd0b17fe065c8"
+    }
+  ],
+  "holdings": [
+    {
+      "unit": "c3817f795b45fd16165f658d370a019ad9dcd2f6f664f7e5ce26ce714016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8fa",
+      "datum": "d87a9f581c4016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8faff"
+    },
+    {
+      "unit": "f71a36d43f41743ad9deb38ac7c1d90bba50c3e6b9d4614e9c3720044016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8fa",
+      "datum": "d87a9f581c4016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8faff"
+    },
+    {
+      "unit": "4016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8fa359b31b203581c2c33df1dcc8bcb26b3a7994bd19251b5edd45bd44c8511ee17",
+      "datum": "d8799fd879805820359b31b203581c2c33df1dcc8bcb26b3a7994bd19251b5edd45bd44c8511ee17d87a80ff"
+    },
+    {
+      "unit": "c3817f795b45fd16165f658d370a019ad9dcd2f6f664f7e5ce26ce7111867fd1e527c438b9f2ba2781078b17e9f4e7fe9266a28598191da0943b81b5",
+      "datum": "d8799fd87a80582011867fd1e527c438b9f2ba2781078b17e9f4e7fe9266a28598191da0943b81b5d87a80ff"
+    },
+    {
+      "unit": "f71a36d43f41743ad9deb38ac7c1d90bba50c3e6b9d4614e9c372004d1fb078290d1f5efe79ca7d01ae3e5159c06df8e8f8df9373bb6a7167a0e7590",
+      "datum": "d8799fd87a805820d1fb078290d1f5efe79ca7d01ae3e5159c06df8e8f8df9373bb6a7167a0e7590d87a80ff"
+    },
+    {
+      "unit": "dd431e1a84a4c931b44f10f5cd1e449e6df575f8d778da25993a7775d39a5c395b6e57c857f0f0f6b6c419ddb01a282c32ac481697de6a0a5fc4534f",
+      "datum": "d8799fd879805820d39a5c395b6e57c857f0f0f6b6c419ddb01a282c32ac481697de6a0a5fc4534fd87a80ff"
+    },
+    {
+      "unit": "4016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8fac6c4779c06c7dd51c8a4d56e4a6c79b12e446b805df95b42b830bc7178f4bab9",
+      "datum": "d8799fd879805820c6c4779c06c7dd51c8a4d56e4a6c79b12e446b805df95b42b830bc7178f4bab9d8799f1b000001a220a07ac1ffff"
+    }
+  ],
+  "ranAt": "2026-11-27T17:31:43.621Z"
+}

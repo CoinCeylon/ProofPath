@@ -6,7 +6,7 @@ Tools that put the Aiken credential registry on Cardano Preprod. Owner: Janitha.
 |---|---|---|
 | 6a | `preprod-plan.json`: each fixture issuer's applied policy id, the registry address, and the ordered transactions | Done (offline) |
 | 6b | Run script: build and sign those transactions, with a dry run on Lucid's emulator | Done |
-| 6c | Funded run on Preprod | Next: needs a funded test wallet and a Blockfrost key |
+| 6c | Funded run on Preprod | Done 27 Nov: all nine transactions on chain, see `preprod-run.json` |
 
 ## The plan
 
@@ -50,3 +50,9 @@ The **Preprod run** needs, in the repo's `.env` (never committed; see `.env.exam
 | `PREPROD_WALLET_SEED` | The 24-word seed of a test-only wallet with at least 40 tADA from the Preprod faucet |
 
 The wallet only pays fees and the minimum ada locked with each token; the fixture issuer keys sign as the issuers. A submitted run writes `preprod-run.json` with every transaction hash.
+
+## The Preprod registry (27 Nov 2026)
+
+The fixture registry is live on Preprod at `addr_test1wq59970h87k63h3akwra82xs8htuf9nq2dct2uuf8xdgwrsa84q4n`, holding 7 tokens: both schools' approvals of `operator-1`, and the credentials for `driver-1`, `gate-a`, `gate-b`, `driver-x` and `driver-sub-1`. Gate A's old phone was minted and then burned. `preprod-run.json` lists the transaction behind each step; look any of them up on a Preprod explorer.
+
+It took three runs, because Blockfrost confirms a transaction before its address indexes catch up. The script now waits for the wallet and the registry address to show each transaction before the next one, and a rerun skips anything already on chain (steps marked `skipped` in the record were submitted by an earlier run; their hash is that original transaction).
