@@ -175,7 +175,7 @@ Missing required proof → `Incomplete`; otherwise any mismatch → `Discrepancy
 
 `verifyStopEvidence`, `verifyGateEvidence` and `verifyReleaseEvidence` check one piece of evidence on its own. The coordinator must also check, against its own state:
 
-- each key is currently registered for its role (and for the school, for gate staff);
+- each key is currently registered for its role (and for the school, for gate staff): `checkStopKeys` and `checkGateKeys` in `src/handover-keys.ts` do this against a registry snapshot, judging credentials at the capture time;
 - the offer is still live when submitted online (`isOfferLive`);
 - each prior or parent receipt is that child's **current** receipt, from an event listed in the parent rule;
 - the plan version is the child's current one, and any plan-change event is authorised in it;
