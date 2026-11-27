@@ -7,3 +7,4 @@ export * from './merkle.js';
 export * from './seal.js';
 export * from './signing.js';
 export * from './vectors.js';
+export * from './handover-qr.js';

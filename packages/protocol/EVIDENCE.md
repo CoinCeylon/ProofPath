@@ -125,6 +125,28 @@ Both sides sign their own observed set for one trip, school, phase and batch, ov
 
 **Release receipt** = `BLAKE2b-256("proofpath/release-receipt/v1\n" ‖ releaseDigest)`.
 
+## QR codes
+
+The phones pass offers and returns to each other as QR codes (`src/handover-qr.ts`). A code carries one signed message, unchanged:
+
+```
+"PP1:" ‖ base45( kind ‖ message ‖ signature )
+```
+
+| Part | Encoding |
+|---|---|
+| prefix | ASCII `PP1:` (protocol 1). Anything else is not a ProofPath code |
+| kind | `u8`: stop offer = 1, stop return = 2, gate offer = 3, gate return = 4 |
+| message | the exact bytes from the tables above, without the domain tag |
+| signature | 64 bytes, by the receiver key (offers) or the giver key (returns) inside the message |
+
+Base45 (RFC 9285) uses only QR alphanumeric characters, so codes stay compact: about 350 characters for a two-child H1 offer, 210 for a stop return and 320 for a gate offer or return.
+
+On scan, `decodeHandoverQr` rejects anything that is not the one canonical encoding (for example children out of salted order, or trailing bytes) and checks the signature against the key inside the message. Then:
+
+- **Giver, scanning an offer:** `checkOfferWindow` refuses an expired offer, or one issued more than 5 seconds in the future by the receiver's clock. The giver's capture time is moved up to the issue time when the giver's clock is slightly behind (`captureTime`), so a valid pair never fails on clock skew. Expiry is never extended.
+- **Receiver, scanning a return:** `checkStopPair` applies `verifyStopEvidence`. `checkGatePair` checks roles, distinct keys, window, roster size, the offer digest and both signatures, and reports whether both sides signed the same observed set. Which riders differ, and the giver's parent map, are checked by the coordinator with `verifyGateEvidence` once both phones sync their lists. Those lists are too large for a code.
+
 ## Merkle trees
 
 RFC 9162 with BLAKE2b-256: `leaf = H(0x00 ‖ data)`, `node = H(0x01 ‖ left ‖ right)`, split at the largest power of two below n, and the empty tree is `H()` (no input). `inclusionProof` and `verifyInclusion` give the audit paths used for family inclusion in the daily seal.

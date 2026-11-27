@@ -15,9 +15,10 @@ import {
   type RosterResponse,
   type ScopedTripSummary,
 } from './api.js';
+import { HandoverTest } from './HandoverTest.js';
 import { PhoneChecks } from './PhoneChecks.js';
 
-type RouteKey = Role | 'checks';
+type RouteKey = Role | 'checks' | 'handover';
 
 const ROLE_LABELS: Readonly<Record<Role, string>> = {
   guardian: 'Guardian',
@@ -32,6 +33,7 @@ const STORAGE_ACTOR_KEY = 'proofpath.actorId';
 function parseRoute(hash: string): RouteKey {
   const clean = hash.replace(/^#\/?/, '').trim();
   if (clean === 'checks') return 'checks';
+  if (clean === 'handover') return 'handover';
   if ((ROLES as readonly string[]).includes(clean)) return clean as Role;
   return 'guardian';
 }
@@ -215,6 +217,13 @@ export function App() {
         >
           Phone Checks
         </button>
+        <button
+          type="button"
+          className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('handover')}
+        >
+          QR Handover Test
+        </button>
       </nav>
 
       {/* Signed-in account strip */}
@@ -233,6 +242,8 @@ export function App() {
       <main>
         {route === 'checks' ? (
           <PhoneChecks />
+        ) : route === 'handover' ? (
+          <HandoverTest />
         ) : !currentActor ? (
           <SignInCard state={actorsState} onSignIn={signIn} onRetry={() => void loadBootstrap()} />
         ) : currentActor.role !== route ? (

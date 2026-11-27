@@ -76,6 +76,74 @@ export class ByteWriter {
   }
 }
 
+/**
+ * Reads the layouts ByteWriter writes. Every read is bounds-checked and
+ * `done()` rejects trailing bytes, so a decoder accepts exactly one encoding.
+ */
+export class ByteReader {
+  private offset = 0;
+
+  constructor(private readonly data: Uint8Array) {}
+
+  get remaining(): number {
+    return this.data.length - this.offset;
+  }
+
+  private take(n: number, field: string): Uint8Array {
+    if (n > this.remaining) throw new Error(`${field}: truncated`);
+    const out = this.data.slice(this.offset, this.offset + n);
+    this.offset += n;
+    return out;
+  }
+
+  u8(field = 'u8'): number {
+    return this.take(1, field)[0] as number;
+  }
+
+  u16(field = 'u16'): number {
+    const b = this.take(2, field);
+    return ((b[0] as number) << 8) | (b[1] as number);
+  }
+
+  u32(field = 'u32'): number {
+    const b = this.take(4, field);
+    return (((b[0] as number) << 24) >>> 0) + (((b[1] as number) << 16) | ((b[2] as number) << 8) | (b[3] as number));
+  }
+
+  u64(field = 'u64'): number {
+    let v = 0n;
+    for (const byte of this.take(8, field)) v = (v << 8n) | BigInt(byte);
+    if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`${field}: out of range`);
+    return Number(v);
+  }
+
+  fixed(length: number, field = 'field'): Uint8Array {
+    return this.take(length, field);
+  }
+
+  bytes(field = 'field'): Uint8Array {
+    return this.take(this.u16(field), field);
+  }
+
+  text(field = 'field'): string {
+    const raw = this.bytes(field);
+    if (raw.length === 0) throw new Error(`${field}: must not be empty`);
+    return new TextDecoder('utf-8', { fatal: true }).decode(raw);
+  }
+
+  list<T>(read: (r: this) => T, field = 'list'): T[] {
+    const n = this.u16(field);
+    const out: T[] = [];
+    for (let i = 0; i < n; i++) out.push(read(this));
+    return out;
+  }
+
+  /** Throws if any bytes are left over. */
+  done(): void {
+    if (this.remaining !== 0) throw new Error(`${this.remaining} unexpected trailing bytes`);
+  }
+}
+
 function checkInt(n: number, max: number, kind: string): void {
   if (!Number.isInteger(n) || n < 0 || n > max) throw new Error(`${kind}: out of range (${n})`);
 }
