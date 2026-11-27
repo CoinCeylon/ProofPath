@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { generateKeyPair, sign, utf8, verify } from '@proofpath/protocol';
 import { fetchStagingConfig, type StagingStatus } from './api.js';
+import { runDeviceSignerCheck } from './device/vectorCheck.js';
 
 type CheckStatus = 'idle' | 'running' | 'pass' | 'fail';
 
@@ -15,6 +16,7 @@ const INITIAL: CheckResult = { status: 'idle', detail: 'Not tested yet' };
 export function PhoneChecks() {
   const [camera, setCamera] = useState<CheckResult>(INITIAL);
   const [cryptoCheck, setCryptoCheck] = useState<CheckResult>(INITIAL);
+  const [signerCheck, setSignerCheck] = useState<CheckResult>(INITIAL);
   const [swCheck, setSwCheck] = useState<CheckResult>(INITIAL);
   const [pushCheck, setPushCheck] = useState<CheckResult>(INITIAL);
   const [audioCheck, setAudioCheck] = useState<CheckResult>(INITIAL);
@@ -151,6 +153,18 @@ export function PhoneChecks() {
     }
   }
 
+  async function testDeviceSigner() {
+    setSignerCheck({ status: 'running', detail: 'Checking the shared signature vector and PIN-locked key storage…' });
+    try {
+      setSignerCheck({ status: 'pass', detail: await runDeviceSignerCheck() });
+    } catch (e: unknown) {
+      setSignerCheck({
+        status: 'fail',
+        detail: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
   async function testServiceWorker() {
     setSwCheck({ status: 'running', detail: 'Registering /sw.js…' });
     try {
@@ -269,7 +283,7 @@ export function PhoneChecks() {
     <section className="card">
       <h2>Phone Capability Checks</h2>
       <p className="muted">
-        Run the first 3 checks on <strong>both phones</strong>. Run the Duty Phone checks on the
+        Run the first 4 checks on <strong>both phones</strong>. Run the Duty Phone checks on the
         driver / gate staff phone.
       </p>
 
@@ -293,7 +307,14 @@ export function PhoneChecks() {
         />
 
         <CheckRow
-          title="3. Service Worker Registration"
+          title="3. Device Key & Signature Vector"
+          result={signerCheck}
+          actionLabel="Test device key"
+          onAction={() => void testDeviceSigner()}
+        />
+
+        <CheckRow
+          title="4. Service Worker Registration"
           result={swCheck}
           actionLabel="Register SW"
           onAction={() => void testServiceWorker()}
@@ -303,21 +324,21 @@ export function PhoneChecks() {
       <h3>Duty Phone Checks (Driver / Gate Staff)</h3>
       <div className="check-list">
         <CheckRow
-          title="4. Web Push Notifications"
+          title="5. Web Push Notifications"
           result={pushCheck}
           actionLabel="Test push"
           onAction={() => void testPush()}
         />
 
         <CheckRow
-          title="5. In-App Audio Alarm"
+          title="6. In-App Audio Alarm"
           result={audioCheck}
           actionLabel="Play beep"
           onAction={() => void testAudio()}
         />
 
         <CheckRow
-          title="6. Screen Wake Lock"
+          title="7. Screen Wake Lock"
           result={wakeCheck}
           actionLabel={wakeActive ? 'Release lock' : 'Hold wake lock'}
           onAction={wakeActive ? () => void releaseWakeLock() : () => void testWakeLock()}

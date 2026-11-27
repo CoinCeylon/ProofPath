@@ -15,7 +15,7 @@ export function generateKeyPair(): KeyPair {
   return { secretKey, publicKey };
 }
 
-/** Deterministic key pair from a 32-byte seed. For fixtures and tests only. */
+/** Key pair from a 32-byte seed: a stored device seed, or a fixed seed in fixtures and tests. */
 export function keyPairFromSeed(seed: Uint8Array): KeyPair {
   const { secretKey, publicKey } = ed25519.keygen(seed.slice());
   return { secretKey, publicKey };
