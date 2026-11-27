@@ -6,7 +6,8 @@
     "packages/*",
     "services/*",
     "apps/*",
-    "fixtures"
+    "fixtures",
+    "contracts/deploy"
   ],
   "engines": {
     "node": ">=22"
@@ -17,7 +18,8 @@
     "build": "npm run build -w @proofpath/web",
     "fixtures": "npm run generate -w @proofpath/fixtures",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy:plan": "npm run plan -w @proofpath/deploy"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",

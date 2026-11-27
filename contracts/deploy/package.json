@@ -1,0 +1,17 @@
+{
+  "name": "@proofpath/deploy",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "plan": "tsx src/plan.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@proofpath/protocol": "*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}
