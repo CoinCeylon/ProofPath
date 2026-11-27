@@ -15,8 +15,8 @@ The collector proves: "I know the secret for a credential committed in the autho
 |---|---|---|
 | M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
 | M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
-| M3 | Full compile with proving keys; coordinator API for passes and plans | Next |
-| M4 | Deploy to Preprod, publish the address in the API fixtures | Planned |
+| M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
+| M4 | Deploy to Preprod, publish the address in the API fixtures | Next |
 
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 
@@ -57,6 +57,24 @@ npm run check -w @proofpath/collector   # compile (no ZK keys), typecheck, run t
 - a pass removed in a new plan version is refused under both the old and the new version;
 - a stranger is refused, whether borrowing someone's path or forging one;
 - the same pass gives unlinkable tags on different trips and versions, and no secret or pass commitment ever reaches the ledger.
+
+### Coordinator API (`src/coordinator.ts`)
+
+| Function | Who | Does |
+|---|---|---|
+| `newPass()` | Collector's phone | A random secret and its pass commitment. Only the commitment leaves the phone. |
+| `pickupTag(secret, tripId, version)` | Collector's phone | The tag `collect` will publish |
+| `collectorWitness(secret, set)` | Collector's phone | The witnesses `collect` needs, with the pass's Merkle path |
+| `tripKey(tripId)` | Both | The contract's 32-byte key for a trip id |
+| `planCommitment(plan)` | Coordinator | BLAKE2b-256 over the plan's canonical bytes: trip, version, salt, and each collector's commitment, location and children. Order doesn't matter. The salt stops anyone confirming a guessed plan. |
+| `preparePlan(plan)` | Coordinator | Everything `publishPlan` needs, plus the collector set for handing out paths |
+| `passStatus(ledger, tripId, version, tag)` | Coordinator | `pending` (that version isn't on chain yet), `stale` (replaced by a newer version), `unused` or `used` |
+
+The end-to-end test runs a plan change on the fixture trip: an aunt is named to collect child-3 at school B's gate, picks up once, can't pick up twice, then the guardian replaces her with the grandad in version 2, which makes her pass stale and his usable.
+
+### Proving keys
+
+`npm run compact:compile` (without `--skip-zk`) takes about 12 seconds and writes proving and verifier keys to `managed/collector/keys`: about 22 MB for `collect` and 11 MB for `publishPlan`, 2 KB per verifier key. The simulator runs the circuits without proving; real proofs come from the proof server in M4.
 
 The tests skip when the contract hasn't been compiled, so the rest of the repo's tests run without the Compact toolchain.
 

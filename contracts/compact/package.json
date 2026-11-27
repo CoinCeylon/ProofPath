@@ -8,6 +8,7 @@
     "check": "node scripts/compile.mjs --skip-zk && tsc -p . && vitest run --root ../.. contracts/compact"
   },
   "dependencies": {
-    "@midnight-ntwrk/compact-runtime": "0.21.0"
+    "@midnight-ntwrk/compact-runtime": "0.21.0",
+    "@proofpath/protocol": "*"
   }
 }
