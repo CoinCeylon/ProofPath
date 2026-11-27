@@ -12,7 +12,7 @@ import {
   type RegistryError,
   type RegistryRole,
 } from '@proofpath/protocol';
-import { fixtureKey } from './build.js';
+import { AIKEN_REGISTRY_FIXTURE, buildAikenRegistryFixture, fixtureKey } from './build.js';
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
 
@@ -100,5 +100,16 @@ describe('local adapter seeded from the registry fixture', () => {
     const reg = new LocalRegistryAdapter(file.registry, () => now);
     await reg.submit(signed({ type: 'burn', issuerId: 'school-b', nonce: nonce(), at: now, publicKey: keyOf('gate-b') }));
     expect(JSON.stringify(file.registry)).toBe(before);
+  });
+});
+
+describe('generated Aiken registry fixture', () => {
+  it('matches a fresh build (run `npm run fixtures` after changing the registry fixture)', () => {
+    const onDisk = readFileSync(new URL(`../../${AIKEN_REGISTRY_FIXTURE}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+    expect(onDisk, `${AIKEN_REGISTRY_FIXTURE} is stale`).toBe(buildAikenRegistryFixture());
+  });
+
+  it('has one Aiken test per key check', () => {
+    expect(buildAikenRegistryFixture().match(/^test /gm)?.length).toBe(file.checks.length);
   });
 });
