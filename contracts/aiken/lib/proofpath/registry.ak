@@ -5,6 +5,11 @@
 // registry address. A credential is one token under that policy, named by the
 // device's 32-byte Ed25519 public key and locked at the registry address with
 // a CredentialDatum, so validators can read it through reference inputs.
+//
+// A school approves a van operator with an approval token under the school's
+// own policy, named by the operator's policy id and locked at the registry
+// address with an ApprovalDatum. Burning it removes the approval, which
+// invalidates all of that operator's drivers for that school at once.
 
 use aiken/builtin
 use aiken/collection/list
@@ -24,18 +29,26 @@ pub type Role {
   GateStaff
 }
 
-pub type CredentialDatum {
-  role: Role,
-  /// The Ed25519 public key the credential vouches for. Equals the token name.
-  device_key: ByteArray,
-  /// Day credentials only (POSIX milliseconds): no longer valid from this time.
-  expires_at: Option<Int>,
+/// What a registry output holds. Both kinds sit at the registry address.
+pub type RegistryDatum {
+  /// A device credential. Token name = device_key.
+  CredentialDatum {
+    role: Role,
+    /// The Ed25519 public key the credential vouches for.
+    device_key: ByteArray,
+    /// Day credentials only (POSIX milliseconds): no longer valid from this time.
+    expires_at: Option<Int>,
+  }
+  /// A school's approval of a van operator. Token name = operator_policy.
+  ApprovalDatum { operator_policy: PolicyId }
 }
 
 /// A day credential lasts at most 24 hours. Same as DAY_CREDENTIAL_MAX_MS.
 pub const day_credential_max_ms: Int = 86_400_000
 
 pub const device_key_length: Int = 32
+
+pub const policy_id_length: Int = 28
 
 /// Which kind of issuer may mint a role: operators mint drivers, schools mint gate staff.
 pub fn issuer_may_mint(kind: IssuerKind, role: Role) -> Bool {
@@ -67,8 +80,8 @@ pub fn expiry_allowed(role: Role, expires_at: Option<Int>, self: Transaction) ->
   }
 }
 
-/// The one output that carries a newly minted credential token.
-pub fn credential_output(
+/// The one output that carries a newly minted registry token.
+pub fn registry_output(
   self: Transaction,
   policy_id: PolicyId,
   name: AssetName,
@@ -84,27 +97,40 @@ pub fn credential_output(
   }
 }
 
-/// Checks one minted credential: one token, at the registry address, with a
-/// datum naming the same key, a role this issuer may mint and an allowed expiry.
-pub fn valid_credential_mint(
+/// Checks one minted registry token: exactly one, locked at the registry
+/// address, with a datum this issuer may create and that names the token.
+///
+/// - Credential: name is the 32-byte device key, a role this issuer may mint,
+///   an allowed expiry.
+/// - Approval: schools only, name is the approved operator's 28-byte policy id.
+pub fn valid_registry_mint(
   self: Transaction,
   kind: IssuerKind,
   registry: ScriptHash,
   policy_id: PolicyId,
   name: AssetName,
 ) -> Bool {
-  when credential_output(self, policy_id, name) is {
+  when registry_output(self, policy_id, name) is {
     None -> False
     Some(output) -> {
       expect InlineDatum(raw) = output.datum
-      expect datum: CredentialDatum = raw
+      expect datum: RegistryDatum = raw
       and {
-        builtin.length_of_bytearray(name) == device_key_length,
         assets.quantity_of(output.value, policy_id, name) == 1,
         output.address.payment_credential == Script(registry),
-        datum.device_key == name,
-        issuer_may_mint(kind, datum.role),
-        expiry_allowed(datum.role, datum.expires_at, self),
+        when datum is {
+          CredentialDatum { role, device_key, expires_at } -> and {
+              builtin.length_of_bytearray(name) == device_key_length,
+              device_key == name,
+              issuer_may_mint(kind, role),
+              expiry_allowed(role, expires_at, self),
+            }
+          ApprovalDatum { operator_policy } -> and {
+              kind == School,
+              builtin.length_of_bytearray(name) == policy_id_length,
+              operator_policy == name,
+            }
+        },
       }
     }
   }

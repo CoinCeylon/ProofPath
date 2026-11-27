@@ -7,7 +7,8 @@
 // - a mint creates exactly one token per device key, locked at the registry
 //   address with a datum naming that key and a role this issuer may mint;
 // - a day credential is a driver credential that ends within 24 hours;
-// - a burn (any negative quantity) revokes a credential.
+// - only a school mints an approval token, named by the operator policy it approves;
+// - a burn (any negative quantity) revokes a credential or removes an approval.
 
 use aiken/collection/dict
 use aiken/collection/list
@@ -17,8 +18,8 @@ use cardano/address
 use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, Output, Transaction}
 use proofpath/registry.{
-  CredentialDatum, Driver, GateStaff, IssuerKind, Operator, School, signed_by,
-  valid_credential_mint,
+  ApprovalDatum, CredentialDatum, Driver, GateStaff, IssuerKind, Operator,
+  RegistryDatum, School, signed_by, valid_registry_mint,
 }
 
 validator credential(
@@ -35,7 +36,7 @@ validator credential(
         fn(entry) {
           let Pair(name, quantity) = entry
           if quantity == 1 {
-            valid_credential_mint(self, kind, registry, policy_id, name)
+            valid_registry_mint(self, kind, registry, policy_id, name)
           } else {
             quantity < 0
           }
@@ -68,11 +69,19 @@ const device: ByteArray =
 
 const t0: Int = 1795654800000
 
-fn locked(datum: CredentialDatum, quantity: Int) -> Output {
+/// The token name a datum is minted under.
+fn name_of(datum: RegistryDatum) -> ByteArray {
+  when datum is {
+    CredentialDatum { device_key, .. } -> device_key
+    ApprovalDatum { operator_policy } -> operator_policy
+  }
+}
+
+fn locked(datum: RegistryDatum, quantity: Int) -> Output {
   Output {
     address: address.from_script(registry_hash),
     value: assets.from_lovelace(2_000_000)
-      |> assets.add(policy, datum.device_key, quantity),
+      |> assets.add(policy, name_of(datum), quantity),
     datum: InlineDatum(datum),
     reference_script: None,
   }
@@ -80,19 +89,19 @@ fn locked(datum: CredentialDatum, quantity: Int) -> Output {
 
 fn mint_tx(
   signer: VerificationKeyHash,
-  datum: CredentialDatum,
+  datum: RegistryDatum,
   output: Output,
 ) -> Transaction {
   Transaction {
     ..transaction.placeholder,
-    mint: assets.from_asset(policy, datum.device_key, 1),
+    mint: assets.from_asset(policy, name_of(datum), 1),
     outputs: [output],
     extra_signatories: [signer],
     validity_range: interval.between(t0, t0 + 600_000),
   }
 }
 
-fn standing(role) {
+fn standing(role) -> RegistryDatum {
   CredentialDatum { role, device_key: device, expires_at: None }
 }
 
@@ -140,8 +149,9 @@ test datum_must_name_the_minted_key() {
   let d = standing(Driver)
   let other =
     CredentialDatum {
-      ..d,
+      role: Driver,
       device_key: #"0000000000000000000000000000000000000000000000000000000000000000",
+      expires_at: None,
     }
   let output = Output { ..locked(d, 1), datum: InlineDatum(other) }
   !as_operator(mint_tx(operator_vkh, d, output))
@@ -237,4 +247,75 @@ test missing_datum_is_rejected() fail {
   let d = standing(Driver)
   let output = Output { ..locked(d, 1), datum: transaction.NoDatum }
   as_operator(mint_tx(operator_vkh, d, output))
+}
+
+// ---------------------------------------------------------------- approvals
+
+const operator_policy: PolicyId =
+  #"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+
+fn approval() -> RegistryDatum {
+  ApprovalDatum { operator_policy }
+}
+
+test school_approves_an_operator() {
+  let d = approval()
+  as_school(mint_tx(school_vkh, d, locked(d, 1)))
+}
+
+test operator_cannot_mint_an_approval() {
+  let d = approval()
+  !as_operator(mint_tx(operator_vkh, d, locked(d, 1)))
+}
+
+test approval_needs_the_school_signature() {
+  let d = approval()
+  !as_school(mint_tx(operator_vkh, d, locked(d, 1)))
+}
+
+test approval_must_be_named_by_the_operator_policy() {
+  let d = approval()
+  let other =
+    ApprovalDatum {
+      operator_policy: #"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    }
+  let output = Output { ..locked(d, 1), datum: InlineDatum(other) }
+  !as_school(mint_tx(school_vkh, d, output))
+}
+
+test approval_name_must_be_a_policy_id() {
+  let d = ApprovalDatum { operator_policy: #"0a0a0a0a" }
+  !as_school(mint_tx(school_vkh, d, locked(d, 1)))
+}
+
+test approval_must_be_locked_at_the_registry() {
+  let d = approval()
+  let elsewhere =
+    Output { ..locked(d, 1), address: address.from_verification_key(school_vkh) }
+  !as_school(mint_tx(school_vkh, d, elsewhere))
+}
+
+test school_removes_an_approval_by_burning_it() {
+  let tx =
+    Transaction {
+      ..transaction.placeholder,
+      mint: assets.from_asset(policy, operator_policy, -1),
+      extra_signatories: [school_vkh],
+    }
+  as_school(tx)
+}
+
+test school_mints_gate_staff_and_an_approval_together() {
+  let staff = standing(GateStaff)
+  let appr = approval()
+  let tx =
+    Transaction {
+      ..transaction.placeholder,
+      mint: assets.from_asset(policy, device, 1)
+        |> assets.add(policy, operator_policy, 1),
+      outputs: [locked(staff, 1), locked(appr, 1)],
+      extra_signatories: [school_vkh],
+      validity_range: interval.between(t0, t0 + 600_000),
+    }
+  as_school(tx)
 }
