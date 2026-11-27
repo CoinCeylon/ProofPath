@@ -14,10 +14,12 @@ On-chain code for Cardano testnet. Owner: Janitha.
 | Registry types and credential rules | `lib/proofpath/registry.ak` | Done |
 | Credential minting policy, one per issuer | `validators/credential.ak` | Done (17 tests) |
 | School approval tokens, under the same school policy | `validators/credential.ak` | Done (8 tests) |
-| Registry address validator (credentials leave only by burning) | | Next |
-| Read helper for the trip-seal validator | | Planned |
+| Registry address validator (credentials leave only by burning) | `validators/registry.ak` | Done (7 tests) |
+| Read helper for the trip-seal validator | | Next |
 
-Apply `credential` to the issuer's key hash (`blake2b_224` of the same Ed25519 key that signs its registry actions), its kind (`Operator` or `School`) and the registry script hash to get that issuer's policy id. A credential is one token named by the device's 32-byte public key, locked at the registry address with a `CredentialDatum { role, device_key, expires_at }`. A school approves an operator with a token under the school's policy named by the operator's policy id, with an `ApprovalDatum { operator_policy }`; burning it removes the approval.
+The registry address is the `registry_address` validator's script address. It needs no parameters, so its hash is fixed by the code. A registry output can be spent only if none of its tokens reach any output of that transaction, which means they were burned. Changing a credential means burning it and minting a new one.
+
+Apply `credential` to the issuer's key hash (`blake2b_224` of the same Ed25519 key that signs its registry actions), its kind (`Operator` or `School`) and the `registry_address` script hash to get that issuer's policy id. A credential is one token named by the device's 32-byte public key, locked at the registry address with a `CredentialDatum { role, device_key, expires_at }`. A school approves an operator with a token under the school's policy named by the operator's policy id, with an `ApprovalDatum { operator_policy }`; burning it removes the approval.
 
 Two rules are kept off chain, by the coordinator and the registry adapter, because each policy only sees its own transaction and can't cheaply search the registry: a key holds only one credential across all issuers, and a school approves an operator only once.
 
