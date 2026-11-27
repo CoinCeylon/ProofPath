@@ -9,6 +9,7 @@ import {
   initializeMidnightProviders,
   MidnightWalletProvider,
   syncWallet,
+  waitForFunds,
   WalletSeeds,
   type EnvironmentConfiguration,
 } from '@midnight-ntwrk/testkit-js';
@@ -22,6 +23,7 @@ import { Contract, ledger, pureCircuits } from '../managed/collector/contract/in
 // Step M4: the collector contract on Midnight Preprod.
 //
 //   npm run preprod -w @proofpath/collector -- --check          endpoints, proof server and wallet; submits nothing
+//   npm run preprod -w @proofpath/collector -- --register-dust --yes   register the wallet's tNIGHT for tDUST (Lace can't on ledger 9 yet)
 //   npm run preprod -w @proofpath/collector -- --deploy         everything up to the first transaction; submits nothing
 //   npm run preprod -w @proofpath/collector -- --deploy --yes   deploy, publish a plan for the fixture trip, one real pickup
 //
@@ -94,11 +96,14 @@ const quietLogger = (() => {
 
 // ---------------------------------------------------------------- checks
 
+const HTTP_TIMEOUT_MS = 20_000;
+
 async function checkNode(env: EnvironmentConfiguration): Promise<string> {
   const res = await fetch(env.node, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'system_chain', params: [] }),
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`node ${redact(env.node)} answered HTTP ${res.status}`);
   const chain = ((await res.json()) as { result?: string }).result ?? '';
@@ -111,6 +116,7 @@ async function checkIndexer(env: EnvironmentConfiguration): Promise<number> {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ query: '{ block { height } }' }),
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`indexer ${redact(env.indexer)} answered HTTP ${res.status}`);
   const body = (await res.json()) as { data?: { block?: { height?: number } }; errors?: unknown };
@@ -121,7 +127,7 @@ async function checkIndexer(env: EnvironmentConfiguration): Promise<number> {
 
 async function checkProofServer(env: EnvironmentConfiguration): Promise<string> {
   try {
-    const res = await fetch(`${env.proofServer}/version`);
+    const res = await fetch(`${env.proofServer}/version`, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
     return (await res.text()).trim();
   } catch {
     throw new Error(`no proof server at ${env.proofServer}: start Docker Desktop, then \`docker start proof-server\` (see README)`);
@@ -139,10 +145,14 @@ async function openWallet(s: Settings): Promise<{ provider: MidnightWalletProvid
   const provider = await MidnightWalletProvider.build(quietLogger, s.env, seed);
   console.log('syncing wallet (a new wallet’s first sync can take a long time)…');
   await provider.start(false);
+  return { provider, report: await walletReport(provider) };
+}
+
+async function walletReport(provider: MidnightWalletProvider): Promise<WalletReport> {
   const state = await syncWallet(provider.wallet, 5_000, 10 * 60_000);
   const night = Object.values(state.unshielded.balances ?? {}).reduce((a, b) => a + BigInt(b as bigint), 0n);
   const dust = BigInt(state.dust.balance(new Date()) ?? 0n);
-  return { provider, report: { address: provider.unshieldedKeystore.getBech32Address().asString(), night, dust } };
+  return { address: provider.unshieldedKeystore.getBech32Address().asString(), night, dust };
 }
 
 async function check(s: Settings): Promise<MidnightWalletProvider> {
@@ -152,8 +162,30 @@ async function check(s: Settings): Promise<MidnightWalletProvider> {
   const { provider, report } = await openWallet(s);
   console.log(`wallet ${report.address}: ${fmt(report.night, NIGHT)} tNIGHT, ${fmt(report.dust, DUST)} tDUST`);
   if (report.night === 0n) console.log('  → no tNIGHT yet: request it from https://midnight-tmnight-preprod.nethermind.dev/ for the address above');
-  else if (report.dust === 0n) console.log('  → no tDUST yet: tap "Generate tDUST" in Lace, then wait for it to build up');
+  else if (report.dust === 0n) console.log('  → no tDUST yet: run with --register-dust --yes, then wait for it to build up');
   return provider;
+}
+
+/**
+ * Registers the wallet's tNIGHT for tDUST generation with Wallet SDK 2.0.1.
+ * Lace's own "Generate tDUST" builds the transaction for an older protocol
+ * version, which ledger 9 rejects.
+ */
+async function registerDust(s: Settings, submit: boolean): Promise<void> {
+  const provider = await check(s);
+  const report = await walletReport(provider);
+  if (report.night === 0n) throw new Error('no tNIGHT to register: use the faucet first');
+  if (report.dust > 0n) {
+    console.log('this wallet already generates tDUST; nothing to register');
+  } else if (!submit) {
+    console.log('Nothing submitted: add --yes to register the tNIGHT for tDUST generation.');
+  } else {
+    console.log('registering tNIGHT for tDUST generation…');
+    await waitForFunds(provider.wallet, s.env, false, provider.unshieldedKeystore);
+    const after = await walletReport(provider);
+    console.log(`registered: ${fmt(after.night, NIGHT)} tNIGHT, ${fmt(after.dust, DUST)} tDUST (it builds up over time)`);
+  }
+  await provider.stop();
 }
 
 // ---------------------------------------------------------------- deploy and demo pickup
@@ -272,6 +304,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   const run = async () => {
     const s = settings();
     if (args.has('--deploy')) await deploy(s, args.has('--yes'));
+    else if (args.has('--register-dust')) await registerDust(s, args.has('--yes'));
     else await (await check(s)).stop();
   };
   run()
