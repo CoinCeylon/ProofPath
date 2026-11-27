@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "plan": "tsx src/plan.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "run": "tsx src/run.ts"
   },
   "dependencies": {
+    "@lucid-evolution/lucid": "^0.8.9",
     "@noble/hashes": "^2.4.0",
     "@proofpath/protocol": "*"
   },

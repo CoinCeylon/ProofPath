@@ -19,7 +19,8 @@
     "fixtures": "npm run generate -w @proofpath/fixtures",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "deploy:plan": "npm run plan -w @proofpath/deploy"
+    "deploy:plan": "npm run plan -w @proofpath/deploy",
+    "deploy:run": "npm run run -w @proofpath/deploy --"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",

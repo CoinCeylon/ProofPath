@@ -5,8 +5,8 @@ Tools that put the Aiken credential registry on Cardano Preprod. Owner: Janitha.
 | Step | What | Status |
 |---|---|---|
 | 6a | `preprod-plan.json`: each fixture issuer's applied policy id, the registry address, and the ordered transactions | Done (offline) |
-| 6b | Run script: build and sign those transactions, with a dry run that needs no funds | Next |
-| 6c | Funded run on Preprod | Waiting on a funded wallet and a Blockfrost key |
+| 6b | Run script: build and sign those transactions, with a dry run on Lucid's emulator | Done |
+| 6c | Funded run on Preprod | Next: needs a funded test wallet and a Blockfrost key |
 
 ## The plan
 
@@ -29,3 +29,24 @@ The result is one policy id per issuer, plus the registry's testnet address. The
 `plutus.json` is never changed: parameters are applied in a temporary copy.
 
 **Test data only.** The issuer keys are the public fixture keys, so anyone can sign as these issuers. That's fine for a Preprod demo, but real issuers need their own keys.
+
+## Running the plan
+
+```sh
+npm run deploy:run                      # dry run on Lucid's emulator: no funds, no network
+npm run deploy:run -- --preprod         # check the wallet and Blockfrost access, submit nothing
+npm run deploy:run -- --preprod --yes   # submit the nine transactions to Preprod
+```
+
+Every run first applies the scripts with Lucid (Lucid Evolution 0.8.9) and refuses to continue unless each policy id, hash and address matches what the Aiken CLI put in the plan.
+
+The **dry run** submits every transaction to Lucid's emulator. The emulator applies the ledger rules and runs the Aiken scripts, so a transaction the scripts would reject fails here too. Afterwards the registry address must hold exactly the planned tokens, each with its datum. The tests also check two things are refused: an operator minting gate staff (by the minting policy) and spending a registry output without burning its token (by the registry address).
+
+The **Preprod run** needs, in the repo's `.env` (never committed; see `.env.example`):
+
+| Variable | What |
+|---|---|
+| `BLOCKFROST_PREPROD_PROJECT_ID` | A Blockfrost project for the Preprod network |
+| `PREPROD_WALLET_SEED` | The 24-word seed of a test-only wallet with at least 40 tADA from the Preprod faucet |
+
+The wallet only pays fees and the minimum ada locked with each token; the fixture issuer keys sign as the issuers. A submitted run writes `preprod-run.json` with every transaction hash.
