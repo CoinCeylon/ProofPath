@@ -147,6 +147,22 @@ On scan, `decodeHandoverQr` rejects anything that is not the one canonical encod
 - **Giver, scanning an offer:** `checkOfferWindow` refuses an expired offer, or one issued more than 5 seconds in the future by the receiver's clock. The giver's capture time is moved up to the issue time when the giver's clock is slightly behind (`captureTime`), so a valid pair never fails on clock skew. Expiry is never extended.
 - **Receiver, scanning a return:** `checkStopPair` applies `verifyStopEvidence`. `checkGatePair` checks roles, distinct keys, window, roster size, the offer digest and both signatures, and reports whether both sides signed the same observed set. Which riders differ, and the giver's parent map, are checked by the coordinator with `verifyGateEvidence` once both phones sync their lists. Those lists are too large for a code.
 
+## Registry actions
+
+Issuers change the credential registry with signed actions (`src/registry-actions.ts`). Each is signed by the issuer's own key, domain `proofpath/registry-action/v1`, and applied through the registry rules in `src/registry.ts`.
+
+| Field | Encoding |
+|---|---|
+| action code | `u8`: mint = 1, burn = 2, approve = 3, remove approval = 4 |
+| issuerId | `text` (operator or school id) |
+| nonce | 16 bytes |
+| at | `u64`, when the issuer signed |
+| mint | role code `u8` (driver 2, gate staff 3), device key (32), then `0`, or `1` and `expiresAt` (`u64`) for a day credential |
+| burn | device key (32) |
+| approve, remove approval | operatorId (`text`) |
+
+The action id is `BLAKE2b-256(domain ‖ 0x0A ‖ action)`. An adapter refuses an action whose signature isn't from the issuer's registered key, an action it has applied before (so an old approval can't be replayed after removal), and one whose `at` is more than 10 minutes from its clock.
+
 ## Merkle trees
 
 RFC 9162 with BLAKE2b-256: `leaf = H(0x00 ‖ data)`, `node = H(0x01 ‖ left ‖ right)`, split at the largest power of two below n, and the empty tree is `H()` (no input). `inclusionProof` and `verifyInclusion` give the audit paths used for family inclusion in the daily seal.

@@ -9,3 +9,5 @@ export * from './signing.js';
 export * from './vectors.js';
 export * from './handover-qr.js';
 export * from './registry.js';
+export * from './registry-actions.js';
+export * from './registry-adapter.js';
