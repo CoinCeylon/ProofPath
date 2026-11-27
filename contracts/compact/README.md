@@ -16,7 +16,7 @@ The collector proves: "I know the secret for a credential committed in the autho
 | M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
 | M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
 | M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
-| M4 | Deploy to Preprod, publish the address in the API fixtures | Next |
+| M4 | Deploy to Preprod, publish the address in the API fixtures | Script ready (`src/preprod.ts`); waiting on Preprod setup |
 
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 
@@ -108,3 +108,26 @@ curl.exe http://localhost:6300/version   # 9.0.2
 After a reboot, start it again with `docker start proof-server`.
 
 Contract address (Preprod): _not yet deployed_
+
+## Preprod (M4)
+
+Midnight's own Preprod endpoints were retired in October and November 2026; Preprod is reached through Blockfrost. Versions follow Midnight's support matrix for Preprod (ledger 9): Midnight.js 5.0.1, Wallet SDK 2.0.1, testkit-js 5.0.1, compact-runtime 0.21.0, proof server 9.0.2.
+
+```sh
+npm run compact:compile                                         # full build, with proving keys
+npm run preprod -w @proofpath/collector -- --check              # node, indexer, proof server, wallet; submits nothing
+npm run preprod -w @proofpath/collector -- --deploy             # everything before the first transaction; submits nothing
+npm run preprod -w @proofpath/collector -- --deploy --yes       # deploy, publish a plan for trip-demo-1, one real pickup
+```
+
+`--deploy --yes` deploys the contract (once; a rerun reuses it), publishes the next plan version for `trip-demo-1` naming a fresh collector for child-3 at school B's gate, makes one real pickup (a zero-knowledge proof from the local proof server), and checks that using the same pass again is refused. It writes `preprod-run.json` with the contract address and transaction ids.
+
+**Setup** (in the repo's `.env`, never committed; see `.env.example`):
+
+| What | How |
+|---|---|
+| `MIDNIGHT_BLOCKFROST_PREPROD_PROJECT_ID` | A Blockfrost project for **Midnight Preprod** (id starts with `nightpreprod`), separate from the Cardano one |
+| Wallet | `PREPROD_WALLET_SEED`, the same test-only wallet as the Cardano run. Turn on its Midnight account in Lace, get tNIGHT from https://midnight-tmnight-preprod.nethermind.dev/ for its `mn_addr_preprod…` address, then "Generate tDUST" |
+| Proof server | Docker Desktop running, then `docker run -d --name proof-server -p 127.0.0.1:6300:6300 midnightntwrk/proof-server:9.0.2` (later: `docker start proof-server`) |
+
+The coordinator secret is derived from the wallet seed, so there is no extra secret to keep. Private state (pass secrets) stays in memory only. testkit's info logs include the wallet's master seed, so the script only passes it warnings and errors; testkit still writes its own `logs/` (addresses and balances, no seed), which is git-ignored.
