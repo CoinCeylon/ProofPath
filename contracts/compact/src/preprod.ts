@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { format } from 'node:util';
 import * as Rx from 'rxjs';
 import type { Logger } from 'pino';
 import { createKeystore, DefaultForkSchedule, InMemoryTransactionHistoryStorage, mergeWalletEntries, NetworkId, WalletEntrySchema } from '@midnightntwrk/wallet-sdk';
@@ -82,10 +83,11 @@ function settings(): Settings {
 /** Never print a URL with the project id in it. */
 const redact = (url: string) => url.replace(/project_id=[^&\s]+/g, 'project_id=…');
 
-// The node client (polkadot.js) logs its websocket reconnects to the console with the full URL, project id included.
+// The node client (polkadot.js) logs its websocket reconnects to the console with the full URL, project id included,
+// sometimes inside an Error object, so every line is formatted to text before it is redacted.
 for (const level of ['log', 'warn', 'error'] as const) {
   const original = console[level].bind(console);
-  console[level] = (...args: unknown[]) => original(...args.map((a) => (typeof a === 'string' ? redact(a) : a)));
+  console[level] = (...args: unknown[]) => original(redact(format(...args)));
 }
 
 /** testkit logs the master seed at info level, so it only ever gets warnings and errors. */
