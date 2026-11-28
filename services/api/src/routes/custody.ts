@@ -3,13 +3,11 @@ import type { GateEvidence, StopEvidence } from '@proofpath/protocol';
 import type { TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// ============================================================================
-// 26 Nov — Live Handover Commit & Gate Claim Intake Routes
+// Live handover commit & gate claim intake routes:
 //   - POST /api/handovers                 (commit live two-witness stop handover, idempotent on retry)
-//   - GET  /api/trips/:tripId/handovers   (read committed stop handovers on a trip)
+//   - GET  /api/trips/:tripId/handovers   (read role-scoped committed stop handovers on a trip)
 //   - POST /api/gate-claims               (verify dual gate roots & parent map, move intersection, open cases)
-//   - GET  /api/trips/:tripId/gate-claims (read committed gate batches on a trip)
-// ============================================================================
+//   - GET  /api/trips/:tripId/gate-claims (read role-scoped committed gate batches on a trip)
 
 function extractStopEvidence(body: unknown): StopEvidence | null {
   if (!body || typeof body !== 'object') return null;
@@ -102,13 +100,21 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
       });
     }
 
+    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
+      });
+    }
+
     const scopedRefs = new Set(roster.riders.map((r) => r.saltedRef));
     const handovers = store
       .listStopHandoversForTrip(req.params.tripId)
       .filter(
         (h) =>
           auth.actor.role === 'reviewer' ||
-          h.evidence.offer.children.some((c) => scopedRefs.has(c.childRef)),
+          (h.evidence.offer.children.length > 0 &&
+            h.evidence.offer.children.every((c) => scopedRefs.has(c.childRef))),
       );
 
     return { handovers };
@@ -154,6 +160,9 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
     return reply.code(200).send(result);
   });
 
+  // School-wide gate batch records contain full school child refs and receipts, so reads are
+  // strictly restricted to reviewers, the assigned van driver, and school-scoped gate staff.
+  // Guardians and collectors read their child-scoped gate steps via GET /api/trips/:tripId/plans.
   app.get<{ Params: { tripId: string } }>('/api/trips/:tripId/gate-claims', async (req, reply) => {
     const auth = authenticateActor(req, store);
     if (!auth.ok) return sendAuthError(reply, auth);
@@ -166,9 +175,24 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
       });
     }
 
+    if (auth.actor.role === 'guardian' || auth.actor.role === 'collector') {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message:
+          'Gate batch claims are restricted to the assigned driver, school gate staff, and reviewers',
+      });
+    }
+
+    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
+      });
+    }
+
     const allClaims = store.listGateClaimsForTrip(req.params.tripId);
     const gateClaims =
-      auth.actor.role === 'gate_staff' && auth.actor.schoolId
+      auth.actor.role === 'gate_staff'
         ? allClaims.filter((c) => c.schoolId === auth.actor.schoolId)
         : allClaims;
 

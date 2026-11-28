@@ -12,7 +12,7 @@ import type {
 } from '@proofpath/protocol';
 
 // ============================================================================
-// Core Coordinator Store & Seed Types (25 Nov + 26 Nov Custody & Registry)
+// Core Coordinator Store & Seed Types
 // ============================================================================
 
 export interface School {

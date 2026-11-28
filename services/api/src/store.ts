@@ -99,7 +99,7 @@ export interface WitnessAccountEntry {
   attestation: string;
 }
 
-/** Per-child plan, custody state, witness accounts and active exceptions (26 Nov Plan & Case Reads). */
+/** Per-child plan, custody state, witness accounts and active exceptions. */
 export interface ChildPlanRead {
   riderId: string;
   saltedRef: string;
@@ -324,7 +324,7 @@ export class TripStore {
 
   /**
    * Seeds trip rosters, actors, credential registry and initial enrolled device keys.
-   * Remains backward-compatible with 25 Nov unit tests that pass `store.seed(DEFAULT_SEED)`.
+   * Remains backward-compatible with unit tests that pass `store.seed(DEFAULT_SEED)`.
    */
   seed(initialState: StoreState, registryFixture?: LoadedRegistryFixture): void {
     const base = this.ensureCollections(structuredClone(initialState));
@@ -460,9 +460,7 @@ export class TripStore {
     }
   }
 
-  // ==========================================================================
-  // 1. Enrolment & Registry Operations (26 Nov)
-  // ==========================================================================
+  // Enrolment & credential registry operations
 
   listKeysForActor(actor: Actor): EnrolledDeviceKey[] {
     const all = this.state.enrolledKeys ?? [];
@@ -478,16 +476,15 @@ export class TripStore {
   }
 
   /**
-   * Verifies and applies a signed issuer registry action (`mint`, `burn`, `approve`, `remove_approval`).
-   * Enforces Ed25519 issuer signature, 10-minute freshness window and replay protection.
+   * Pure validation of a signed issuer registry action against a working registry snapshot.
+   * Performs no state mutations so multi-step operations (such as device replacement) remain atomic.
    */
-  submitRegistryAction(
+  private validateRegistryAction(
+    registry: Registry,
+    historyIds: ReadonlySet<string>,
     signed: SignedRegistryAction,
-    holderActorId?: string,
-  ): { ok: true; actionId: string; registry: RegistrySnapshotView } | StoreErrorResult {
-    const registry = this.state.registry ?? DEFAULT_REGISTRY;
-    const history = this.state.registryHistory ?? [];
-
+    now: number,
+  ): { ok: true; actionId: string; nextRegistry: Registry } | StoreErrorResult {
     const sigErr = verifyRegistryAction(registry, signed);
     if (sigErr === 'malformed') {
       return { ok: false, statusCode: 400, error: 'malformed', message: 'Malformed registry action payload' };
@@ -500,19 +497,28 @@ export class TripStore {
     }
 
     const actionId = registryActionId(signed.action);
-    if (history.some((h) => h.actionId === actionId)) {
+    if (historyIds.has(actionId)) {
       return { ok: false, statusCode: 409, error: 'replayed_action', message: 'Registry action has already been applied' };
     }
 
-    const now = this.now();
     if (Math.abs(now - signed.action.at) > ACTION_MAX_AGE_MS) {
-      return { ok: false, statusCode: 400, error: 'stale_action', message: 'Registry action timestamp is outside the allowed 10-minute freshness window' };
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'stale_action',
+        message: 'Registry action timestamp is outside the allowed 10-minute freshness window',
+      };
     }
 
     const applied = applyRegistryAction(registry, signed.action);
     if (!applied.ok) {
       const conflictErrors = new Set(['key_already_registered', 'already_approved', 'not_approved', 'not_registered']);
-      const forbiddenErrors = new Set(['issuer_cannot_mint_role', 'not_credential_issuer', 'approver_not_school', 'approved_not_operator']);
+      const forbiddenErrors = new Set([
+        'issuer_cannot_mint_role',
+        'not_credential_issuer',
+        'approver_not_school',
+        'approved_not_operator',
+      ]);
       const statusCode = conflictErrors.has(applied.error)
         ? 409
         : forbiddenErrors.has(applied.error)
@@ -526,14 +532,30 @@ export class TripStore {
       };
     }
 
-    this.state.registry = applied.registry;
-    history.push({ actionId, signed: structuredClone(signed), appliedAt: now });
+    return { ok: true, actionId, nextRegistry: applied.registry };
+  }
 
-    const enrolledKeys = this.state.enrolledKeys ?? [];
-    const holders = this.state.registryHolders ?? {};
+  /**
+   * Commits a previously validated issuer registry action into in-memory state (caller persists via `save()`).
+   */
+  private commitValidatedRegistryAction(
+    actionId: string,
+    signed: SignedRegistryAction,
+    nextRegistry: Registry,
+    now: number,
+    actorIdOverride?: string,
+  ): void {
+    this.state.registry = nextRegistry;
+    (this.state.registryHistory ??= []).push({ actionId, signed: structuredClone(signed), appliedAt: now });
+
+    const enrolledKeys = (this.state.enrolledKeys ??= []);
+    const holders = (this.state.registryHolders ??= {});
 
     if (signed.action.type === 'mint') {
-      const assignedId = holderActorId ?? holders[signed.action.publicKey] ?? `${signed.action.role}-${signed.action.publicKey.slice(0, 8)}`;
+      const assignedId =
+        actorIdOverride ??
+        holders[signed.action.publicKey] ??
+        `${signed.action.role}-${signed.action.publicKey.slice(0, 8)}`;
       holders[signed.action.publicKey] = assignedId;
       const version = enrolledKeys.filter((k) => k.actorId === assignedId).length + 1;
       enrolledKeys.push({
@@ -561,16 +583,59 @@ export class TripStore {
         }
       }
     }
-
-    this.save();
-    return { ok: true, actionId, registry: this.getRegistrySnapshot() };
   }
 
   /**
-   * Registers or replaces an actor's Ed25519 device signing key.
-   * - Guardians, collectors and reviewers enrol their own device key directly.
+   * Verifies and applies a signed issuer registry action (`mint`, `burn`, `approve`, `remove_approval`).
+   * Enforces Ed25519 issuer signature, 10-minute freshness window and replay protection.
+   * Only signed fields are accepted; minted keys are assigned a deterministic key-derived holder ID.
+   */
+  submitRegistryAction(
+    signed: SignedRegistryAction,
+  ): { ok: true; actionId: string; registry: RegistrySnapshotView } | StoreErrorResult {
+    const now = this.now();
+    const historyIds = new Set((this.state.registryHistory ?? []).map((h) => h.actionId));
+    const validated = this.validateRegistryAction(this.state.registry ?? DEFAULT_REGISTRY, historyIds, signed, now);
+    if (!validated.ok) return validated;
+
+    this.commitValidatedRegistryAction(validated.actionId, signed, validated.nextRegistry, now);
+    this.save();
+    return { ok: true, actionId: validated.actionId, registry: this.getRegistrySnapshot() };
+  }
+
+  private checkRegistryIssuerMatchesActor(
+    actor: Actor | undefined,
+    role: RegistryRole,
+    issuerId: string,
+  ): StoreErrorResult | null {
+    if (!actor) return null;
+    if (role === 'gate_staff' && actor.schoolId && issuerId !== actor.schoolId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'issuer_not_authorized',
+        message: `Gate staff ${actor.id} belongs to ${actor.schoolId}, not issuer ${issuerId}`,
+      };
+    }
+    if (role === 'driver' && actor.vanId) {
+      const van = this.state.vans.find((v) => v.id === actor.vanId);
+      if (van && van.operatorId !== issuerId) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'issuer_not_authorized',
+          message: `Driver ${actor.id} belongs to operator ${van.operatorId}, not issuer ${issuerId}`,
+        };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Atomically registers or replaces an actor's own Ed25519 device signing key.
+   * - Actors may only enrol or replace their own device key.
    * - Drivers and gate staff require either a valid `signedAction` from their issuer or an existing minted credential in the registry.
-   * - Replacing a device atomically disables the previous device key so it can no longer sign handovers.
+   * - All validations (including `replacesKeyHex` and dry-run burn/mint verification) complete before any state changes or disk writes occur.
    */
   enrolDeviceKey(
     caller: Actor,
@@ -605,7 +670,7 @@ export class TripStore {
       };
     }
 
-    if (caller.role !== 'reviewer' && caller.id !== input.actorId) {
+    if (caller.id !== input.actorId) {
       return {
         ok: false,
         statusCode: 403,
@@ -624,7 +689,7 @@ export class TripStore {
       };
     }
 
-    const enrolledKeys = this.state.enrolledKeys ?? [];
+    const enrolledKeys = (this.state.enrolledKeys ??= []);
     const conflictingKey = enrolledKeys.find(
       (k) => k.publicKeyHex === input.publicKeyHex && k.actorId !== input.actorId && k.status === 'active',
     );
@@ -637,48 +702,7 @@ export class TripStore {
       };
     }
 
-    // Registry-governed roles (driver, gate_staff) require issuer authorisation
-    let resolvedIssuerId: string | undefined;
-    if (isRegistryRole(input.role)) {
-      if (input.burnReplacedAction) {
-        const burnRes = this.submitRegistryAction(input.burnReplacedAction);
-        if (!burnRes.ok) return burnRes;
-      }
-      if (input.signedAction) {
-        if (
-          input.signedAction.action.type !== 'mint' ||
-          input.signedAction.action.publicKey !== input.publicKeyHex ||
-          input.signedAction.action.role !== input.role
-        ) {
-          return {
-            ok: false,
-            statusCode: 400,
-            error: 'mint_action_mismatch',
-            message: 'Provided signedAction must mint the exact publicKeyHex and role being enrolled',
-          };
-        }
-        const mintRes = this.submitRegistryAction(input.signedAction, input.actorId);
-        if (!mintRes.ok) return mintRes;
-        resolvedIssuerId = input.signedAction.action.issuerId;
-      } else {
-        const cred = (this.state.registry ?? DEFAULT_REGISTRY).credentials.find(
-          (c) => c.publicKey === input.publicKeyHex && c.role === input.role,
-        );
-        if (!cred) {
-          return {
-            ok: false,
-            statusCode: 403,
-            error: 'issuer_not_authorized',
-            message: 'Driver and gate_staff keys require a signed issuer mint action in the registry',
-          };
-        }
-        resolvedIssuerId = cred.issuerId;
-      }
-    }
-
-    const nowIso = new Date(this.now()).toISOString();
-    const disabledKeyIds: string[] = [];
-
+    // Validate replacement key ownership BEFORE touching any registry state
     if (input.replacesKeyHex !== undefined) {
       const toReplace = enrolledKeys.find(
         (k) => k.actorId === input.actorId && k.publicKeyHex === input.replacesKeyHex,
@@ -692,6 +716,121 @@ export class TripStore {
         };
       }
     }
+
+    const now = this.now();
+    let resolvedIssuerId: string | undefined;
+    let validatedBurn: { actionId: string; nextRegistry: Registry } | undefined;
+    let validatedMint: { actionId: string; nextRegistry: Registry } | undefined;
+
+    // Pure dry-run validation of all registry actions before any state mutation occurs
+    if (isRegistryRole(input.role)) {
+      let workingRegistry = this.state.registry ?? DEFAULT_REGISTRY;
+      const seenActionIds = new Set((this.state.registryHistory ?? []).map((h) => h.actionId));
+
+      if (input.burnReplacedAction) {
+        if (input.burnReplacedAction.action.type !== 'burn') {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: 'burn_action_mismatch',
+            message: 'Provided burnReplacedAction must be a burn action',
+          };
+        }
+        const burnedPub = input.burnReplacedAction.action.publicKey;
+        if (input.replacesKeyHex !== undefined && burnedPub !== input.replacesKeyHex) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: 'burn_action_mismatch',
+            message: 'burnReplacedAction publicKey must match replacesKeyHex',
+          };
+        }
+        const ownsBurnedKey =
+          enrolledKeys.some((k) => k.actorId === input.actorId && k.publicKeyHex === burnedPub) ||
+          this.state.registryHolders?.[burnedPub] === input.actorId;
+        if (!ownsBurnedKey) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'forbidden',
+            message: 'burnReplacedAction must target a key belonging to this actor',
+          };
+        }
+        const burnRes = this.validateRegistryAction(workingRegistry, seenActionIds, input.burnReplacedAction, now);
+        if (!burnRes.ok) return burnRes;
+        validatedBurn = { actionId: burnRes.actionId, nextRegistry: burnRes.nextRegistry };
+        workingRegistry = burnRes.nextRegistry;
+        seenActionIds.add(burnRes.actionId);
+      }
+
+      if (input.signedAction) {
+        if (
+          input.signedAction.action.type !== 'mint' ||
+          input.signedAction.action.publicKey !== input.publicKeyHex ||
+          input.signedAction.action.role !== input.role
+        ) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: 'mint_action_mismatch',
+            message: 'Provided signedAction must mint the exact publicKeyHex and role being enrolled',
+          };
+        }
+        const scopeErr = this.checkRegistryIssuerMatchesActor(
+          targetActor,
+          input.role,
+          input.signedAction.action.issuerId,
+        );
+        if (scopeErr) return scopeErr;
+
+        const mintRes = this.validateRegistryAction(workingRegistry, seenActionIds, input.signedAction, now);
+        if (!mintRes.ok) return mintRes;
+        validatedMint = { actionId: mintRes.actionId, nextRegistry: mintRes.nextRegistry };
+        workingRegistry = mintRes.nextRegistry;
+        seenActionIds.add(mintRes.actionId);
+        resolvedIssuerId = input.signedAction.action.issuerId;
+      } else {
+        const cred = workingRegistry.credentials.find(
+          (c) => c.publicKey === input.publicKeyHex && c.role === input.role,
+        );
+        if (!cred) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'issuer_not_authorized',
+            message: 'Driver and gate_staff keys require a signed issuer mint action in the registry',
+          };
+        }
+        const scopeErr = this.checkRegistryIssuerMatchesActor(targetActor, input.role, cred.issuerId);
+        if (scopeErr) return scopeErr;
+        if (cred.expiresAt !== undefined && now >= cred.expiresAt) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'credential_expired',
+            message: 'Credential in registry has already expired',
+          };
+        }
+        resolvedIssuerId = cred.issuerId;
+      }
+    }
+
+    // All checks passed: commit registry actions, disable prior keys and enrol new key atomically
+    if (validatedBurn && input.burnReplacedAction) {
+      this.commitValidatedRegistryAction(validatedBurn.actionId, input.burnReplacedAction, validatedBurn.nextRegistry, now);
+    }
+    if (validatedMint && input.signedAction) {
+      this.commitValidatedRegistryAction(
+        validatedMint.actionId,
+        input.signedAction,
+        validatedMint.nextRegistry,
+        now,
+        input.actorId,
+      );
+    }
+
+    const nowIso = new Date(now).toISOString();
+    const disabledKeyIds: string[] = [];
 
     // Disable all previously active keys for this actor (including replacesKeyHex)
     for (const prev of enrolledKeys) {
@@ -808,9 +947,7 @@ export class TripStore {
     };
   }
 
-  // ==========================================================================
-  // 2. Live Stop Handover Commit (26 Nov — H1, H4, gate_pickup, direct_dropoff, driver_transfer)
-  // ==========================================================================
+  // Live stop handover commit (H1, H4, gate_pickup, direct_dropoff, driver_transfer)
 
   private isKeyDisabledOrRevoked(publicKeyHex: string): boolean {
     const recs = (this.state.enrolledKeys ?? []).filter((k) => k.publicKeyHex === publicKeyHex);
@@ -1171,38 +1308,59 @@ export class TripStore {
     };
   }
 
-  private resolvePendingGateParents(trip: Trip, newReceipt: string, eventKind: EventKind): void {
-    const pendingList = this.state.pendingGateParents ?? [];
-    const remaining: PendingGateParent[] = [];
+  private resolvePendingGateParents(trip: Trip, initialReceipt: string, initialEventKind: EventKind): void {
+    const newlyCommitted: { receipt: string; eventKind: EventKind }[] = [
+      { receipt: initialReceipt, eventKind: initialEventKind },
+    ];
+    let pendingList = this.state.pendingGateParents ?? [];
 
-    for (const pending of pendingList) {
-      if (pending.tripId === trip.id && pending.requiredParentReceipt === newReceipt) {
-        const rider = trip.riders.find((r) => r.id === pending.riderId);
-        const allowedParents = EVENT_RULES[pending.phase].parents;
-        if (
-          rider &&
-          rider.lastReceiptHash === newReceipt &&
-          rider.planVersion === pending.planVersion &&
-          allowedParents.includes(eventKind)
-        ) {
-          rider.currentHolder = pending.targetHolder;
-          rider.lastReceiptHash = pending.riderReceiptOnCommit;
-          rider.lastEventKind = pending.phase;
-          if (pending.receivingActorId) {
-            rider.lastHolderActorId = pending.receivingActorId;
+    while (newlyCommitted.length > 0) {
+      const current = newlyCommitted.shift()!;
+      const remaining: PendingGateParent[] = [];
+
+      for (const pending of pendingList) {
+        if (pending.tripId === trip.id && pending.requiredParentReceipt === current.receipt) {
+          const rider = trip.riders.find((r) => r.id === pending.riderId);
+          const allowedParents = EVENT_RULES[pending.phase].parents;
+          if (
+            rider &&
+            rider.lastReceiptHash === current.receipt &&
+            rider.planVersion === pending.planVersion &&
+            allowedParents.includes(current.eventKind)
+          ) {
+            rider.currentHolder = pending.targetHolder;
+            rider.lastReceiptHash = pending.riderReceiptOnCommit;
+            rider.lastEventKind = pending.phase;
+            if (pending.receivingActorId) {
+              rider.lastHolderActorId = pending.receivingActorId;
+            }
+
+            // Update the stored gate claim record so timelines and gate-claim reads reflect promotion
+            const storedClaim = (this.state.gateClaims ?? []).find((g) => g.receipt === pending.gateReceipt);
+            if (storedClaim) {
+              storedClaim.pendingParentRiderIds = storedClaim.pendingParentRiderIds.filter(
+                (id) => id !== pending.riderId,
+              );
+              if (!storedClaim.matchedRiderIds.includes(pending.riderId)) {
+                storedClaim.matchedRiderIds.push(pending.riderId);
+              }
+              storedClaim.riderReceipts[pending.riderId] = pending.riderReceiptOnCommit;
+            }
+
+            newlyCommitted.push({ receipt: pending.riderReceiptOnCommit, eventKind: pending.phase });
+            continue;
           }
-          continue;
         }
+        remaining.push(pending);
       }
-      remaining.push(pending);
+
+      pendingList = remaining;
     }
 
-    this.state.pendingGateParents = remaining;
+    this.state.pendingGateParents = pendingList;
   }
 
-  // ==========================================================================
-  // 3. Gate Claim Intake (26 Nov — H2 School Arrival & H3 Afternoon Boarding)
-  // ==========================================================================
+  // Gate claim intake (H2 school arrival & H3 afternoon boarding)
 
   private collectKnownReceiptsOnTrip(tripId: string): Set<string> {
     const known = new Set<string>();
@@ -1558,9 +1716,7 @@ export class TripStore {
     };
   }
 
-  // ==========================================================================
-  // 4. Plan & Case Reads + Mismatched Claim Case Creation (26 Nov)
-  // ==========================================================================
+  // Plan & case reads + mismatched claim case creation
 
   private openCaseInternal(
     spec: Omit<CustodyCase, 'id' | 'status'>,
@@ -1581,8 +1737,7 @@ export class TripStore {
   }
 
   /**
-   * Authorises a designated collector on a child's plan and increments `planVersion`
-   * (supports 26 Nov collector stop handovers such as `gate-pickup-school-b` and 27 Nov plan edits).
+   * Authorises a designated collector on a child's plan and increments `planVersion`.
    */
   authorizeCollectorOnPlan(
     caller: Actor,
@@ -1800,12 +1955,97 @@ export class TripStore {
     return structuredClone(filtered);
   }
 
+  /** Checks that the caller's role scope covers the trip, school and target riders before opening a case. */
+  private checkCaseCreationScope(
+    caller: Actor,
+    trip: Trip,
+    schoolId: string,
+    targetRiderIds: (string | null)[],
+  ): StoreErrorResult | null {
+    if (!trip.schoolIds.includes(schoolId)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'school_not_on_trip',
+        message: `School ${schoolId} is not part of trip ${trip.id}`,
+      };
+    }
+
+    switch (caller.role) {
+      case 'reviewer':
+        return null;
+      case 'driver':
+        if (trip.driverId !== caller.id) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'forbidden',
+            message: 'Driver is not assigned to this trip',
+          };
+        }
+        return null;
+      case 'gate_staff':
+        if (!caller.schoolId || caller.schoolId !== schoolId) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'school_scope_mismatch',
+            message: 'Gate staff may only open cases for their own school',
+          };
+        }
+        return null;
+      case 'guardian': {
+        const mySchoolRiders = trip.riders.filter(
+          (r) => r.schoolId === schoolId && r.guardianIds.includes(caller.id),
+        );
+        if (mySchoolRiders.length === 0) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'forbidden',
+            message: 'Guardian has no children at this school on this trip',
+          };
+        }
+        const myIds = new Set(mySchoolRiders.map((r) => r.id));
+        if (targetRiderIds.some((id) => id !== null && !myIds.has(id))) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'forbidden',
+            message: 'Guardian may only open cases involving their own children',
+          };
+        }
+        return null;
+      }
+      case 'collector': {
+        const myAuthorizedRiders = trip.riders.filter(
+          (r) => r.schoolId === schoolId && r.authorizedCollector?.collectorActorId === caller.id,
+        );
+        const myIds = new Set(myAuthorizedRiders.map((r) => r.id));
+        if (
+          myIds.size === 0 ||
+          targetRiderIds.length === 0 ||
+          targetRiderIds.some((id) => id === null || !myIds.has(id))
+        ) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'forbidden',
+            message: 'Collector may only open cases for children they are authorised to collect',
+          };
+        }
+        return null;
+      }
+    }
+  }
+
   /**
    * Explicitly opens safeguarding case(s) from two verifiable, mismatched witness claims
    * (either full `GateEvidence` or a scanned `gate-offer` + `gate-return` QR pair).
+   * Enforces the same role, trip, school and child scope checks as case reads.
    */
   createCaseFromClaims(
-    _caller: Actor,
+    caller: Actor,
     input: CreateCaseInput,
   ): { ok: true; cases: CustodyCase[] } | StoreErrorResult {
     const nowIso = new Date(this.now()).toISOString();
@@ -1825,6 +2065,23 @@ export class TripStore {
       if (!trip) {
         return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${offer.scope.tripId}` };
       }
+
+      if (verdict.giverOnly.length === 0 && verdict.receiverOnly.length === 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'claims_not_mismatched',
+          message: 'Both signed gate observed sets match; no mismatch to open a case for',
+        };
+      }
+
+      const mismatchedRefs = [...verdict.giverOnly, ...verdict.receiverOnly];
+      const targetRiderIds = mismatchedRefs.map(
+        (ref) => trip.riders.find((r) => r.saltedRef === ref)?.id ?? null,
+      );
+      const scopeErr = this.checkCaseCreationScope(caller, trip, offer.scope.schoolId, targetRiderIds);
+      if (scopeErr) return scopeErr;
+
       const keyVerdict = checkGateKeys(this.state.registry ?? DEFAULT_REGISTRY, offer, ret, {
         tripSchoolIds: trip.schoolIds,
         at: ret.capturedAt,
@@ -1835,15 +2092,6 @@ export class TripStore {
           statusCode: 403,
           error: 'unauthorized_signer_key',
           message: 'Gate claim keys are not credentialed for this trip and school',
-        };
-      }
-
-      if (verdict.giverOnly.length === 0 && verdict.receiverOnly.length === 0) {
-        return {
-          ok: false,
-          statusCode: 400,
-          error: 'claims_not_mismatched',
-          message: 'Both signed gate observed sets match; no mismatch to open a case for',
         };
       }
 
@@ -1937,6 +2185,27 @@ export class TripStore {
       };
     }
 
+    const rider = input.riderId ? trip.riders.find((r) => r.id === input.riderId) : undefined;
+    if (input.riderId !== undefined && !rider) {
+      return { ok: false, statusCode: 404, error: 'rider_not_found', message: `Rider not found: ${input.riderId}` };
+    }
+    if (rider && rider.schoolId !== input.offer.scope.schoolId) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'rider_school_mismatch',
+        message: `Rider ${rider.id} does not belong to school ${input.offer.scope.schoolId}`,
+      };
+    }
+
+    const scopeErr = this.checkCaseCreationScope(
+      caller,
+      trip,
+      input.offer.scope.schoolId,
+      [rider?.id ?? null],
+    );
+    if (scopeErr) return scopeErr;
+
     const keyVerdict = checkGateKeys(this.state.registry ?? DEFAULT_REGISTRY, input.offer, input.ret, {
       tripSchoolIds: trip.schoolIds,
       at: input.ret.capturedAt,
@@ -1948,11 +2217,6 @@ export class TripStore {
         error: 'unauthorized_signer_key',
         message: 'Gate claim keys are not credentialed for this trip and school',
       };
-    }
-
-    const rider = input.riderId ? trip.riders.find((r) => r.id === input.riderId) : undefined;
-    if (input.riderId !== undefined && !rider) {
-      return { ok: false, statusCode: 404, error: 'rider_not_found', message: `Rider not found: ${input.riderId}` };
     }
 
     const givingActorId = this.lookupRegistryHolderId(input.ret.giverKey, input.offer.giverRole);

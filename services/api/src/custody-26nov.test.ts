@@ -16,7 +16,14 @@ import {
 } from '@proofpath/protocol';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
-import { TripStore, type ChildPlanRead, type CustodyCase, type RegistrySnapshotView } from './store.js';
+import { loadRegistryDataset, loadSeedDataset } from './seed.js';
+import {
+  TripStore,
+  type ChildPlanRead,
+  type CommittedGateRecord,
+  type CustodyCase,
+  type RegistrySnapshotView,
+} from './store.js';
 
 interface FixtureExample {
   name: string;
@@ -82,7 +89,7 @@ function getIssuerKeys(issuerId: string) {
   return found;
 }
 
-describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
+describe('Enrolment & Credential Registry Endpoints', () => {
   it('enrols and replaces a guardian device key and blocks the disabled old phone from signing handovers', async () => {
     let now = 1795654800000;
     const store = new TripStore({ clock: () => now });
@@ -92,6 +99,21 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
     const driver = getActorKeys('driver-1');
     const newPair = generateKeyPair();
     const newPubHex = toHex(newPair.publicKey);
+
+    // Reviewers cannot overwrite another actor's signing key
+    const reviewerAttempt = await app.inject({
+      method: 'POST',
+      url: '/api/keys/enrol',
+      headers: { 'x-actor-id': 'reviewer-1', 'x-role': 'reviewer' },
+      payload: {
+        actorId: 'guardian-1',
+        role: 'guardian',
+        publicKeyHex: newPubHex,
+        deviceLabel: 'Reviewer Overwrite Attempt',
+      },
+    });
+    expect(reviewerAttempt.statusCode).toBe(403);
+    expect(reviewerAttempt.json()).toMatchObject({ error: 'forbidden' });
 
     // Replace guardian-1's seeded phone key with a fresh device key
     const enrolRes = await app.inject({
@@ -153,11 +175,13 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
     await app.close();
   });
 
-  it('enforces issuer signatures for driver/staff credentials, syncs approvals/revocations, and expires day keys', async () => {
+  it('enforces issuer signatures, ignores unsigned holderActorId, keeps failed enrolments atomic, and expires day keys', async () => {
     let now = 1795656600000;
     const store = new TripStore({ clock: () => now });
     const app = buildApp({ store, clock: () => now });
 
+    const driver1 = getActorKeys('driver-1');
+    const op1 = getIssuerKeys('operator-1');
     const newDriverPair = generateKeyPair();
     const newDriverPub = toHex(newDriverPair.publicKey);
 
@@ -176,8 +200,86 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
     expect(unauthEnrol.statusCode).toBe(403);
     expect(unauthEnrol.json()).toMatchObject({ error: 'issuer_not_authorized' });
 
-    // Operator-1 signs a 4-hour day credential mint action
-    const op1 = getIssuerKeys('operator-1');
+    // Failed enrolment (bad replacesKeyHex) must leave the registry untouched (neither burned nor minted)
+    const atomicBurn = signRegistryAction(
+      {
+        type: 'burn',
+        issuerId: 'operator-1',
+        nonce: newNonce(),
+        at: now,
+        publicKey: driver1.publicKeyHex,
+      },
+      fromHex(op1.secretKeyHex),
+    );
+    const atomicMint = signRegistryAction(
+      {
+        type: 'mint',
+        issuerId: 'operator-1',
+        nonce: newNonce(),
+        at: now,
+        role: 'driver',
+        publicKey: newDriverPub,
+      },
+      fromHex(op1.secretKeyHex),
+    );
+    const failedReplace = await app.inject({
+      method: 'POST',
+      url: '/api/keys/enrol',
+      headers: { 'x-actor-id': 'driver-1', 'x-role': 'driver' },
+      payload: {
+        actorId: 'driver-1',
+        role: 'driver',
+        publicKeyHex: newDriverPub,
+        deviceLabel: 'Driver 1 New Phone',
+        replacesKeyHex: 'ab'.repeat(32), // does not belong to driver-1
+        burnReplacedAction: atomicBurn,
+        signedAction: atomicMint,
+      },
+    });
+    expect(failedReplace.statusCode).toBe(404);
+    expect(failedReplace.json()).toMatchObject({ error: 'replaced_key_not_found' });
+
+    // Confirm driver-1's existing key is still active and newDriverPub was NOT minted
+    const snapUnchanged = await app.inject({
+      method: 'GET',
+      url: '/api/registry',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    const credsUnchanged = (snapUnchanged.json() as RegistrySnapshotView).credentials;
+    expect(credsUnchanged.find((c) => c.publicKeyHex === driver1.publicKeyHex)?.status).toBe('active');
+    expect(credsUnchanged.find((c) => c.publicKeyHex === newDriverPub)).toBeUndefined();
+
+    // Failed mint after valid burn must ALSO keep driver-1's key unburned (fully atomic)
+    const failedMintAfterBurn = await app.inject({
+      method: 'POST',
+      url: '/api/keys/enrol',
+      headers: { 'x-actor-id': 'driver-1', 'x-role': 'driver' },
+      payload: {
+        actorId: 'driver-1',
+        role: 'driver',
+        publicKeyHex: newDriverPub,
+        deviceLabel: 'Driver 1 New Phone',
+        replacesKeyHex: driver1.publicKeyHex,
+        burnReplacedAction: atomicBurn,
+        signedAction: {
+          ...atomicMint,
+          signature: '00'.repeat(64), // invalid signature
+        },
+      },
+    });
+    expect(failedMintAfterBurn.statusCode).toBe(403);
+    const snapStillUnchanged = await app.inject({
+      method: 'GET',
+      url: '/api/registry',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(
+      (snapStillUnchanged.json() as RegistrySnapshotView).credentials.find(
+        (c) => c.publicKeyHex === driver1.publicKeyHex,
+      )?.status,
+    ).toBe('active');
+
+    // Operator-1 signs a 4-hour day credential mint action; unsigned holderActorId in body is ignored
     const expiresAt = now + 4 * 60 * 60 * 1000;
     const signedMint = signRegistryAction(
       {
@@ -195,7 +297,7 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
     const mintRes = await app.inject({
       method: 'POST',
       url: '/api/registry/actions',
-      payload: { signedAction: signedMint, holderActorId: 'driver-temp-2' },
+      payload: { signedAction: signedMint, holderActorId: 'driver-1' },
     });
     expect(mintRes.statusCode).toBe(200);
 
@@ -208,7 +310,7 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
     expect(replayRes.statusCode).toBe(409);
     expect(replayRes.json()).toMatchObject({ error: 'replayed_action' });
 
-    // Before expiry: day key is active in GET /api/registry
+    // Before expiry: day key is active and derives its actorId from the key, NOT the spoofed body field
     const snapBefore = await app.inject({
       method: 'GET',
       url: '/api/registry',
@@ -218,6 +320,7 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
       (c) => c.publicKeyHex === newDriverPub,
     );
     expect(credBefore?.status).toBe('active');
+    expect(credBefore?.actorId).toBe(`driver-${newDriverPub.slice(0, 8)}`);
 
     // Advance clock past day-credential expiry: automatically reported as `expired`
     now = expiresAt + 1_000;
@@ -280,7 +383,7 @@ describe('26 Nov — Enrolment & Credential Registry Endpoints', () => {
   });
 });
 
-describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
+describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
   it('executes the entire signed fixture chain (H1, H2, parent conflict, H3, collector gate pickup, H4) with exact receipts and idempotent retries', async () => {
     let now = 1795654800000;
     const store = new TripStore({ clock: () => now });
@@ -369,7 +472,7 @@ describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chai
     });
 
     // 4. H2 at School B with wrong parent (`h2-school-b-wrong-parent`):
-    //    child-3 moves to school, child-4 stays with driver and gets a `parent_conflict` case!
+    //    child-3 moves to school, child-4 stays with driver and gets a `parent_conflict` case
     const exH2BWrong = getExample('h2-school-b-wrong-parent');
     now = exH2BWrong.submittedAt;
     const resH2B = await app.inject({
@@ -488,12 +591,16 @@ describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chai
     await app.close();
   });
 
-  it('holds missing gate parents pending until their H1 arrives, handles unticked gate mismatches, and opens cases from QR pairs', async () => {
+  it('promotes pending gate claims onto timelines, scopes gate-claim reads and case creation by role', async () => {
     let now = 1795659610000;
+    const seed = loadSeedDataset();
+    // Add an unassigned driver to verify unassigned-driver isolation
+    seed.actors.push({ id: 'driver-unassigned', role: 'driver', displayName: 'Other Van Driver' });
     const store = new TripStore({ clock: () => now });
+    store.seed(seed, loadRegistryDataset());
     const app = buildApp({ store, clock: () => now });
 
-    // 1. Submit `h2-school-a` BEFORE `h1-family-1` has synced: both matched riders are held pending!
+    // 1. Submit `h2-school-a` BEFORE `h1-family-1` has synced: both matched riders are held pending
     const exH2A = getExample('h2-school-a');
     const pendingRes = await app.inject({
       method: 'POST',
@@ -508,7 +615,8 @@ describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chai
       mismatchCaseId: null,
     });
 
-    // Once `h1-family-1` commits its exact parent receipt, pending H2 riders promote to `school` automatically!
+    // Once `h1-family-1` commits its exact parent receipt, pending H2 riders promote to `school`
+    // AND both the child timeline and stored gate claim record update cleanly
     const exH1Fam1 = getExample('h1-family-1');
     now = exH1Fam1.submittedAt;
     const commitH1 = await app.inject({
@@ -524,8 +632,51 @@ describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chai
       url: '/api/trips/trip-demo-1/plans',
       headers: { 'x-actor-id': 'guardian-1' },
     });
-    const promotedHolders = (g1Plans.json() as { plans: ChildPlanRead[] }).plans.map((p) => p.currentHolder);
-    expect(promotedHolders).toEqual(['school', 'school']);
+    const plansList = (g1Plans.json() as { plans: ChildPlanRead[] }).plans;
+    expect(plansList.map((p) => p.currentHolder)).toEqual(['school', 'school']);
+    expect(plansList.every((p) => p.pendingGateBatches.length === 0)).toBe(true);
+    // Both H1 and the promoted H2 step appear in each child's witness timeline
+    for (const plan of plansList) {
+      expect(plan.witnessAccounts.map((w) => w.event)).toEqual(['H1', 'H2']);
+    }
+
+    // Stored gate claim record reflects promotion for authorised readers (`gate-a`, `driver-1`, `reviewer-1`)
+    const gateAClaimsRes = await app.inject({
+      method: 'GET',
+      url: '/api/trips/trip-demo-1/gate-claims',
+      headers: { 'x-actor-id': 'gate-a', 'x-role': 'gate_staff' },
+    });
+    expect(gateAClaimsRes.statusCode).toBe(200);
+    const gateAClaims = (gateAClaimsRes.json() as { gateClaims: CommittedGateRecord[] }).gateClaims;
+    expect(gateAClaims).toHaveLength(1);
+    expect(gateAClaims[0]?.pendingParentRiderIds).toEqual([]);
+    expect(new Set(gateAClaims[0]?.matchedRiderIds)).toEqual(new Set(['child-1', 'child-2']));
+    expect(gateAClaims[0]?.riderReceipts['child-1']).toBe(exH2A.expected.gate?.riderReceipts['child-1']);
+    expect(gateAClaims[0]?.riderReceipts['child-2']).toBe(exH2A.expected.gate?.riderReceipts['child-2']);
+
+    // Gate claim reads are strictly role-scoped: guardians, collectors, and unassigned drivers are blocked (403),
+    // and gate-b sees zero school-a claims
+    for (const headers of [
+      { 'x-actor-id': 'guardian-1', 'x-role': 'guardian' },
+      { 'x-actor-id': 'guardian-2', 'x-role': 'guardian' },
+      { 'x-actor-id': 'collector-1', 'x-role': 'collector' },
+      { 'x-actor-id': 'driver-unassigned', 'x-role': 'driver' },
+    ]) {
+      const blocked = await app.inject({
+        method: 'GET',
+        url: '/api/trips/trip-demo-1/gate-claims',
+        headers,
+      });
+      expect(blocked.statusCode).toBe(403);
+    }
+
+    const gateBClaimsRes = await app.inject({
+      method: 'GET',
+      url: '/api/trips/trip-demo-1/gate-claims',
+      headers: { 'x-actor-id': 'gate-b', 'x-role': 'gate_staff' },
+    });
+    expect(gateBClaimsRes.statusCode).toBe(200);
+    expect((gateBClaimsRes.json() as { gateClaims: CommittedGateRecord[] }).gateClaims).toEqual([]);
 
     // 2. Test unticked afternoon gate (`h3-school-a-unticked`): child-1 moves to driver, child-2 stays school + mismatch case
     const exH3Unticked = getExample('h3-school-a-unticked');
@@ -544,19 +695,37 @@ describe('26 Nov — Live Handover Commit, Gate Claim Intake & Full Fixture Chai
     });
     expect((untickedRes.json() as { mismatchCaseId: string | null }).mismatchCaseId).toBeTruthy();
 
-    // 3. Expose explicit case creation (`POST /api/cases`) from a scanned two-phone QR claim pair (`h2-school-a-unticked`)
+    // 3. POST /api/cases enforces caller scope: unrelated roles/schools cannot open cases on school-a / child-2
     const exH2Unticked = getExample('h2-school-a-unticked').evidence as GateEvidence;
+    const qrPayload = {
+      offer: exH2Unticked.offer,
+      receiverSignature: exH2Unticked.receiverSignature,
+      ret: exH2Unticked.ret,
+      giverSignature: exH2Unticked.giverSignature,
+      riderId: 'child-2',
+    };
+
+    for (const headers of [
+      { 'x-actor-id': 'gate-b', 'x-role': 'gate_staff' },
+      { 'x-actor-id': 'guardian-2', 'x-role': 'guardian' },
+      { 'x-actor-id': 'collector-1', 'x-role': 'collector' },
+      { 'x-actor-id': 'driver-unassigned', 'x-role': 'driver' },
+    ]) {
+      const deniedCase = await app.inject({
+        method: 'POST',
+        url: '/api/cases',
+        headers,
+        payload: qrPayload,
+      });
+      expect(deniedCase.statusCode).toBe(403);
+    }
+
+    // Authorised gate-a staff CAN open the case from the scanned QR pair
     const qrCaseRes = await app.inject({
       method: 'POST',
       url: '/api/cases',
       headers: { 'x-actor-id': 'gate-a', 'x-role': 'gate_staff' },
-      payload: {
-        offer: exH2Unticked.offer,
-        receiverSignature: exH2Unticked.receiverSignature,
-        ret: exH2Unticked.ret,
-        giverSignature: exH2Unticked.giverSignature,
-        riderId: 'child-2',
-      },
+      payload: qrPayload,
     });
     expect(qrCaseRes.statusCode).toBe(201);
     const createdCases = (qrCaseRes.json() as { cases: CustodyCase[] }).cases;

@@ -3,13 +3,11 @@ import type { Role, SignedRegistryAction } from '@proofpath/protocol';
 import type { EnrolDeviceKeyInput, TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// ============================================================================
-// 26 Nov — Key Enrolment & Credential Registry Routes
+// Key enrolment & credential registry routes:
 //   - GET  /api/keys              (list enrolled device keys for actor / reviewer)
-//   - POST /api/keys/enrol        (register or replace guardian, driver & staff keys)
+//   - POST /api/keys/enrol        (register or replace own guardian, driver, collector or staff key)
 //   - GET  /api/registry          (snapshot of approved operators, active, expired & revoked keys)
 //   - POST /api/registry/actions  (authorise & apply signed issuer mint, burn, approve, remove_approval)
-// ============================================================================
 
 interface EnrolBody {
   actorId?: string;
@@ -25,7 +23,6 @@ interface RegistryActionBody {
   signedAction?: SignedRegistryAction;
   action?: SignedRegistryAction['action'];
   signature?: string;
-  holderActorId?: string;
 }
 
 export function registerEnrolmentRoutes(app: FastifyInstance, store: TripStore): void {
@@ -92,7 +89,8 @@ export function registerEnrolmentRoutes(app: FastifyInstance, store: TripStore):
     return store.getRegistrySnapshot();
   });
 
-  // Issuer-signed actions carry cryptographic Ed25519 proof from the operator or school issuer key
+  // Issuer-signed actions carry cryptographic Ed25519 proof from the operator or school issuer key.
+  // Only fields covered by the issuer's signature are accepted.
   app.post<{ Body: RegistryActionBody }>('/api/registry/actions', async (req, reply) => {
     const body = req.body ?? {};
     const signed: SignedRegistryAction | undefined =
@@ -108,7 +106,7 @@ export function registerEnrolmentRoutes(app: FastifyInstance, store: TripStore):
       });
     }
 
-    const result = store.submitRegistryAction(signed, body.holderActorId);
+    const result = store.submitRegistryAction(signed);
     if (!result.ok) {
       return reply.code(result.statusCode).send({
         error: result.error,

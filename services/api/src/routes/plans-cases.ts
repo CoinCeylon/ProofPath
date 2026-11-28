@@ -3,14 +3,12 @@ import type { GateEvidence, GateOffer, GateReturn } from '@proofpath/protocol';
 import type { CreateCaseInput, TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// ============================================================================
-// 26 Nov — Plan & Case Read / Mismatched-Claim Case Creation Routes
+// Plan & case read / mismatched-claim case creation routes:
 //   - GET  /api/trips/:tripId/plans             (child-specific expected stages, holder & witness accounts)
 //   - POST /api/trips/:tripId/plans/collector   (guardian collector designation for gate/home pickup)
 //   - GET  /api/trips/:tripId/cases             (role-scoped open/resolved cases for a trip)
 //   - GET  /api/cases                           (role-scoped cases with optional ?tripId=&status= filters)
-//   - POST /api/cases                           (open case from verifiable mismatched gate claims)
-// ============================================================================
+//   - POST /api/cases                           (role-scoped case creation from mismatched gate claims)
 
 interface AuthorizeCollectorBody {
   riderIds?: string[];
@@ -114,6 +112,13 @@ export function registerPlanAndCaseRoutes(app: FastifyInstance, store: TripStore
       return reply.code(404).send({
         error: 'trip_not_found',
         message: `Trip not found: ${req.params.tripId}`,
+      });
+    }
+
+    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
       });
     }
 
