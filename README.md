@@ -133,22 +133,25 @@ ProofPath **does not** prove a child is physically safe, stop two colluding adul
 ## Contributing
 
 > [!IMPORTANT]
-> **Don't edit the proposal files directly.** `docs/proofpath-proposal.tex` and the PDF are maintained by Janitha only. A PDF can't be merged, so two people editing it at once means one person's work gets lost.
+> **Every change goes through a pull request. This is a requirement, not a suggestion.** Please don't commit or push to `main`, don't merge into `main` yourself, and don't edit files on `main` through the GitHub web editor. Pushing a branch isn't enough either: if there's no pull request, I won't see it as ready for review.
 
-**To suggest a change to the proposal**, [open an issue](https://github.com/JanithaIllankoon/ProofPath/issues/new) instead:
+I review every pull request myself before anything reaches `main`. That way I know what changed, I can check that it fits with the protocol, contracts and fixtures the rest of the code depends on, and I can catch conflicts before they land. After reviewing, I'll either merge it, ask for changes in the pull request, or decide not to take it and explain why.
+
+**To contribute code, the README or any other file:**
+
+1. Run `git checkout main` and `git pull` to get the latest version.
+2. Create a branch named after you and the change: `git checkout -b yourname/short-description`.
+3. Commit your changes and run `git push -u origin yourname/short-description`.
+4. [Open a pull request](https://github.com/JanithaIllankoon/ProofPath/compare) from your branch into `main`. Say what it changes and how you tested it.
+5. Leave the merge to me. If I ask for changes, push them to the same branch and the pull request updates on its own.
+
+**Don't edit the proposal files directly.** I'm the only one who maintains `docs/proofpath-proposal.tex` and the PDF. A PDF can't be merged, so if two people edit it at the same time, one person's work gets lost. **To suggest a change to the proposal**, [open an issue](https://github.com/JanithaIllankoon/ProofPath/issues/new) instead:
 
 1. Give it a short title, for example `proposal: clarify the end-of-route sweep`.
 2. Say which section or page it's about.
 3. Describe the change. Paste the new wording if you've written it.
 
-Janitha will review it, update the LaTeX source, rebuild the PDF and close the issue.
-
-**For anything else** (the README, code, other files), use a pull request:
-
-1. Run `git pull` to get the latest version.
-2. Create a branch: `git checkout -b short-description`.
-3. Commit your changes and `git push -u origin short-description`.
-4. Open a pull request on GitHub. Janitha will review and merge it.
+I'll review it, update the LaTeX source, rebuild the PDF and close the issue.
 
 ## Documents
 
