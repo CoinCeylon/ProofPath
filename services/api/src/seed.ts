@@ -1,6 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Holder, Phase, Role } from '@proofpath/protocol';
+import type {
+  AppliedAction,
+  EventKind,
+  GateEvidence,
+  Holder,
+  Phase,
+  Registry,
+  Role,
+  StopEvidence,
+} from '@proofpath/protocol';
+
+// ============================================================================
+// Core Coordinator Store & Seed Types
+// ============================================================================
 
 export interface School {
   id: string;
@@ -24,6 +37,15 @@ export interface Actor {
   publicKeyHex?: string | undefined;
 }
 
+/** Optional guardian-approved collector binding on a child's trip plan. */
+export interface CollectorAuthorization {
+  collectorActorId: string;
+  collectorKeyHex: string;
+  stopId: string;
+  authorizedByActorId: string;
+  authorizedAt: string;
+}
+
 export interface Rider {
   id: string;
   saltedRef: string;
@@ -35,6 +57,12 @@ export interface Rider {
   planVersion: number;
   expectedStages: Phase[];
   lastReceiptHash: string | null;
+  /** Event kind that produced `lastReceiptHash`, used to enforce EVENT_RULES parent transitions. */
+  lastEventKind?: EventKind | undefined;
+  /** Specific actor ID who last received custody (e.g. driver-1, gate-a, guardian-1, collector-1). */
+  lastHolderActorId?: string | undefined;
+  /** Active collector designation for the current planVersion, if any. */
+  authorizedCollector?: CollectorAuthorization | undefined;
 }
 
 export interface Trip {
@@ -49,11 +77,118 @@ export interface Trip {
   riders: Rider[];
 }
 
+/** Coordinator record of an enrolled, replaced, or revoked Ed25519 device signing key. */
+export interface EnrolledDeviceKey {
+  keyId: string;
+  actorId: string;
+  role: Role;
+  publicKeyHex: string;
+  deviceLabel: string;
+  issuerId?: string | undefined;
+  status: 'active' | 'disabled' | 'revoked';
+  enrolledAt: string;
+  expiresAtMs?: number | undefined;
+  disabledAt?: string | undefined;
+  replacedByKeyHex?: string | undefined;
+}
+
+/** Append-only record of a verified two-witness stop handover (H1, H4, gate_pickup, etc.). */
+export interface CommittedStopRecord {
+  receipt: string;
+  tripId: string;
+  event: EventKind;
+  stopId: string;
+  planVersion: number;
+  givingActorId: string | null;
+  receivingActorId: string | null;
+  committedAt: string;
+  evidence: StopEvidence;
+  updatedRiders: {
+    riderId: string;
+    childRef: string;
+    currentHolder: Holder;
+    lastReceiptHash: string;
+  }[];
+}
+
+/** Append-only record of a verified gate batch claim (H2 school arrival or H3 afternoon boarding). */
+export interface CommittedGateRecord {
+  claimId: string;
+  receipt: string;
+  tripId: string;
+  schoolId: string;
+  phase: 'H2' | 'H3';
+  batchId: string;
+  planVersion: number;
+  givingActorId: string | null;
+  receivingActorId: string | null;
+  rootsMatch: boolean;
+  matchedRiderIds: string[];
+  observedBothRiderIds: string[];
+  pendingParentRiderIds: string[];
+  conflictRiderIds: string[];
+  mismatchRiderIds: string[];
+  riderReceipts: Record<string, string>;
+  caseIds: string[];
+  committedAt: string;
+  evidence: GateEvidence;
+}
+
+/** Rider observed by both sides at a gate whose prior receipt has not yet synced to the coordinator. */
+export interface PendingGateParent {
+  tripId: string;
+  schoolId: string;
+  phase: 'H2' | 'H3';
+  batchId: string;
+  gateReceipt: string;
+  riderId: string;
+  childRef: string;
+  requiredParentReceipt: string;
+  riderReceiptOnCommit: string;
+  targetHolder: Holder;
+  receivingActorId: string | null;
+  planVersion: number;
+  createdAt: string;
+}
+
+/** Safeguard discrepancy / conflict case opened automatically or from mismatched witness claims. */
+export interface CustodyCase {
+  id: string;
+  tripId: string;
+  schoolId: string;
+  riderId: string | null;
+  childRef: string | null;
+  phase: EventKind;
+  kind: 'gate_mismatch' | 'parent_conflict' | 'claim_dispute';
+  status: 'open' | 'resolved';
+  observedBy?: 'giver' | 'receiver' | 'both' | undefined;
+  batchReceipt: string;
+  giverKey: string;
+  giverActorId: string | null;
+  giverObservedRoot?: string | undefined;
+  receiverKey: string;
+  receiverActorId: string | null;
+  receiverObservedRoot?: string | undefined;
+  claimedParentReceipt?: string | undefined;
+  currentRiderReceipt?: string | null | undefined;
+  summary: string;
+  createdAt: string;
+}
+
 export interface StoreState {
   schools: School[];
   vans: Van[];
   actors: Actor[];
   trips: Trip[];
+  registry?: Registry | undefined;
+  registryHolders?: Record<string, string> | undefined;
+  registryHistory?: AppliedAction[] | undefined;
+  enrolledKeys?: EnrolledDeviceKey[] | undefined;
+  stopEvents?: CommittedStopRecord[] | undefined;
+  gateClaims?: CommittedGateRecord[] | undefined;
+  pendingGateParents?: PendingGateParent[] | undefined;
+  cases?: CustodyCase[] | undefined;
+  usedNonces?: string[] | undefined;
 }
 
 export const DEFAULT_SEED: StoreState = {
@@ -143,6 +278,19 @@ export const DEFAULT_SEED: StoreState = {
   ],
 };
 
+export const DEFAULT_REGISTRY: Registry = {
+  issuers: [
+    { id: 'operator-1', kind: 'operator', publicKey: 'be'.repeat(32) },
+    { id: 'school-a', kind: 'school', publicKey: '96'.repeat(32) },
+    { id: 'school-b', kind: 'school', publicKey: '1a'.repeat(32) },
+  ],
+  credentials: [],
+  approvals: [
+    { schoolId: 'school-a', operatorId: 'operator-1', approvedAt: 1795593600000 },
+    { schoolId: 'school-b', operatorId: 'operator-1', approvedAt: 1795593900000 },
+  ],
+};
+
 function isValidStoreState(value: unknown): value is StoreState {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<StoreState>;
@@ -164,4 +312,30 @@ export function loadSeedDataset(fixturesPath?: string): StoreState {
     return structuredClone(parsed);
   }
   return structuredClone(DEFAULT_SEED);
+}
+
+export interface LoadedRegistryFixture {
+  registry: Registry;
+  holders: Record<string, string>;
+}
+
+/** Loads the shared credential registry (`fixtures/registry.json`) for driver and gate-staff checks. */
+export function loadRegistryDataset(registryFixturePath?: string): LoadedRegistryFixture {
+  const file = registryFixturePath ?? resolve(import.meta.dirname, '../../../fixtures/registry.json');
+  if (existsSync(file)) {
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
+      registry?: Registry;
+      holders?: Record<string, string>;
+    };
+    if (parsed && parsed.registry && Array.isArray(parsed.registry.issuers)) {
+      return {
+        registry: structuredClone(parsed.registry),
+        holders: structuredClone(parsed.holders ?? {}),
+      };
+    }
+  }
+  return {
+    registry: structuredClone(DEFAULT_REGISTRY),
+    holders: {},
+  };
 }
