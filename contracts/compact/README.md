@@ -122,6 +122,8 @@ npm run preprod -w @proofpath/collector -- --deploy --yes       # deploy, publis
 
 `--deploy --yes` deploys the contract (once; a rerun reuses it), publishes the next plan version for `trip-demo-1` naming a fresh collector for child-3 at school B's gate, makes one real pickup (a zero-knowledge proof from the local proof server), and checks that using the same pass again is refused. It writes `preprod-run.json` with the contract address and transaction ids.
 
+**Every run syncs the wallet from scratch, which takes about an hour.** The wallet's state stays in memory, so each `--check` or `--deploy` replays Preprod's ledger events: about 30 minutes for the shielded wallet (around 2.1 million zswap events) and an hour for tDUST. The tDUST time is already cut short. Preprod's early dust events are ledger-v8 bytes and the later ones ledger-v9, and Wallet SDK 2.0.1 normally replays all 1.86 million v8 dust events first, at about 45 a second (around 12 hours). `src/dust-timeline.ts` finds where the dust timeline reaches v9 so the dust wallet starts there. The SDK's own option for this (`skipLedgerV8DustHistory`) times out against Blockfrost and silently falls back to the full replay. So skip the separate `--check` and run `--deploy --yes` once.
+
 **Setup** (in the repo's `.env`, never committed; see `.env.example`):
 
 | What | How |

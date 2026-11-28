@@ -15,6 +15,7 @@
     "@midnight-ntwrk/testkit-js": "5.0.1",
     "@midnightntwrk/wallet-sdk": "2.0.1",
     "@proofpath/protocol": "*",
+    "effect": "3.22.5",
     "rxjs": "7.8.2",
     "ws": "8.23.0"
   },
