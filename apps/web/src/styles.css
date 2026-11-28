@@ -315,3 +315,13 @@ button:disabled {
   padding: 10px 12px;
   margin: 8px 0;
 }
+
+/* Device setup and issuer controls */
+.field input,
+.field select {
+  padding: 8px 10px;
+  font-size: 1rem;
+  border: 1px solid #c6d3cc;
+  border-radius: 8px;
+  max-width: 340px;
+}

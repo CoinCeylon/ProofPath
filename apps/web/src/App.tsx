@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   PHASES,
   PHASE_RULES,
@@ -15,10 +15,19 @@ import {
   type RosterResponse,
   type ScopedTripSummary,
 } from './api.js';
-import { HandoverTest } from './HandoverTest.js';
+import { lockActiveSigner, useActiveSigner } from './device/session.js';
+import { EnrolPage } from './EnrolPage.js';
+import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
 
-type RouteKey = Role | 'checks' | 'handover';
+// The QR handover test page signs with the fixture TEST keys, so it is only
+// built into development builds. In a production build this is null and the
+// page and its keys are left out of the bundle entirely.
+const HandoverTest = import.meta.env.DEV
+  ? lazy(() => import('./HandoverTest.js').then((m) => ({ default: m.HandoverTest })))
+  : null;
+
+type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer';
 
 const ROLE_LABELS: Readonly<Record<Role, string>> = {
   guardian: 'Guardian',
@@ -34,6 +43,8 @@ function parseRoute(hash: string): RouteKey {
   const clean = hash.replace(/^#\/?/, '').trim();
   if (clean === 'checks') return 'checks';
   if (clean === 'handover') return 'handover';
+  if (clean === 'enrol') return 'enrol';
+  if (clean === 'issuer') return 'issuer';
   if ((ROLES as readonly string[]).includes(clean)) return clean as Role;
   return 'guardian';
 }
@@ -65,6 +76,7 @@ export function App() {
   );
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [rosterState, setRosterState] = useState<RosterState>({ status: 'idle' });
+  const signer = useActiveSigner();
 
   const currentActor =
     actorsState.status === 'ready'
@@ -95,14 +107,15 @@ export function App() {
     setRoute(next);
   }
 
-  function signIn(actor: Actor) {
+  function signIn(actor: Actor, stayOn?: RouteKey) {
     localStorage.setItem(STORAGE_ACTOR_KEY, actor.id);
     setActorId(actor.id);
     setSelectedTripId(null);
-    navigate(actor.role);
+    navigate(stayOn ?? actor.role);
   }
 
   function signOut() {
+    lockActiveSigner();
     localStorage.removeItem(STORAGE_ACTOR_KEY);
     setActorId(null);
     setSelectedTripId(null);
@@ -169,7 +182,7 @@ export function App() {
   }, [currentActor, selectedTripId]);
 
   useEffect(() => {
-    if (route !== 'checks' && currentActor && currentActor.role === route) {
+    if (currentActor && currentActor.role === route) {
       void loadRoleRoster();
     }
   }, [route, currentActor, loadRoleRoster]);
@@ -212,18 +225,34 @@ export function App() {
         ))}
         <button
           type="button"
+          className={route === 'enrol' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('enrol')}
+        >
+          Device Setup
+        </button>
+        <button
+          type="button"
+          className={route === 'issuer' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('issuer')}
+        >
+          Issuer Controls
+        </button>
+        <button
+          type="button"
           className={route === 'checks' ? 'nav-btn active' : 'nav-btn'}
           onClick={() => navigate('checks')}
         >
           Phone Checks
         </button>
-        <button
-          type="button"
-          className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('handover')}
-        >
-          QR Handover Test
-        </button>
+        {HandoverTest && (
+          <button
+            type="button"
+            className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
+            onClick={() => navigate('handover')}
+          >
+            QR Handover Test (dev only)
+          </button>
+        )}
       </nav>
 
       {/* Signed-in account strip */}
@@ -233,6 +262,14 @@ export function App() {
             Signed in as <strong>{currentActor.displayName}</strong> ({ROLE_LABELS[currentActor.role]}
             {currentActor.schoolId ? ` · ${currentActor.schoolId}` : ''})
           </span>
+          <span className={`badge ${signer ? 'badge-pass' : 'badge-idle'}`}>
+            {signer ? 'Key unlocked' : 'Key locked'}
+          </span>
+          {signer && (
+            <button type="button" onClick={lockActiveSigner}>
+              Lock
+            </button>
+          )}
           <button type="button" onClick={signOut}>
             Switch account
           </button>
@@ -243,7 +280,35 @@ export function App() {
         {route === 'checks' ? (
           <PhoneChecks />
         ) : route === 'handover' ? (
-          <HandoverTest />
+          HandoverTest ? (
+            <Suspense fallback={<section className="card">Loading test page…</section>}>
+              <HandoverTest />
+            </Suspense>
+          ) : (
+            <section className="card">The QR handover test page is only available in development builds.</section>
+          )
+        ) : route === 'issuer' ? (
+          <>
+            {!currentActor && (
+              <SignInCard
+                state={actorsState}
+                onSignIn={(a) => signIn(a, 'issuer')}
+                onRetry={() => void loadBootstrap()}
+              />
+            )}
+            <IssuerPage actor={currentActor} />
+          </>
+        ) : route === 'enrol' ? (
+          <>
+            {!currentActor && (
+              <SignInCard
+                state={actorsState}
+                onSignIn={(a) => signIn(a, 'enrol')}
+                onRetry={() => void loadBootstrap()}
+              />
+            )}
+            <EnrolPage actor={currentActor} onOpenIssuer={() => navigate('issuer')} />
+          </>
         ) : !currentActor ? (
           <SignInCard state={actorsState} onSignIn={signIn} onRetry={() => void loadBootstrap()} />
         ) : currentActor.role !== route ? (
