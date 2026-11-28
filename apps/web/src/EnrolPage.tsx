@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from './api.js';
-import {
-  changeDevicePin,
-  createDeviceKey,
-  deviceKeyStatus,
-  removeDeviceKey,
-  unlockDeviceKey,
-  WrongPinError,
-} from './device/deviceKey.js';
+import { createDeviceKey, deviceKeyStatus, WrongPinError } from './device/deviceKey.js';
 import { enrolDeviceKey, enrolmentFor } from './device/enrolment.js';
+import { guardedChangePin, guardedUnlock, PinLockedError, pinGuardStatus, resetPinGuard } from './device/pinGuard.js';
+import { cancelReplacement, finishReplacement, pendingReplacement, startReplacement } from './device/replaceKey.js';
 import { fingerprint, lockActiveSigner, setActiveSigner, useActiveSigner } from './device/session.js';
 import { CreateKeyStep, KeyStatusStep } from './enrol/KeySteps.js';
 import { ChangePinStep, ReplaceKeyStep } from './enrol/ManageKeySteps.js';
@@ -16,8 +11,9 @@ import { RegisterStep } from './enrol/RegisterStep.js';
 
 // Device setup: create this phone's PIN-locked signing key, unlock it for duty,
 // register it with the coordinator, change the PIN, and replace the key.
+// Every PIN check goes through the stored wrong-PIN limit (device/pinGuard.ts).
 // Drivers and gate staff also need a credential from their issuer (van
-// operator or school) before their signatures count; see IssuerPage.
+// operator or school) on the coordinator before their signatures count.
 
 type KeyState =
   | { status: 'loading' }
@@ -32,20 +28,26 @@ interface EnrolPageProps {
 
 function message(e: unknown): string {
   if (e instanceof WrongPinError) return 'Wrong PIN.';
+  if (e instanceof PinLockedError) return e.message;
   return e instanceof Error ? e.message : String(e);
 }
 
 export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
   const signer = useActiveSigner();
   const [keyState, setKeyState] = useState<KeyState>({ status: 'loading' });
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [refreshToken, setRefreshToken] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const s = await deviceKeyStatus();
+      const [s, pending, guard] = await Promise.all([deviceKeyStatus(), pendingReplacement(), pinGuardStatus()]);
       setKeyState(s ? { status: 'ready', publicKey: s.publicKey, createdAt: s.createdAt } : { status: 'none' });
+      setPendingKey(pending);
+      setLockedUntil(guard.lockedUntil);
     } catch (e) {
       setKeyState({ status: 'error', message: message(e) });
     }
@@ -55,21 +57,20 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
     void refresh();
   }, [refresh]);
 
-  /** Runs one action, shows its result or error, and returns whether it worked. */
-  async function run(label: string, task: () => Promise<string | void>): Promise<boolean> {
+  /** Runs one action, shows its result or error, then re-reads the phone's key state. */
+  async function run(label: string, task: () => Promise<string | void>): Promise<void> {
     setBusy(label);
     setError(null);
     setNotice(null);
     try {
       const done = await task();
       if (done) setNotice(done);
-      return true;
     } catch (e) {
       setError(message(e));
-      return false;
     } finally {
       setBusy(null);
       await refresh();
+      setRefreshToken((n) => n + 1);
     }
   }
 
@@ -95,8 +96,10 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
           <CreateKeyStep
             disabled={busy !== null}
             onCreate={(pin) =>
-              run('Creating key', async () => {
-                setActiveSigner(await createDeviceKey(pin));
+              void run('Creating key', async () => {
+                const created = await createDeviceKey(pin);
+                await resetPinGuard();
+                setActiveSigner(created);
                 return 'Key created and unlocked. Next, register it below.';
               })
             }
@@ -110,9 +113,10 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               createdAt={keyState.createdAt}
               unlocked={signer !== null && signer.publicKey === keyState.publicKey}
               disabled={busy !== null}
+              lockedUntil={lockedUntil}
               onUnlock={(pin) =>
-                run('Unlocking', async () => {
-                  setActiveSigner(await unlockDeviceKey(pin));
+                void run('Unlocking', async () => {
+                  setActiveSigner(await guardedUnlock(pin));
                   return 'Unlocked. This phone can sign until you lock it or close the app.';
                 })
               }
@@ -126,22 +130,22 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               actor={actor}
               publicKey={keyState.publicKey}
               disabled={busy !== null}
+              refreshToken={refreshToken}
               onOpenIssuer={onOpenIssuer}
               onRegister={(label) =>
-                run('Registering key', async () => {
+                void run('Registering key', async () => {
                   if (!actor) throw new Error('Sign in with your account first.');
                   const r = await enrolDeviceKey(actor, keyState.publicKey, label);
-                  return r.source === 'local'
-                    ? 'Saved on this phone (LOCAL). The coordinator enrolment endpoint is not live yet.'
-                    : `Registered with the coordinator as ${r.keyId}.`;
+                  return `Registered with the coordinator as ${r.keyId}.`;
                 })
               }
             />
             <ChangePinStep
               disabled={busy !== null}
+              lockedUntil={lockedUntil}
               onChange={(current, next) =>
-                run('Changing PIN', async () => {
-                  await changeDevicePin(current, next);
+                void run('Changing PIN', async () => {
+                  await guardedChangePin(current, next);
                   return 'PIN changed. The key itself is the same, so nothing needs re-registering.';
                 })
               }
@@ -149,21 +153,31 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
             <ReplaceKeyStep
               actor={actor}
               oldKey={keyState.publicKey}
+              pendingKey={pendingKey}
               disabled={busy !== null}
-              onOpenIssuer={onOpenIssuer}
-              onReplace={(pin) =>
-                run('Replacing key', async () => {
+              onStart={(pin) =>
+                void run('Making new key', async () => {
+                  const pub = await startReplacement(pin);
+                  return `New key ${fingerprint(pub)} made. Your current key still works. When the new key is approved, press "Register new key and switch".`;
+                })
+              }
+              onFinish={() =>
+                void run('Registering new key', async () => {
+                  if (!actor) throw new Error('Sign in with your account first.');
                   const oldKey = keyState.publicKey;
                   const wasEnrolled = enrolmentFor(oldKey);
+                  const label = wasEnrolled?.deviceLabel ?? '';
+                  const pub = await finishReplacement(async (newKey) => {
+                    await enrolDeviceKey(actor, newKey, label, wasEnrolled ? oldKey : undefined);
+                  });
                   lockActiveSigner();
-                  await removeDeviceKey();
-                  const fresh = await createDeviceKey(pin);
-                  setActiveSigner(fresh);
-                  if (actor && wasEnrolled) {
-                    await enrolDeviceKey(actor, fresh.publicKey, wasEnrolled.deviceLabel, oldKey);
-                    return `New key ${fingerprint(fresh.publicKey)} registered, replacing ${fingerprint(oldKey)}. Ask your issuer to revoke the old key.`;
-                  }
-                  return `New key ${fingerprint(fresh.publicKey)} created. Register it below.`;
+                  return `Switched to the new key ${fingerprint(pub)}. The old key ${fingerprint(oldKey)} is deleted. Unlock with your new PIN.`;
+                })
+              }
+              onCancel={() =>
+                void run('Cancelling', async () => {
+                  await cancelReplacement();
+                  return 'Replacement cancelled. Your current key is unchanged.';
                 })
               }
             />

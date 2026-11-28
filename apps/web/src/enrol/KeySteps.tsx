@@ -3,9 +3,8 @@ import { fingerprint } from '../device/session.js';
 import { PinField } from './PinField.js';
 
 // Step 1 of device setup: create the key, or show it and unlock or lock it.
-
-const MAX_WRONG_PINS = 5;
-const LOCKOUT_MS = 30_000;
+// The wrong-PIN limit itself lives in device/pinGuard.ts (stored on the
+// phone); this screen only shows the countdown it reports.
 
 export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCreate: (pin: string) => void }) {
   const [pin, setPin] = useState('');
@@ -30,11 +29,24 @@ export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCre
   );
 }
 
+/** Seconds left until `until`, updated every second while it is in the future. */
+export function useSecondsUntil(until: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    if (until <= Date.now()) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [until]);
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}
+
 export function KeyStatusStep({
   publicKey,
   createdAt,
   unlocked,
   disabled,
+  lockedUntil,
   onUnlock,
   onLock,
 }: {
@@ -42,38 +54,13 @@ export function KeyStatusStep({
   createdAt: number;
   unlocked: boolean;
   disabled: boolean;
-  onUnlock: (pin: string) => Promise<boolean>;
+  /** From the PIN guard: no PIN may be tried before this time. */
+  lockedUntil: number;
+  onUnlock: (pin: string) => void;
   onLock: () => void;
 }) {
   const [pin, setPin] = useState('');
-  const [wrong, setWrong] = useState(0);
-  const [lockedUntil, setLockedUntil] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-  const waiting = lockedUntil > now;
-
-  useEffect(() => {
-    if (!waiting) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, [waiting]);
-
-  async function unlock() {
-    const ok = await onUnlock(pin);
-    setPin('');
-    if (ok) {
-      setWrong(0);
-      return;
-    }
-    // After several wrong PINs, make the user wait before trying again.
-    const next = wrong + 1;
-    if (next >= MAX_WRONG_PINS) {
-      setWrong(0);
-      setLockedUntil(Date.now() + LOCKOUT_MS);
-      setNow(Date.now());
-    } else {
-      setWrong(next);
-    }
-  }
+  const waitSeconds = useSecondsUntil(lockedUntil);
 
   return (
     <div className="check-row">
@@ -94,15 +81,16 @@ export function KeyStatusStep({
       ) : (
         <>
           <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
-          {waiting && (
-            <p className="state-box state-error">
-              Too many wrong PINs. Try again in {Math.ceil((lockedUntil - now) / 1000)}s.
-            </p>
+          {waitSeconds > 0 && (
+            <p className="state-box state-error">Too many wrong PINs. Try again in {waitSeconds}s.</p>
           )}
           <button
             type="button"
-            disabled={disabled || pin.length < 6 || waiting}
-            onClick={() => void unlock()}
+            disabled={disabled || pin.length < 6 || waitSeconds > 0}
+            onClick={() => {
+              onUnlock(pin);
+              setPin('');
+            }}
           >
             Unlock for duty
           </button>

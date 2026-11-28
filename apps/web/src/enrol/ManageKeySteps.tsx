@@ -1,16 +1,27 @@
 import { useState } from 'react';
 import type { Actor } from '../api.js';
 import { fingerprint } from '../device/session.js';
+import { useSecondsUntil } from './KeySteps.js';
 import { PinField } from './PinField.js';
 
-// Steps 3 and 4 of device setup: change the PIN (same key), or replace the
-// key entirely (forgotten PIN, or the key may have been copied).
+// Steps 3 and 4 of device setup: change the PIN (same key, counted against
+// the same wrong-PIN limit as unlock), or replace the key in two stages so
+// the old key keeps working until the coordinator accepts the new one.
 
-export function ChangePinStep({ disabled, onChange }: { disabled: boolean; onChange: (current: string, next: string) => void }) {
+export function ChangePinStep({
+  disabled,
+  lockedUntil,
+  onChange,
+}: {
+  disabled: boolean;
+  lockedUntil: number;
+  onChange: (current: string, next: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [next2, setNext2] = useState('');
+  const waitSeconds = useSecondsUntil(lockedUntil);
 
   if (!open) {
     return (
@@ -32,10 +43,11 @@ export function ChangePinStep({ disabled, onChange }: { disabled: boolean; onCha
       <PinField label="New PIN" value={next} onChange={setNext} autoComplete="new-password" />
       <PinField label="Type the new PIN again" value={next2} onChange={setNext2} autoComplete="new-password" />
       {next2.length > 0 && next !== next2 && <p className="state-box state-error">The new PINs do not match.</p>}
+      {waitSeconds > 0 && <p className="state-box state-error">Too many wrong PINs. Try again in {waitSeconds}s.</p>}
       <div className="trip-actions">
         <button
           type="button"
-          disabled={disabled || current.length < 6 || next.length < 6 || next !== next2}
+          disabled={disabled || waitSeconds > 0 || current.length < 6 || next.length < 6 || next !== next2}
           onClick={() => {
             onChange(current, next);
             setCurrent('');
@@ -57,20 +69,56 @@ export function ChangePinStep({ disabled, onChange }: { disabled: boolean; onCha
 export function ReplaceKeyStep({
   actor,
   oldKey,
+  pendingKey,
   disabled,
-  onReplace,
-  onOpenIssuer,
+  onStart,
+  onFinish,
+  onCancel,
 }: {
   actor: Actor | null;
   oldKey: string;
+  /** The new key waiting to be registered, if a replacement was started. */
+  pendingKey: string | null;
   disabled: boolean;
-  onReplace: (pin: string) => void;
-  onOpenIssuer: () => void;
+  onStart: (newPin: string) => void;
+  onFinish: () => void;
+  onCancel: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [understood, setUnderstood] = useState(false);
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
+
+  if (pendingKey) {
+    return (
+      <div className="check-row">
+        <div className="check-top">
+          <strong>4. Replace this key</strong>
+          <span className="badge badge-running">NEW KEY WAITING</span>
+        </div>
+        <ul className="phase-list">
+          <li>
+            Current key <code>{fingerprint(oldKey)}</code> still works until the new key is accepted.
+          </li>
+          <li>
+            New key <code>{fingerprint(pendingKey)}</code>. Drivers and gate staff: ask your van operator or school to
+            approve this fingerprint first.
+          </li>
+          <li>
+            Full new key for the issuer: <code style={{ wordBreak: 'break-all' }}>{pendingKey}</code>
+          </li>
+        </ul>
+        {!actor && <p className="state-box">Pick your account above first.</p>}
+        <div className="trip-actions">
+          <button type="button" disabled={disabled || !actor} onClick={onFinish}>
+            Register new key and switch
+          </button>
+          <button type="button" disabled={disabled} onClick={onCancel}>
+            Cancel replacement
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!open) {
     return (
@@ -89,40 +137,29 @@ export function ReplaceKeyStep({
   return (
     <div className="check-row">
       <strong>4. Replace this key</strong>
-      <p className="state-box state-error">
-        The current key <code>{fingerprint(oldKey)}</code> is deleted from this phone and can never sign again.
-        {actor ? ' The new key is registered to your account in its place.' : ' Sign in first so the new key can be registered.'}
+      <p className="muted">
+        A new key is made under a new PIN and kept waiting. Your current key <code>{fingerprint(oldKey)}</code> is only
+        deleted after the coordinator accepts the new one.
       </p>
-      <label>
-        <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} /> I understand the old
-        key stops working
-      </label>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
       <PinField label="Type the new PIN again" value={pin2} onChange={setPin2} autoComplete="new-password" />
       <div className="trip-actions">
         <button
           type="button"
-          disabled={disabled || !understood || pin.length < 6 || pin !== pin2}
+          disabled={disabled || pin.length < 6 || pin !== pin2}
           onClick={() => {
-            onReplace(pin);
+            onStart(pin);
             setOpen(false);
-            setUnderstood(false);
             setPin('');
             setPin2('');
           }}
         >
-          Delete old key and create a new one
+          Make new key
         </button>
         <button type="button" onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>
-      <p className="muted">
-        Drivers and gate staff: afterwards, your issuer must revoke the old key and issue a credential for the new one.{' '}
-        <button type="button" onClick={onOpenIssuer}>
-          Open issuer controls
-        </button>
-      </p>
     </div>
   );
 }
