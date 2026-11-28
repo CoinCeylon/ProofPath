@@ -16,7 +16,7 @@ The collector proves: "I know the secret for a credential committed in the autho
 | M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
 | M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
 | M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
-| M4 | Deploy to Preprod, publish the address in the API fixtures | Script ready (`src/preprod.ts`); waiting on Preprod setup |
+| M4 | Deploy to Preprod, publish the address in the API fixtures | Deployed 28 Nov with a plan and one real pickup, see below; the API fixtures have no field for it yet |
 
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 
@@ -107,7 +107,7 @@ curl.exe http://localhost:6300/version   # 9.0.2
 
 After a reboot, start it again with `docker start proof-server`.
 
-Contract address (Preprod): _not yet deployed_
+Contract address (Preprod): `a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb`
 
 ## Preprod (M4)
 
@@ -123,6 +123,16 @@ npm run preprod -w @proofpath/collector -- --deploy --yes       # deploy, publis
 `--deploy --yes` deploys the contract (once; a rerun reuses it), publishes the next plan version for `trip-demo-1` naming a fresh collector for child-3 at school B's gate, makes one real pickup (a zero-knowledge proof from the local proof server), and checks that using the same pass again is refused. It writes `preprod-run.json` with the contract address and transaction ids.
 
 **Every run syncs the wallet from scratch, which takes about an hour.** The wallet's state stays in memory, so each `--check` or `--deploy` replays Preprod's ledger events: about 30 minutes for the shielded wallet (around 2.1 million zswap events) and an hour for tDUST. The tDUST time is already cut short. Preprod's early dust events are ledger-v8 bytes and the later ones ledger-v9, and Wallet SDK 2.0.1 normally replays all 1.86 million v8 dust events first, at about 45 a second (around 12 hours). `src/dust-timeline.ts` finds where the dust timeline reaches v9 so the dust wallet starts there. The SDK's own option for this (`skipLedgerV8DustHistory`) times out against Blockfrost and silently falls back to the full replay. So skip the separate `--check` and run `--deploy --yes` once.
+
+**The collector contract is live on Preprod** at `a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb` (28 Nov). One run deployed it, published plan v1 for `trip-demo-1` naming a collector for child-3 at school B's gate, and made one real pickup: a zero-knowledge proof from the local proof server, with the one-time tag `d8582056…2e8a` now on the ledger. Using the same pass again was refused with "pass already used" before anything was submitted. `preprod-run.json` holds the transaction ids; explorers look transactions up by hash:
+
+| Step | Block | Transaction hash |
+|---|---|---|
+| Deploy | 3613751 | `868273f6a531ddc37baa73b7026954e005571bd8ece857785d546b66e628b548` |
+| `publishPlan` v1 | 3613755 | `c2994b2146a1ab716102c820d15d964eedb8818d3adb885a8e59f9d0f096ca14` |
+| `collect` | 3613759 | `14805b575f641d88d25e60b1f3cd8972edece30c3d0773ed7f9bc2ebc2c7110c` |
+
+A rerun reuses this contract and publishes the next plan version.
 
 **Setup** (in the repo's `.env`, never committed; see `.env.example`):
 

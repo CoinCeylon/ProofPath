@@ -1,0 +1,16 @@
+{
+  "network": "preprod",
+  "contractAddress": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+  "deployTxId": "0031bdf2c8719e4fe129010482b8cea43f2b079e2ae05d3a8b3dfb139df59e3fd5",
+  "plan": {
+    "trip": "trip-demo-1",
+    "version": 1,
+    "txId": "006c122950bdc642530cbd9628cde9864455a9aa838805a678d1430099eac78a53"
+  },
+  "pickup": {
+    "tag": "d8582056461b86d7b2e3f87e250b4bc193217a1abc0d4c477e772ab036942e8a",
+    "txId": "00487b6f8f7d85722baf247944636af6d8b2cae95a86e5eefdc0adab2b83f0e4d9",
+    "secondUseRefused": true
+  },
+  "ranAt": "2026-11-28T09:07:46.415Z"
+}
