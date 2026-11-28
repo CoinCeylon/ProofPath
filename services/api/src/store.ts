@@ -538,13 +538,14 @@ export class TripStore {
   /**
    * Commits a previously validated issuer registry action into in-memory state (caller persists via `save()`).
    */
-  private commitValidatedRegistryAction(
+    private commitValidatedRegistryAction(
     actionId: string,
     signed: SignedRegistryAction,
     nextRegistry: Registry,
     now: number,
     actorIdOverride?: string,
   ): void {
+    const prevRegistry = this.state.registry ?? DEFAULT_REGISTRY;
     this.state.registry = nextRegistry;
     (this.state.registryHistory ??= []).push({ actionId, signed: structuredClone(signed), appliedAt: now });
 
@@ -552,29 +553,55 @@ export class TripStore {
     const holders = (this.state.registryHolders ??= {});
 
     if (signed.action.type === 'mint') {
-      const assignedId =
-        actorIdOverride ??
-        holders[signed.action.publicKey] ??
-        `${signed.action.role}-${signed.action.publicKey.slice(0, 8)}`;
-      holders[signed.action.publicKey] = assignedId;
-      const version = enrolledKeys.filter((k) => k.actorId === assignedId).length + 1;
-      enrolledKeys.push({
-        keyId: `key-${assignedId}-v${version}`,
-        actorId: assignedId,
-        role: signed.action.role,
-        publicKeyHex: signed.action.publicKey,
-        deviceLabel: signed.action.expiresAt !== undefined ? 'Day Credential Device' : 'Issuer Credentialed Device',
-        issuerId: signed.action.issuerId,
-        status: 'active',
-        enrolledAt: new Date(signed.action.at).toISOString(),
-        ...(signed.action.expiresAt !== undefined ? { expiresAtMs: signed.action.expiresAt } : {}),
-      });
+      // Only bind ownership in enrolledKeys/registryHolders when minted as part of an actor's own enrolment
+      // (or when the key already has a known holder). Keys minted standalone via POST /api/registry/actions
+      // stay unclaimed in the registry until the real driver or gate staff enrols them via POST /api/keys/enrol.
+      const assignedId = actorIdOverride ?? holders[signed.action.publicKey];
+      if (assignedId !== undefined) {
+        holders[signed.action.publicKey] = assignedId;
+        const version = enrolledKeys.filter((k) => k.actorId === assignedId).length + 1;
+        enrolledKeys.push({
+          keyId: `key-${assignedId}-v${version}`,
+          actorId: assignedId,
+          role: signed.action.role,
+          publicKeyHex: signed.action.publicKey,
+          deviceLabel: signed.action.expiresAt !== undefined ? 'Day Credential Device' : 'Issuer Credentialed Device',
+          issuerId: signed.action.issuerId,
+          status: 'active',
+          enrolledAt: new Date(signed.action.at).toISOString(),
+          ...(signed.action.expiresAt !== undefined ? { expiresAtMs: signed.action.expiresAt } : {}),
+        });
+      }
     } else if (signed.action.type === 'burn') {
       const burnedHex = signed.action.publicKey;
+      let matchedAny = false;
       for (const rec of enrolledKeys) {
-        if (rec.publicKeyHex === burnedHex && rec.status !== 'revoked') {
-          rec.status = 'revoked';
-          rec.disabledAt = new Date(now).toISOString();
+        if (rec.publicKeyHex === burnedHex) {
+          matchedAny = true;
+          if (rec.status !== 'revoked') {
+            rec.status = 'revoked';
+            rec.disabledAt = new Date(now).toISOString();
+          }
+        }
+      }
+      if (!matchedAny) {
+        // Record revocation for keys that were burned before any actor enrolled/claimed them
+        const prevCred = prevRegistry.credentials.find((c) => c.publicKey === burnedHex);
+        if (prevCred) {
+          const fallbackActorId =
+            holders[burnedHex] ?? `${prevCred.role}-${burnedHex.slice(0, 8)}`;
+          enrolledKeys.push({
+            keyId: `key-${fallbackActorId}-v1`,
+            actorId: fallbackActorId,
+            role: prevCred.role,
+            publicKeyHex: burnedHex,
+            deviceLabel: prevCred.expiresAt !== undefined ? 'Day Credential Device' : 'Issuer Credentialed Device',
+            issuerId: prevCred.issuerId,
+            status: 'revoked',
+            enrolledAt: new Date(prevCred.mintedAt).toISOString(),
+            disabledAt: new Date(now).toISOString(),
+            ...(prevCred.expiresAt !== undefined ? { expiresAtMs: prevCred.expiresAt } : {}),
+          });
         }
       }
       for (const actor of this.state.actors) {

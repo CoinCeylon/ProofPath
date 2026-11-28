@@ -378,7 +378,57 @@ describe('Enrolment & Credential Registry Endpoints', () => {
       (c) => c.publicKeyHex === newDriverPub,
     );
     expect(credBurned?.status).toBe('revoked');
+    // A fresh key minted via POST /api/registry/actions can be claimed by the real driver via POST /api/keys/enrol
+    const claimedDriverPair = generateKeyPair();
+    const claimedDriverPub = toHex(claimedDriverPair.publicKey);
+    const mintForClaim = signRegistryAction(
+      {
+        type: 'mint',
+        issuerId: 'operator-1',
+        nonce: newNonce(),
+        at: now,
+        role: 'driver',
+        publicKey: claimedDriverPub,
+      },
+      fromHex(op1.secretKeyHex),
+    );
+    const mintClaimRes = await app.inject({
+      method: 'POST',
+      url: '/api/registry/actions',
+      payload: mintForClaim,
+    });
+    expect(mintClaimRes.statusCode).toBe(200);
 
+    const claimEnrolRes = await app.inject({
+      method: 'POST',
+      url: '/api/keys/enrol',
+      headers: { 'x-actor-id': 'driver-1', 'x-role': 'driver' },
+      payload: {
+        actorId: 'driver-1',
+        role: 'driver',
+        publicKeyHex: claimedDriverPub,
+        deviceLabel: 'Driver 1 Claimed Phone',
+        replacesKeyHex: driver1.publicKeyHex,
+      },
+    });
+    expect(claimEnrolRes.statusCode).toBe(201);
+    expect(claimEnrolRes.json()).toMatchObject({
+      actorId: 'driver-1',
+      role: 'driver',
+      publicKeyHex: claimedDriverPub,
+      status: 'active',
+    });
+
+    const snapClaimed = await app.inject({
+      method: 'GET',
+      url: '/api/registry',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    const credClaimed = (snapClaimed.json() as RegistrySnapshotView).credentials.find(
+      (c) => c.publicKeyHex === claimedDriverPub,
+    );
+    expect(credClaimed?.actorId).toBe('driver-1');
+    expect(credClaimed?.status).toBe('active');
     await app.close();
   });
 });
