@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import type { IssuerKind, Registry } from '@proofpath/protocol';
+import type { IssuerKind } from '@proofpath/protocol';
+import type { RegistrySnapshot } from '../registryApi.js';
 import type { Act } from './issuers.js';
 
-// Which van operators a school approves. Only a school can approve or remove
-// an operator; removing it stops that operator's drivers signing for the school.
+// Which van operators a school approves, as the coordinator holds it. Only a
+// school can approve or remove an operator; removing it stops that operator's
+// drivers signing for the school.
 
 export function ApprovalsSection({
   reg,
@@ -12,14 +14,14 @@ export function ApprovalsSection({
   disabled,
   act,
 }: {
-  reg: Registry;
+  reg: RegistrySnapshot;
   issuerId: string;
   kind: IssuerKind;
   disabled: boolean;
   act: Act;
 }) {
   const operators = reg.issuers.filter((i) => i.kind === 'operator').map((i) => i.id);
-  const mine = reg.approvals.filter((a) => (kind === 'school' ? a.schoolId === issuerId : a.operatorId === issuerId));
+  const mine = reg.approvedOperators.filter((a) => (kind === 'school' ? a.schoolId === issuerId : a.operatorId === issuerId));
   const notYet = operators.filter((op) => !mine.some((a) => a.operatorId === op));
   const [pick, setPick] = useState('');
   const chosen = notYet.includes(pick) ? pick : notYet[0] ?? '';
@@ -76,7 +78,7 @@ export function ApprovalsSection({
         </div>
       )}
       {kind === 'operator' && (
-        <p className="muted">Only a school can approve or remove an operator. Switch to a school issuer above.</p>
+        <p className="muted">Only a school can approve or remove an operator.</p>
       )}
     </div>
   );

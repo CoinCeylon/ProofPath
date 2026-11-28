@@ -1,52 +1,55 @@
-import type { Registry } from '@proofpath/protocol';
 import { fingerprint } from '../device/session.js';
-import { credentialStatus } from './issuers.js';
+import type { RegistrySnapshot } from '../registryApi.js';
 
-// Every credential in the registry with its status now, and a Revoke button.
-// The registry refuses a revoke signed by any issuer but the one that issued it.
+// Every credential in the coordinator's registry with the coordinator's own
+// status, and a Revoke button. The coordinator refuses a revoke signed by any
+// issuer but the one that issued the credential.
 
 export function CredentialsSection({
   reg,
   issuerId,
-  labelFor,
+  phoneKey,
   disabled,
   onRevoke,
 }: {
-  reg: Registry;
+  reg: RegistrySnapshot;
   issuerId: string;
-  labelFor: (key: string) => string;
+  phoneKey: string | null;
   disabled: boolean;
   onRevoke: (publicKey: string) => void;
 }) {
-  const now = Date.now();
   return (
     <div className="check-row">
-      <strong>Credentials in the registry ({reg.credentials.length})</strong>
-      <p className="muted">
-        Anyone can see the list. Only the issuer of a credential can revoke it; trying another issuer&apos;s is refused.
-      </p>
+      <strong>Credentials in the coordinator&apos;s registry ({reg.credentials.length})</strong>
+      <p className="muted">Only the issuer of a credential can revoke it; trying another issuer&apos;s is refused.</p>
       <ul className="roster-list">
-        {reg.credentials.map((c) => {
-          const status = credentialStatus(reg, c, now);
-          return (
-            <li key={c.publicKey} className="roster-row">
-              <div>
-                <strong>{labelFor(c.publicKey)}</strong>
-                <div className="muted">
-                  {c.role} · issued by {c.issuerId}
-                  {c.issuerId === issuerId ? ' (you)' : ''} · <code>{fingerprint(c.publicKey)}</code>
-                  {c.expiresAt !== undefined && ` · day key until ${new Date(c.expiresAt).toLocaleString()}`}
-                </div>
+        {reg.credentials.map((c) => (
+          <li key={`${c.keyId}-${c.publicKeyHex}`} className="roster-row">
+            <div>
+              <strong>
+                {c.actorId}
+                {c.publicKeyHex === phoneKey ? ' (this phone)' : ''}
+              </strong>
+              <div className="muted">
+                {c.role} · issued by {c.issuerId}
+                {c.issuerId === issuerId ? ' (you)' : ''} · <code>{fingerprint(c.publicKeyHex)}</code>
+                {c.expiresAt !== undefined && ` · day key until ${new Date(c.expiresAt).toLocaleString()}`}
               </div>
-              <div className="trip-actions">
-                <span className={`badge ${status.ok ? 'badge-pass' : 'badge-fail'}`}>{status.text}</span>
-                <button type="button" disabled={disabled} onClick={() => onRevoke(c.publicKey)}>
-                  Revoke
-                </button>
-              </div>
-            </li>
-          );
-        })}
+            </div>
+            <div className="trip-actions">
+              <span className={`badge ${c.status === 'active' ? 'badge-pass' : 'badge-fail'}`}>
+                {c.status.toUpperCase()}
+              </span>
+              <button
+                type="button"
+                disabled={disabled || c.status !== 'active'}
+                onClick={() => onRevoke(c.publicKeyHex)}
+              >
+                Revoke
+              </button>
+            </div>
+          </li>
+        ))}
       </ul>
     </div>
   );

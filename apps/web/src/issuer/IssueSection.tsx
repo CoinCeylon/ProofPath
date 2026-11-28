@@ -4,21 +4,24 @@ import { fingerprint } from '../device/session.js';
 import { HEX_KEY } from './issuers.js';
 
 // Issue a credential to a device key: operators issue drivers (standing or a
-// day key for a substitute), schools issue their gate staff.
+// day key for a substitute), schools issue their gate staff. The driver or
+// gate staff then registers that key on their own phone.
 
 export function IssueSection({
   kind,
   phoneKey,
+  pendingKey,
   disabled,
   onIssue,
 }: {
   kind: IssuerKind;
   phoneKey: string | null;
+  /** This phone's new key waiting in a key replacement, if any. */
+  pendingKey: string | null;
   disabled: boolean;
-  onIssue: (publicKey: string, label: string, dayKeyHours: number | null) => void;
+  onIssue: (publicKey: string, dayKeyHours: number | null) => void;
 }) {
   const [key, setKey] = useState('');
-  const [label, setLabel] = useState('');
   const [dayKey, setDayKey] = useState(false);
   const [hours, setHours] = useState(12);
   const clean = key.trim().toLowerCase();
@@ -32,21 +35,28 @@ export function IssueSection({
       <p className="muted">
         {ROLE_ISSUER[role] === 'operator'
           ? 'Van operators issue driver credentials. Use a day key for a substitute driver.'
-          : 'Schools issue credentials to their own gate staff.'}
+          : 'Schools issue credentials to their own gate staff.'}{' '}
+        Check the fingerprint matches the one on the holder&apos;s phone before you sign.
       </p>
       <label className="field">
         <span>Device public key (64 hex characters)</span>
         <input type="text" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
+      {validKey && (
+        <p className="muted">
+          Fingerprint <code>{fingerprint(clean)}</code>
+        </p>
+      )}
       {phoneKey && (
         <button type="button" onClick={() => setKey(phoneKey)}>
           Use this phone&apos;s key ({fingerprint(phoneKey)})
         </button>
       )}
-      <label className="field">
-        <span>Who holds it (label)</span>
-        <input type="text" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
-      </label>
+      {pendingKey && (
+        <button type="button" onClick={() => setKey(pendingKey)}>
+          Use this phone&apos;s new waiting key ({fingerprint(pendingKey)})
+        </button>
+      )}
       {kind === 'operator' && (
         <>
           <label>
@@ -72,9 +82,8 @@ export function IssueSection({
         type="button"
         disabled={disabled || !validKey}
         onClick={() => {
-          onIssue(clean, label, kind === 'operator' && dayKey ? hours : null);
+          onIssue(clean, kind === 'operator' && dayKey ? hours : null);
           setKey('');
-          setLabel('');
         }}
       >
         Sign and issue
