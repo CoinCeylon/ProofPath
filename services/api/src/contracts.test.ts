@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
-import { API_CONTRACTS } from './contracts/fixtures.js';
-import { CONTRACT_DOMAINS, type DomainContract } from './contracts/schemas.js';
+import { API_CONTRACTS, CHAIN_DEPLOYMENTS } from './contracts/fixtures.js';
+import { CONTRACT_DOMAINS, type ChainDeployments, type DomainContract } from './contracts/schemas.js';
 import { DEFAULT_SEED } from './seed.js';
 
 describe('API contracts and fixtures (Task B)', () => {
@@ -54,6 +55,22 @@ describe('API contracts and fixtures (Task B)', () => {
     const missingRes = await app.inject({ method: 'GET', url: '/api/contracts/nonexistent' });
     expect(missingRes.statusCode).toBe(404);
 
+    await app.close();
+  });
+
+  it('publishes the Midnight collector contract exactly as the Preprod run recorded it', async () => {
+    const run = JSON.parse(readFileSync(new URL('../../../contracts/compact/preprod-run.json', import.meta.url), 'utf8')) as {
+      network: string;
+      contractAddress: string;
+    };
+    const collector = CHAIN_DEPLOYMENTS.midnight.collector;
+    expect(collector.network).toBe(run.network);
+    expect(collector.contractAddress).toBe(run.contractAddress);
+    expect(collector.deployTxHash).toMatch(/^[0-9a-f]{64}$/);
+
+    const app = buildApp();
+    const res = await app.inject({ method: 'GET', url: '/api/contracts' });
+    expect((res.json() as { deployments: ChainDeployments }).deployments.midnight.collector.contractAddress).toBe(run.contractAddress);
     await app.close();
   });
 });

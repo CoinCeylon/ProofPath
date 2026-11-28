@@ -16,7 +16,7 @@ The collector proves: "I know the secret for a credential committed in the autho
 | M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
 | M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
 | M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
-| M4 | Deploy to Preprod, publish the address in the API fixtures | Deployed 28 Nov with a plan and one real pickup, see below; the API fixtures have no field for it yet |
+| M4 | Deploy to Preprod, publish the address in the API fixtures | Done 28 Nov: deployed with a plan and one real pickup (see below); the address is in the API fixtures (`CHAIN_DEPLOYMENTS`, served at `GET /api/contracts`) |
 
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 

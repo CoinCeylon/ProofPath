@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { PROTOCOL_VERSION } from '@proofpath/protocol';
-import { API_CONTRACTS } from '../contracts/fixtures.js';
+import { API_CONTRACTS, CHAIN_DEPLOYMENTS } from '../contracts/fixtures.js';
 import { CONTRACT_DOMAINS, type ContractDomain } from '../contracts/schemas.js';
 
 function isContractDomain(value: string): value is ContractDomain {
@@ -8,11 +8,13 @@ function isContractDomain(value: string): value is ContractDomain {
 }
 
 export function registerContractRoutes(app: FastifyInstance): void {
-  // Publishes all 11 API contract specifications and request/response/failure fixtures.
+  // Publishes all 11 API contract specifications and request/response/failure fixtures,
+  // plus the live testnet contracts the chain-facing domains use.
   app.get('/api/contracts', async () => ({
     protocolVersion: PROTOCOL_VERSION,
     domains: CONTRACT_DOMAINS,
     contracts: API_CONTRACTS,
+    deployments: CHAIN_DEPLOYMENTS,
   }));
 
   app.get<{ Params: { domain: string } }>('/api/contracts/:domain', async (req, reply) => {

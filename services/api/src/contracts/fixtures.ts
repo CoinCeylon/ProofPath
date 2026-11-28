@@ -2,6 +2,7 @@ import { DEFAULT_SEED } from '../seed.js';
 import type {
   AcknowledgeAlertRequest,
   AcknowledgeAlertResponse,
+  ChainDeployments,
   CloseRouteRequest,
   CloseRouteResponse,
   ContractDomain,
@@ -513,5 +514,21 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
         ],
       },
     ],
+  },
+};
+/**
+ * The collector contract on Midnight Preprod (contracts/compact, deployed 28 Nov). `contractAddress` must match
+ * contracts/compact/preprod-run.json, which the tests check.
+ */
+export const CHAIN_DEPLOYMENTS: ChainDeployments = {
+  midnight: {
+    collector: {
+      network: 'preprod',
+      contractAddress: 'a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb',
+      deployTxHash: '868273f6a531ddc37baa73b7026954e005571bd8ece857785d546b66e628b548',
+      deployBlockHeight: 3613751,
+      deployedAt: '2026-11-28T09:06:42.000Z',
+      circuits: ['publishPlan', 'collect'],
+    },
   },
 };

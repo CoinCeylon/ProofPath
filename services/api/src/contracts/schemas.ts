@@ -242,3 +242,18 @@ export interface TripSealResponse {
     siblings: string[];
   }[];
 }
+// Live testnet deployments the API's chain-facing domains (passes, seals) point at.
+export interface MidnightCollectorDeployment {
+  network: 'preprod';
+  /** The collector contract's address (hex), as the Midnight indexer and wallets name it. */
+  contractAddress: string;
+  /** Hash of the deploy transaction; explorers look transactions up by hash. */
+  deployTxHash: string;
+  deployBlockHeight: number;
+  deployedAt: string;
+  circuits: readonly ('publishPlan' | 'collect')[];
+}
+
+export interface ChainDeployments {
+  midnight: { collector: MidnightCollectorDeployment };
+}
