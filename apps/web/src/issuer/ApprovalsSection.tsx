@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import type { IssuerKind, Registry } from '@proofpath/protocol';
+import type { Act } from './issuers.js';
+
+// Which van operators a school approves. Only a school can approve or remove
+// an operator; removing it stops that operator's drivers signing for the school.
+
+export function ApprovalsSection({
+  reg,
+  issuerId,
+  kind,
+  disabled,
+  act,
+}: {
+  reg: Registry;
+  issuerId: string;
+  kind: IssuerKind;
+  disabled: boolean;
+  act: Act;
+}) {
+  const operators = reg.issuers.filter((i) => i.kind === 'operator').map((i) => i.id);
+  const mine = reg.approvals.filter((a) => (kind === 'school' ? a.schoolId === issuerId : a.operatorId === issuerId));
+  const notYet = operators.filter((op) => !mine.some((a) => a.operatorId === op));
+  const [pick, setPick] = useState('');
+  const chosen = notYet.includes(pick) ? pick : notYet[0] ?? '';
+
+  return (
+    <div className="check-row">
+      <strong>{kind === 'school' ? 'Approved van operators' : 'Schools that approve this operator'}</strong>
+      {mine.length === 0 ? (
+        <p className="muted">None.</p>
+      ) : (
+        <ul className="roster-list">
+          {mine.map((a) => (
+            <li key={`${a.schoolId}-${a.operatorId}`} className="roster-row">
+              <span>
+                {kind === 'school' ? a.operatorId : a.schoolId}{' '}
+                <span className="muted">since {new Date(a.approvedAt).toLocaleString()}</span>
+              </span>
+              {kind === 'school' && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    void act(
+                      (base) => ({ type: 'remove_approval', ...base, operatorId: a.operatorId }),
+                      `Removed approval of ${a.operatorId}. Its drivers can no longer sign for this school.`,
+                    )
+                  }
+                >
+                  Remove approval
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {kind === 'school' && notYet.length > 0 && (
+        <div className="trip-actions">
+          <select aria-label="Operator to approve" value={chosen} onChange={(e) => setPick(e.target.value)}>
+            {notYet.map((op) => (
+              <option key={op} value={op}>
+                {op}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={disabled || !chosen}
+            onClick={() =>
+              void act((base) => ({ type: 'approve', ...base, operatorId: chosen }), `Approved ${chosen}`)
+            }
+          >
+            Approve operator
+          </button>
+        </div>
+      )}
+      {kind === 'operator' && (
+        <p className="muted">Only a school can approve or remove an operator. Switch to a school issuer above.</p>
+      )}
+    </div>
+  );
+}
