@@ -1,9 +1,66 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Actor, Rider, School, StoreState, Trip, Van } from './seed.js';
+import {
+  ACTION_MAX_AGE_MS,
+  applyRegistryAction,
+  checkGateKeys,
+  checkGatePair,
+  checkStopKeys,
+  CLOCK_SKEW_MS,
+  EVENT_RULES,
+  fromHex,
+  holderAfter,
+  KEY_LEN,
+  REGISTRY_ROLES,
+  registryActionId,
+  verifyGateEvidence,
+  verifyRegistryAction,
+  verifyStopEvidence,
+  type EventKind,
+  type GateEvidence,
+  type GateOffer,
+  type GateReturn,
+  type Holder,
+  type Phase,
+  type Registry,
+  type RegistryRole,
+  type Role,
+  type SignedRegistryAction,
+  type StopEvidence,
+} from '@proofpath/protocol';
+import {
+  DEFAULT_REGISTRY,
+  loadRegistryDataset,
+  type Actor,
+  type CollectorAuthorization,
+  type CommittedGateRecord,
+  type CommittedStopRecord,
+  type CustodyCase,
+  type EnrolledDeviceKey,
+  type LoadedRegistryFixture,
+  type PendingGateParent,
+  type Rider,
+  type School,
+  type StoreState,
+  type Trip,
+  type Van,
+} from './seed.js';
 
-export type { Actor, Rider, School, StoreState, Trip, Van } from './seed.js';
+export type {
+  Actor,
+  CollectorAuthorization,
+  CommittedGateRecord,
+  CommittedStopRecord,
+  CustodyCase,
+  EnrolledDeviceKey,
+  PendingGateParent,
+  Rider,
+  School,
+  StoreState,
+  Trip,
+  Van,
+} from './seed.js';
 
 export interface PublicTripMeta {
   id: string;
@@ -24,6 +81,102 @@ export interface ScopedRoster {
   schools: School[];
   riders: Rider[];
 }
+
+/** Witness account entry shown in child plan & timeline reads. */
+export interface WitnessAccountEntry {
+  kind: 'stop' | 'gate';
+  event: EventKind;
+  receiptHash: string;
+  riderReceiptHash: string;
+  giverRole: Role;
+  giverKey: string;
+  giverActorId: string | null;
+  receiverRole: Role;
+  receiverKey: string;
+  receiverActorId: string | null;
+  capturedAt: string;
+  committedAt: string;
+  attestation: string;
+}
+
+/** Per-child plan, custody state, witness accounts and active exceptions (26 Nov Plan & Case Reads). */
+export interface ChildPlanRead {
+  riderId: string;
+  saltedRef: string;
+  displayName: string;
+  grade: string;
+  schoolId: string;
+  guardianIds: string[];
+  planVersion: number;
+  expectedStages: Phase[];
+  currentHolder: Holder;
+  lastReceiptHash: string | null;
+  lastEventKind: EventKind | null;
+  lastHolderActorId: string | null;
+  authorizedCollector: CollectorAuthorization | null;
+  witnessAccounts: WitnessAccountEntry[];
+  pendingGateBatches: {
+    batchId: string;
+    phase: 'H2' | 'H3';
+    requiredParentReceipt: string;
+    targetHolder: Holder;
+  }[];
+  openCases: CustodyCase[];
+}
+
+export interface StoreErrorResult {
+  ok: false;
+  statusCode: 400 | 401 | 403 | 404 | 409;
+  error: string;
+  message: string;
+  details?: Record<string, unknown> | undefined;
+}
+
+export interface EnrolDeviceKeyInput {
+  actorId: string;
+  role: Role;
+  publicKeyHex: string;
+  deviceLabel: string;
+  replacesKeyHex?: string | undefined;
+  /** Signed issuer mint action required when minting a new driver or gate_staff key via enrolment. */
+  signedAction?: SignedRegistryAction | undefined;
+  /** Optional signed issuer burn action when revoking a replaced driver or gate_staff credential. */
+  burnReplacedAction?: SignedRegistryAction | undefined;
+}
+
+export interface RegistryCredentialView {
+  keyId: string;
+  actorId: string;
+  role: Role;
+  issuerId: string;
+  operatorId?: string | undefined;
+  schoolId?: string | undefined;
+  publicKeyHex: string;
+  status: 'active' | 'revoked' | 'expired';
+  mintedAt: string;
+  expiresAt?: string | undefined;
+}
+
+export interface RegistrySnapshotView {
+  source: 'local';
+  issuers: Registry['issuers'];
+  approvedOperators: { schoolId: string; operatorId: string; approvedAt: string }[];
+  credentials: RegistryCredentialView[];
+}
+
+export type CreateCaseInput =
+  | {
+      kind: 'gate_evidence';
+      evidence: GateEvidence;
+    }
+  | {
+      kind: 'gate_qr_pair';
+      offer: GateOffer;
+      receiverSignature: string;
+      ret: GateReturn;
+      giverSignature: string;
+      riderId?: string | undefined;
+    };
 
 interface EncryptedEnvelope {
   version: 1;
@@ -73,6 +226,15 @@ const EMPTY_STATE: StoreState = {
   vans: [],
   actors: [],
   trips: [],
+  registry: DEFAULT_REGISTRY,
+  registryHolders: {},
+  registryHistory: [],
+  enrolledKeys: [],
+  stopEvents: [],
+  gateClaims: [],
+  pendingGateParents: [],
+  cases: [],
+  usedNonces: [],
 };
 
 function toPublicTripMeta(trip: Trip): PublicTripMeta {
@@ -87,15 +249,57 @@ function toPublicTripMeta(trip: Trip): PublicTripMeta {
   };
 }
 
+function isValidPublicKeyHex(hex: string): boolean {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) return false;
+  try {
+    return fromHex(hex, KEY_LEN).length === KEY_LEN;
+  } catch {
+    return false;
+  }
+}
+
+const isRegistryRole = (role: Role): role is RegistryRole =>
+  (REGISTRY_ROLES as readonly string[]).includes(role);
+
 export class TripStore {
   private state: StoreState;
   private readonly filePath: string | undefined;
   private readonly secret: string;
+  private clock: () => number;
 
-  constructor(opts: { filePath?: string | undefined; secret?: string | undefined } = {}) {
+  constructor(
+    opts: {
+      filePath?: string | undefined;
+      secret?: string | undefined;
+      clock?: (() => number) | undefined;
+    } = {},
+  ) {
     this.filePath = opts.filePath;
     this.secret = opts.secret ?? process.env.STORE_SECRET ?? 'dev-only-local-secret-change-me';
-    this.state = this.load();
+    this.clock = opts.clock ?? Date.now;
+    this.state = this.ensureCollections(this.load());
+  }
+
+  /** Allows tests to advance the coordinator clock deterministically. */
+  setClock(clock: () => number): void {
+    this.clock = clock;
+  }
+
+  now(): number {
+    return this.clock();
+  }
+
+  private ensureCollections(s: StoreState): StoreState {
+    s.registry ??= structuredClone(DEFAULT_REGISTRY);
+    s.registryHolders ??= {};
+    s.registryHistory ??= [];
+    s.enrolledKeys ??= [];
+    s.stopEvents ??= [];
+    s.gateClaims ??= [];
+    s.pendingGateParents ??= [];
+    s.cases ??= [];
+    s.usedNonces ??= [];
+    return s;
   }
 
   private load(): StoreState {
@@ -118,8 +322,65 @@ export class TripStore {
     return this.state.trips.length === 0;
   }
 
-  seed(initialState: StoreState): void {
-    this.state = structuredClone(initialState);
+  /**
+   * Seeds trip rosters, actors, credential registry and initial enrolled device keys.
+   * Remains backward-compatible with 25 Nov unit tests that pass `store.seed(DEFAULT_SEED)`.
+   */
+  seed(initialState: StoreState, registryFixture?: LoadedRegistryFixture): void {
+    const base = this.ensureCollections(structuredClone(initialState));
+    const regData = registryFixture ?? (initialState.registry ? undefined : loadRegistryDataset());
+    if (regData) {
+      base.registry = structuredClone(regData.registry);
+      base.registryHolders = { ...regData.holders, ...(base.registryHolders ?? {}) };
+    }
+
+    const holders = base.registryHolders ?? {};
+    const enrolled: EnrolledDeviceKey[] = [...(base.enrolledKeys ?? [])];
+    const enrolledSet = new Set(enrolled.map((k) => k.publicKeyHex));
+
+    // Seed enrolled keys for actors that already carry a publicKeyHex in seed.json
+    for (const actor of base.actors) {
+      if (actor.publicKeyHex && !enrolledSet.has(actor.publicKeyHex)) {
+        holders[actor.publicKeyHex] = actor.id;
+        const regCred = base.registry?.credentials.find((c) => c.publicKey === actor.publicKeyHex);
+        enrolled.push({
+          keyId: `key-${actor.id}-v1`,
+          actorId: actor.id,
+          role: actor.role,
+          publicKeyHex: actor.publicKeyHex,
+          deviceLabel: `${actor.displayName} Seeded Phone`,
+          ...(regCred ? { issuerId: regCred.issuerId } : {}),
+          status: 'active',
+          enrolledAt: new Date(regCred?.mintedAt ?? 1795593600000).toISOString(),
+          ...(regCred?.expiresAt !== undefined ? { expiresAtMs: regCred.expiresAt } : {}),
+        });
+        enrolledSet.add(actor.publicKeyHex);
+      }
+    }
+
+    // Seed registry-only devices (e.g. substitute driver day key `driver-sub-1`, `driver-x`)
+    for (const cred of base.registry?.credentials ?? []) {
+      if (!enrolledSet.has(cred.publicKey)) {
+        const holderId = holders[cred.publicKey] ?? `${cred.role}-${cred.publicKey.slice(0, 8)}`;
+        holders[cred.publicKey] = holderId;
+        enrolled.push({
+          keyId: `key-${holderId}-v1`,
+          actorId: holderId,
+          role: cred.role,
+          publicKeyHex: cred.publicKey,
+          deviceLabel: `${holderId} Credentialed Device`,
+          issuerId: cred.issuerId,
+          status: 'active',
+          enrolledAt: new Date(cred.mintedAt).toISOString(),
+          ...(cred.expiresAt !== undefined ? { expiresAtMs: cred.expiresAt } : {}),
+        });
+        enrolledSet.add(cred.publicKey);
+      }
+    }
+
+    base.registryHolders = holders;
+    base.enrolledKeys = enrolled;
+    this.state = base;
     this.save();
   }
 
@@ -193,7 +454,1537 @@ export class TripStore {
       case 'reviewer':
         return trip.riders;
       case 'collector':
-        return [];
+        return trip.riders.filter(
+          (r) => r.authorizedCollector?.collectorActorId === actor.id,
+        );
     }
+  }
+
+  // ==========================================================================
+  // 1. Enrolment & Registry Operations (26 Nov)
+  // ==========================================================================
+
+  listKeysForActor(actor: Actor): EnrolledDeviceKey[] {
+    const all = this.state.enrolledKeys ?? [];
+    const now = this.now();
+    const mapped = all.map((k) => {
+      if (k.status === 'active' && k.expiresAtMs !== undefined && now >= k.expiresAtMs) {
+        return { ...k, status: 'disabled' as const };
+      }
+      return k;
+    });
+    if (actor.role === 'reviewer') return structuredClone(mapped);
+    return structuredClone(mapped.filter((k) => k.actorId === actor.id));
+  }
+
+  /**
+   * Verifies and applies a signed issuer registry action (`mint`, `burn`, `approve`, `remove_approval`).
+   * Enforces Ed25519 issuer signature, 10-minute freshness window and replay protection.
+   */
+  submitRegistryAction(
+    signed: SignedRegistryAction,
+    holderActorId?: string,
+  ): { ok: true; actionId: string; registry: RegistrySnapshotView } | StoreErrorResult {
+    const registry = this.state.registry ?? DEFAULT_REGISTRY;
+    const history = this.state.registryHistory ?? [];
+
+    const sigErr = verifyRegistryAction(registry, signed);
+    if (sigErr === 'malformed') {
+      return { ok: false, statusCode: 400, error: 'malformed', message: 'Malformed registry action payload' };
+    }
+    if (sigErr === 'unknown_issuer') {
+      return { ok: false, statusCode: 403, error: 'unknown_issuer', message: `Unknown issuer: ${signed.action.issuerId}` };
+    }
+    if (sigErr === 'bad_signature') {
+      return { ok: false, statusCode: 403, error: 'issuer_not_authorized', message: 'Invalid issuer signature on registry action' };
+    }
+
+    const actionId = registryActionId(signed.action);
+    if (history.some((h) => h.actionId === actionId)) {
+      return { ok: false, statusCode: 409, error: 'replayed_action', message: 'Registry action has already been applied' };
+    }
+
+    const now = this.now();
+    if (Math.abs(now - signed.action.at) > ACTION_MAX_AGE_MS) {
+      return { ok: false, statusCode: 400, error: 'stale_action', message: 'Registry action timestamp is outside the allowed 10-minute freshness window' };
+    }
+
+    const applied = applyRegistryAction(registry, signed.action);
+    if (!applied.ok) {
+      const conflictErrors = new Set(['key_already_registered', 'already_approved', 'not_approved', 'not_registered']);
+      const forbiddenErrors = new Set(['issuer_cannot_mint_role', 'not_credential_issuer', 'approver_not_school', 'approved_not_operator']);
+      const statusCode = conflictErrors.has(applied.error)
+        ? 409
+        : forbiddenErrors.has(applied.error)
+          ? 403
+          : 400;
+      return {
+        ok: false,
+        statusCode,
+        error: applied.error,
+        message: `Registry rule rejected action: ${applied.error}`,
+      };
+    }
+
+    this.state.registry = applied.registry;
+    history.push({ actionId, signed: structuredClone(signed), appliedAt: now });
+
+    const enrolledKeys = this.state.enrolledKeys ?? [];
+    const holders = this.state.registryHolders ?? {};
+
+    if (signed.action.type === 'mint') {
+      const assignedId = holderActorId ?? holders[signed.action.publicKey] ?? `${signed.action.role}-${signed.action.publicKey.slice(0, 8)}`;
+      holders[signed.action.publicKey] = assignedId;
+      const version = enrolledKeys.filter((k) => k.actorId === assignedId).length + 1;
+      enrolledKeys.push({
+        keyId: `key-${assignedId}-v${version}`,
+        actorId: assignedId,
+        role: signed.action.role,
+        publicKeyHex: signed.action.publicKey,
+        deviceLabel: signed.action.expiresAt !== undefined ? 'Day Credential Device' : 'Issuer Credentialed Device',
+        issuerId: signed.action.issuerId,
+        status: 'active',
+        enrolledAt: new Date(signed.action.at).toISOString(),
+        ...(signed.action.expiresAt !== undefined ? { expiresAtMs: signed.action.expiresAt } : {}),
+      });
+    } else if (signed.action.type === 'burn') {
+      const burnedHex = signed.action.publicKey;
+      for (const rec of enrolledKeys) {
+        if (rec.publicKeyHex === burnedHex && rec.status !== 'revoked') {
+          rec.status = 'revoked';
+          rec.disabledAt = new Date(now).toISOString();
+        }
+      }
+      for (const actor of this.state.actors) {
+        if (actor.publicKeyHex === burnedHex) {
+          delete actor.publicKeyHex;
+        }
+      }
+    }
+
+    this.save();
+    return { ok: true, actionId, registry: this.getRegistrySnapshot() };
+  }
+
+  /**
+   * Registers or replaces an actor's Ed25519 device signing key.
+   * - Guardians, collectors and reviewers enrol their own device key directly.
+   * - Drivers and gate staff require either a valid `signedAction` from their issuer or an existing minted credential in the registry.
+   * - Replacing a device atomically disables the previous device key so it can no longer sign handovers.
+   */
+  enrolDeviceKey(
+    caller: Actor,
+    input: EnrolDeviceKeyInput,
+  ):
+    | {
+        ok: true;
+        keyId: string;
+        actorId: string;
+        role: Role;
+        publicKeyHex: string;
+        status: 'active';
+        enrolledAt: string;
+        disabledKeyIds: string[];
+      }
+    | StoreErrorResult {
+    if (!isValidPublicKeyHex(input.publicKeyHex)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'invalid_public_key',
+        message: 'Expected 32-byte lowercase hex Ed25519 public key (64 hex chars)',
+      };
+    }
+
+    if (!input.deviceLabel || input.deviceLabel.trim().length === 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'invalid_device_label',
+        message: 'deviceLabel is required',
+      };
+    }
+
+    if (caller.role !== 'reviewer' && caller.id !== input.actorId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'forbidden',
+        message: 'Actors may only enrol or replace their own device signing key',
+      };
+    }
+
+    const targetActor = this.state.actors.find((a) => a.id === input.actorId);
+    if (targetActor && targetActor.role !== input.role) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'role_mismatch',
+        message: `Role ${input.role} does not match actor ${input.actorId} (${targetActor.role})`,
+      };
+    }
+
+    const enrolledKeys = this.state.enrolledKeys ?? [];
+    const conflictingKey = enrolledKeys.find(
+      (k) => k.publicKeyHex === input.publicKeyHex && k.actorId !== input.actorId && k.status === 'active',
+    );
+    if (conflictingKey) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'key_already_registered',
+        message: 'Public key is already enrolled for another actor',
+      };
+    }
+
+    // Registry-governed roles (driver, gate_staff) require issuer authorisation
+    let resolvedIssuerId: string | undefined;
+    if (isRegistryRole(input.role)) {
+      if (input.burnReplacedAction) {
+        const burnRes = this.submitRegistryAction(input.burnReplacedAction);
+        if (!burnRes.ok) return burnRes;
+      }
+      if (input.signedAction) {
+        if (
+          input.signedAction.action.type !== 'mint' ||
+          input.signedAction.action.publicKey !== input.publicKeyHex ||
+          input.signedAction.action.role !== input.role
+        ) {
+          return {
+            ok: false,
+            statusCode: 400,
+            error: 'mint_action_mismatch',
+            message: 'Provided signedAction must mint the exact publicKeyHex and role being enrolled',
+          };
+        }
+        const mintRes = this.submitRegistryAction(input.signedAction, input.actorId);
+        if (!mintRes.ok) return mintRes;
+        resolvedIssuerId = input.signedAction.action.issuerId;
+      } else {
+        const cred = (this.state.registry ?? DEFAULT_REGISTRY).credentials.find(
+          (c) => c.publicKey === input.publicKeyHex && c.role === input.role,
+        );
+        if (!cred) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'issuer_not_authorized',
+            message: 'Driver and gate_staff keys require a signed issuer mint action in the registry',
+          };
+        }
+        resolvedIssuerId = cred.issuerId;
+      }
+    }
+
+    const nowIso = new Date(this.now()).toISOString();
+    const disabledKeyIds: string[] = [];
+
+    if (input.replacesKeyHex !== undefined) {
+      const toReplace = enrolledKeys.find(
+        (k) => k.actorId === input.actorId && k.publicKeyHex === input.replacesKeyHex,
+      );
+      if (!toReplace) {
+        return {
+          ok: false,
+          statusCode: 404,
+          error: 'replaced_key_not_found',
+          message: 'Specified replacesKeyHex does not belong to this actor',
+        };
+      }
+    }
+
+    // Disable all previously active keys for this actor (including replacesKeyHex)
+    for (const prev of enrolledKeys) {
+      if (prev.actorId === input.actorId && prev.publicKeyHex !== input.publicKeyHex && prev.status === 'active') {
+        prev.status = 'disabled';
+        prev.disabledAt = nowIso;
+        prev.replacedByKeyHex = input.publicKeyHex;
+        disabledKeyIds.push(prev.keyId);
+      }
+    }
+
+    let activeRecord = enrolledKeys.find(
+      (k) => k.actorId === input.actorId && k.publicKeyHex === input.publicKeyHex && k.status === 'active',
+    );
+
+    if (!activeRecord) {
+      const nextVer = enrolledKeys.filter((k) => k.actorId === input.actorId).length + 1;
+      const regCred = (this.state.registry ?? DEFAULT_REGISTRY).credentials.find(
+        (c) => c.publicKey === input.publicKeyHex,
+      );
+      activeRecord = {
+        keyId: `key-${input.actorId}-v${nextVer}`,
+        actorId: input.actorId,
+        role: input.role,
+        publicKeyHex: input.publicKeyHex,
+        deviceLabel: input.deviceLabel.trim(),
+        ...(resolvedIssuerId !== undefined ? { issuerId: resolvedIssuerId } : {}),
+        status: 'active',
+        enrolledAt: nowIso,
+        ...(regCred?.expiresAt !== undefined ? { expiresAtMs: regCred.expiresAt } : {}),
+      };
+      enrolledKeys.push(activeRecord);
+    } else {
+      activeRecord.deviceLabel = input.deviceLabel.trim();
+    }
+
+    if (targetActor) {
+      targetActor.publicKeyHex = input.publicKeyHex;
+    }
+    (this.state.registryHolders ??= {})[input.publicKeyHex] = input.actorId;
+
+    this.save();
+    return {
+      ok: true,
+      keyId: activeRecord.keyId,
+      actorId: activeRecord.actorId,
+      role: activeRecord.role,
+      publicKeyHex: activeRecord.publicKeyHex,
+      status: 'active',
+      enrolledAt: activeRecord.enrolledAt,
+      disabledKeyIds,
+    };
+  }
+
+  /** Returns the current registry snapshot, marking day keys past `now()` as `expired`. */
+  getRegistrySnapshot(): RegistrySnapshotView {
+    const reg = this.state.registry ?? DEFAULT_REGISTRY;
+    const holders = this.state.registryHolders ?? {};
+    const enrolled = this.state.enrolledKeys ?? [];
+    const now = this.now();
+
+    const activeSet = new Set(reg.credentials.map((c) => c.publicKey));
+    const credentials: RegistryCredentialView[] = reg.credentials.map((cred) => {
+      const actorId = holders[cred.publicKey] ?? `${cred.role}-${cred.publicKey.slice(0, 8)}`;
+      const enrolledRec = enrolled.find((e) => e.publicKeyHex === cred.publicKey);
+      const iss = reg.issuers.find((i) => i.id === cred.issuerId);
+      const isExpired = cred.expiresAt !== undefined && now >= cred.expiresAt;
+      const isDisabled = enrolledRec?.status === 'disabled' || enrolledRec?.status === 'revoked';
+      const status: 'active' | 'revoked' | 'expired' = isDisabled
+        ? 'revoked'
+        : isExpired
+          ? 'expired'
+          : 'active';
+
+      return {
+        keyId: enrolledRec?.keyId ?? `key-${actorId}-v1`,
+        actorId,
+        role: cred.role,
+        issuerId: cred.issuerId,
+        ...(iss?.kind === 'operator' ? { operatorId: cred.issuerId } : {}),
+        ...(iss?.kind === 'school' ? { schoolId: cred.issuerId } : {}),
+        publicKeyHex: cred.publicKey,
+        status,
+        mintedAt: new Date(cred.mintedAt).toISOString(),
+        ...(cred.expiresAt !== undefined ? { expiresAt: new Date(cred.expiresAt).toISOString() } : {}),
+      };
+    });
+
+    // Include burned registry credentials recorded in enrolledKeys so audit callers can see revocations
+    for (const rec of enrolled) {
+      if (!activeSet.has(rec.publicKeyHex) && isRegistryRole(rec.role) && rec.status === 'revoked') {
+        credentials.push({
+          keyId: rec.keyId,
+          actorId: rec.actorId,
+          role: rec.role,
+          issuerId: rec.issuerId ?? 'unknown',
+          publicKeyHex: rec.publicKeyHex,
+          status: 'revoked',
+          mintedAt: rec.enrolledAt,
+          ...(rec.expiresAtMs !== undefined ? { expiresAt: new Date(rec.expiresAtMs).toISOString() } : {}),
+        });
+      }
+    }
+
+    return {
+      source: 'local',
+      issuers: structuredClone(reg.issuers),
+      approvedOperators: reg.approvals.map((a) => ({
+        schoolId: a.schoolId,
+        operatorId: a.operatorId,
+        approvedAt: new Date(a.approvedAt).toISOString(),
+      })),
+      credentials,
+    };
+  }
+
+  // ==========================================================================
+  // 2. Live Stop Handover Commit (26 Nov — H1, H4, gate_pickup, direct_dropoff, driver_transfer)
+  // ==========================================================================
+
+  private isKeyDisabledOrRevoked(publicKeyHex: string): boolean {
+    const recs = (this.state.enrolledKeys ?? []).filter((k) => k.publicKeyHex === publicKeyHex);
+    if (recs.length === 0) return false;
+    return recs.every((k) => k.status === 'disabled' || k.status === 'revoked');
+  }
+
+  private resolveNonRegistryActor(
+    role: Role,
+    publicKeyHex: string,
+    riders: Rider[],
+    stopId: string,
+    planVersion: number,
+  ): { ok: true; actorId: string } | StoreErrorResult {
+    const enrolled = (this.state.enrolledKeys ?? []).find(
+      (k) => k.publicKeyHex === publicKeyHex && k.role === role && k.status === 'active',
+    );
+    const actor =
+      (enrolled ? this.state.actors.find((a) => a.id === enrolled.actorId) : undefined) ??
+      this.state.actors.find((a) => a.role === role && a.publicKeyHex === publicKeyHex);
+
+    if (!actor) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: `${role}_key_not_enrolled`,
+        message: `No active enrolled ${role} account matches key ${publicKeyHex.slice(0, 12)}…`,
+      };
+    }
+
+    if (role === 'guardian') {
+      const unauthorizedChild = riders.find((r) => !r.guardianIds.includes(actor.id));
+      if (unauthorizedChild) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'guardian_not_authorized',
+          message: `Guardian ${actor.id} is not authorised for rider ${unauthorizedChild.id}`,
+        };
+      }
+    } else if (role === 'collector') {
+      const unauthorizedPickup = riders.find(
+        (r) =>
+          !r.authorizedCollector ||
+          r.authorizedCollector.collectorKeyHex !== publicKeyHex ||
+          r.authorizedCollector.stopId !== stopId ||
+          r.planVersion !== planVersion,
+      );
+      if (unauthorizedPickup) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'collector_not_authorized',
+          message: `Collector ${actor.id} is not authorised on plan v${planVersion} at ${stopId} for rider ${unauthorizedPickup.id}`,
+        };
+      }
+    }
+
+    return { ok: true, actorId: actor.id };
+  }
+
+  private lookupRegistryHolderId(publicKeyHex: string, fallbackRole: Role): string | null {
+    const fromHolders = this.state.registryHolders?.[publicKeyHex];
+    if (fromHolders) return fromHolders;
+    const fromEnrolled = (this.state.enrolledKeys ?? []).find(
+      (k) => k.publicKeyHex === publicKeyHex && k.status === 'active',
+    );
+    if (fromEnrolled) return fromEnrolled.actorId;
+    const fromActors = this.state.actors.find(
+      (a) => a.role === fallbackRole && a.publicKeyHex === publicKeyHex,
+    );
+    return fromActors?.id ?? null;
+  }
+
+  /**
+   * Verifies roles, Ed25519 signatures, credential registry / guardian authority, plan version,
+   * nonce, 30s live expiry and parent receipt rules, then updates custody atomically.
+   * Retrying an already-committed pair returns the exact same receipt (`idempotentReplay: true`).
+   */
+  commitStopHandover(
+    evidence: StopEvidence,
+    opts: { allowOfflineWindow?: boolean | undefined } = {},
+  ):
+    | {
+        ok: true;
+        receiptHash: string;
+        receipt: string;
+        tripId: string;
+        event: EventKind;
+        committedAt: string;
+        givingActorId: string | null;
+        receivingActorId: string | null;
+        updatedRiders: {
+          riderId: string;
+          childRef: string;
+          currentHolder: Holder;
+          lastReceiptHash: string;
+        }[];
+        idempotentReplay: boolean;
+      }
+    | StoreErrorResult {
+    const verdict = verifyStopEvidence(evidence);
+    if (!verdict.ok || !verdict.receipt) {
+      const isSigErr =
+        verdict.errors.includes('receiver_signature_invalid') ||
+        verdict.errors.includes('giver_signature_invalid');
+      return {
+        ok: false,
+        statusCode: isSigErr ? 401 : 400,
+        error: verdict.errors[0] ?? 'invalid_stop_evidence',
+        message: `Stop handover verification failed: ${verdict.errors.join(', ')}`,
+        details: { errors: verdict.errors },
+      };
+    }
+
+    // 1. Idempotent retry check: exact same signed evidence returns the exact same receipt
+    const existing = (this.state.stopEvents ?? []).find((e) => e.receipt === verdict.receipt);
+    if (existing) {
+      return {
+        ok: true,
+        receiptHash: existing.receipt,
+        receipt: existing.receipt,
+        tripId: existing.tripId,
+        event: existing.event,
+        committedAt: existing.committedAt,
+        givingActorId: existing.givingActorId,
+        receivingActorId: existing.receivingActorId,
+        updatedRiders: structuredClone(existing.updatedRiders),
+        idempotentReplay: true,
+      };
+    }
+
+    const { offer, ret } = evidence;
+    const trip = this.state.trips.find((t) => t.id === offer.tripId);
+    if (!trip) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: 'trip_not_found',
+        message: `Trip not found: ${offer.tripId}`,
+      };
+    }
+    if (trip.status !== 'open') {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'trip_closed',
+        message: `Trip ${trip.id} is already closed`,
+      };
+    }
+
+    // 2. Live 30-second offer expiry check (allowing 5s receiver clock skew)
+    const now = this.now();
+    if (!opts.allowOfflineWindow && (now < offer.issuedAt - CLOCK_SKEW_MS || now > offer.expiresAt)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'expired_offer',
+        message: 'Handover offer has expired for live commit; queue offline pairs for sync',
+      };
+    }
+
+    // 3. Nonce replay check against different payloads
+    const nonceKey = `${offer.tripId}:stop:${offer.receiverKey}:${offer.nonce}`;
+    if ((this.state.usedNonces ?? []).includes(nonceKey)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'nonce_reused',
+        message: 'Offer nonce has already been consumed by a different handover',
+      };
+    }
+
+    // 4. Disabled / replaced phone key check + Registry credential check
+    if (this.isKeyDisabledOrRevoked(offer.receiverKey) || this.isKeyDisabledOrRevoked(ret.giverKey)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'device_key_disabled',
+        message: 'One of the signing device keys has been replaced or revoked',
+      };
+    }
+
+    const reg = this.state.registry ?? DEFAULT_REGISTRY;
+    const keyVerdict = checkStopKeys(reg, offer, ret, {
+      tripSchoolIds: trip.schoolIds,
+      at: opts.allowOfflineWindow ? ret.capturedAt : Math.max(ret.capturedAt, now),
+    });
+    if (!keyVerdict.ok) {
+      const reason =
+        keyVerdict.receiver.status === 'invalid'
+          ? keyVerdict.receiver.error
+          : keyVerdict.giver.status === 'invalid'
+            ? keyVerdict.giver.error
+            : 'unauthorized_key';
+      return {
+        ok: false,
+        statusCode: 403,
+        error: reason,
+        message: `Credential registry rejected signer key: ${reason}`,
+        details: { receiver: keyVerdict.receiver, giver: keyVerdict.giver },
+      };
+    }
+
+    // 5. Resolve children on trip
+    const matchedRiders: { rider: Rider; priorReceipt: string | null }[] = [];
+    for (const childLink of offer.children) {
+      const rider = trip.riders.find((r) => r.saltedRef === childLink.childRef);
+      if (!rider) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'unknown_child_ref',
+          message: `Child reference ${childLink.childRef.slice(0, 12)}… is not on trip ${trip.id}`,
+        };
+      }
+      matchedRiders.push({ rider, priorReceipt: childLink.priorReceipt });
+    }
+    const ridersOnly = matchedRiders.map((m) => m.rider);
+
+    // 6. Verify guardian / collector authority and resolve actual actor IDs
+    let givingActorId: string | null;
+    if (keyVerdict.giver.status === 'not_in_registry') {
+      const gRes = this.resolveNonRegistryActor(
+        offer.giverRole,
+        ret.giverKey,
+        ridersOnly,
+        offer.stopId,
+        offer.planVersion,
+      );
+      if (!gRes.ok) return gRes;
+      givingActorId = gRes.actorId;
+    } else {
+      givingActorId = this.lookupRegistryHolderId(ret.giverKey, offer.giverRole);
+    }
+
+    let receivingActorId: string | null;
+    if (keyVerdict.receiver.status === 'not_in_registry') {
+      const rRes = this.resolveNonRegistryActor(
+        offer.receiverRole,
+        offer.receiverKey,
+        ridersOnly,
+        offer.stopId,
+        offer.planVersion,
+      );
+      if (!rRes.ok) return rRes;
+      receivingActorId = rRes.actorId;
+    } else {
+      receivingActorId = this.lookupRegistryHolderId(offer.receiverKey, offer.receiverRole);
+    }
+
+    // 7. Verify planVersion & parent receipt chain rules for every rider before mutating anything
+    const rule = EVENT_RULES[offer.event];
+    const expectedCurrentHolder: Holder =
+      offer.giverRole === 'gate_staff' ? 'school' : (offer.giverRole as Holder);
+
+    for (const { rider, priorReceipt } of matchedRiders) {
+      if (rider.planVersion !== offer.planVersion) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: 'stale_plan_version',
+          message: `Rider ${rider.id} is on plan v${rider.planVersion}, but offer signed v${offer.planVersion}`,
+        };
+      }
+
+      if (rule.parents.length === 0) {
+        if (rider.lastReceiptHash !== null || rider.currentHolder !== 'guardian') {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'parent_receipt_mismatch',
+            message: `Rider ${rider.id} has already left initial guardian custody`,
+          };
+        }
+      } else {
+        if (rider.lastReceiptHash === null || priorReceipt !== rider.lastReceiptHash) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'parent_receipt_mismatch',
+            message: `Prior receipt for ${rider.id} does not match current custody receipt`,
+          };
+        }
+        if (rider.lastEventKind !== undefined && !rule.parents.includes(rider.lastEventKind)) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'invalid_parent_stage',
+            message: `Event ${offer.event} cannot follow ${rider.lastEventKind} for ${rider.id}`,
+          };
+        }
+        if (rider.currentHolder !== expectedCurrentHolder) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'holder_mismatch',
+            message: `Rider ${rider.id} is currently held by ${rider.currentHolder}, not ${expectedCurrentHolder}`,
+          };
+        }
+      }
+    }
+
+    // 8. Atomic custody update + evidence append
+    const nextHolder = holderAfter(offer.event, offer.receiverRole);
+    const committedAt = new Date(now).toISOString();
+    const updatedRiders: CommittedStopRecord['updatedRiders'] = [];
+
+    for (const { rider } of matchedRiders) {
+      rider.currentHolder = nextHolder;
+      rider.lastReceiptHash = verdict.receipt;
+      rider.lastEventKind = offer.event;
+      if (receivingActorId) {
+        rider.lastHolderActorId = receivingActorId;
+      }
+      if (rule.replaces.length > 0) {
+        rider.expectedStages = rider.expectedStages.filter(
+          (stage) => !(rule.replaces as readonly string[]).includes(stage),
+        );
+      }
+      updatedRiders.push({
+        riderId: rider.id,
+        childRef: rider.saltedRef,
+        currentHolder: rider.currentHolder,
+        lastReceiptHash: verdict.receipt,
+      });
+    }
+
+    // Resolve any pending gate batch entries that were waiting on this exact parent receipt
+    this.resolvePendingGateParents(trip, verdict.receipt, offer.event);
+
+    (this.state.stopEvents ??= []).push({
+      receipt: verdict.receipt,
+      tripId: trip.id,
+      event: offer.event,
+      stopId: offer.stopId,
+      planVersion: offer.planVersion,
+      givingActorId,
+      receivingActorId,
+      committedAt,
+      evidence: structuredClone(evidence),
+      updatedRiders: structuredClone(updatedRiders),
+    });
+    (this.state.usedNonces ??= []).push(nonceKey);
+
+    this.save();
+    return {
+      ok: true,
+      receiptHash: verdict.receipt,
+      receipt: verdict.receipt,
+      tripId: trip.id,
+      event: offer.event,
+      committedAt,
+      givingActorId,
+      receivingActorId,
+      updatedRiders,
+      idempotentReplay: false,
+    };
+  }
+
+  private resolvePendingGateParents(trip: Trip, newReceipt: string, eventKind: EventKind): void {
+    const pendingList = this.state.pendingGateParents ?? [];
+    const remaining: PendingGateParent[] = [];
+
+    for (const pending of pendingList) {
+      if (pending.tripId === trip.id && pending.requiredParentReceipt === newReceipt) {
+        const rider = trip.riders.find((r) => r.id === pending.riderId);
+        const allowedParents = EVENT_RULES[pending.phase].parents;
+        if (
+          rider &&
+          rider.lastReceiptHash === newReceipt &&
+          rider.planVersion === pending.planVersion &&
+          allowedParents.includes(eventKind)
+        ) {
+          rider.currentHolder = pending.targetHolder;
+          rider.lastReceiptHash = pending.riderReceiptOnCommit;
+          rider.lastEventKind = pending.phase;
+          if (pending.receivingActorId) {
+            rider.lastHolderActorId = pending.receivingActorId;
+          }
+          continue;
+        }
+      }
+      remaining.push(pending);
+    }
+
+    this.state.pendingGateParents = remaining;
+  }
+
+  // ==========================================================================
+  // 3. Gate Claim Intake (26 Nov — H2 School Arrival & H3 Afternoon Boarding)
+  // ==========================================================================
+
+  private collectKnownReceiptsOnTrip(tripId: string): Set<string> {
+    const known = new Set<string>();
+    for (const s of this.state.stopEvents ?? []) {
+      if (s.tripId === tripId) known.add(s.receipt);
+    }
+    for (const g of this.state.gateClaims ?? []) {
+      if (g.tripId === tripId) {
+        known.add(g.receipt);
+        for (const rHash of Object.values(g.riderReceipts)) {
+          known.add(rHash);
+        }
+      }
+    }
+    return known;
+  }
+
+  /**
+   * Verifies both signed gate observed-set Merkle roots and the giver's signed parent map.
+   * - Matched riders with exact committed parent receipts advance custody immediately.
+   * - Matched riders whose parent receipt has not arrived yet are held pending.
+   * - Differing observed lists or conflicting parent receipts automatically open safeguarding cases.
+   */
+  submitGateClaim(
+    evidence: GateEvidence,
+    opts: { allowOfflineWindow?: boolean | undefined } = {},
+  ):
+    | {
+        ok: true;
+        claimId: string;
+        receipt: string;
+        rootsMatch: boolean;
+        matchedRiderIds: string[];
+        observedBothRiderIds: string[];
+        pendingParentRiderIds: string[];
+        conflictRiderIds: string[];
+        mismatchRiderIds: string[];
+        riderReceipts: Record<string, string>;
+        mismatchCaseId: string | null;
+        caseIds: string[];
+        idempotentReplay: boolean;
+      }
+    | StoreErrorResult {
+    const verdict = verifyGateEvidence(evidence);
+    if (!verdict.ok || !verdict.receipt) {
+      const isSigErr =
+        verdict.errors.includes('receiver_signature_invalid') ||
+        verdict.errors.includes('giver_signature_invalid');
+      return {
+        ok: false,
+        statusCode: isSigErr ? 401 : 400,
+        error: verdict.errors[0] ?? 'invalid_gate_evidence',
+        message: `Gate batch verification failed: ${verdict.errors.join(', ')}`,
+        details: { errors: verdict.errors },
+      };
+    }
+
+    // 1. Idempotent retry check
+    const existing = (this.state.gateClaims ?? []).find((g) => g.receipt === verdict.receipt);
+    if (existing) {
+      return {
+        ok: true,
+        claimId: existing.claimId,
+        receipt: existing.receipt,
+        rootsMatch: existing.rootsMatch,
+        matchedRiderIds: [...existing.matchedRiderIds],
+        observedBothRiderIds: [...existing.observedBothRiderIds],
+        pendingParentRiderIds: [...existing.pendingParentRiderIds],
+        conflictRiderIds: [...existing.conflictRiderIds],
+        mismatchRiderIds: [...existing.mismatchRiderIds],
+        riderReceipts: { ...existing.riderReceipts },
+        mismatchCaseId: existing.caseIds[0] ?? null,
+        caseIds: [...existing.caseIds],
+        idempotentReplay: true,
+      };
+    }
+
+    const { offer, ret } = evidence;
+    const { scope } = offer;
+    const trip = this.state.trips.find((t) => t.id === scope.tripId);
+    if (!trip) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: 'trip_not_found',
+        message: `Trip not found: ${scope.tripId}`,
+      };
+    }
+    if (trip.status !== 'open') {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'trip_closed',
+        message: `Trip ${trip.id} is already closed`,
+      };
+    }
+    if (!trip.schoolIds.includes(scope.schoolId)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'school_not_on_trip',
+        message: `School ${scope.schoolId} is not part of trip ${trip.id}`,
+      };
+    }
+
+    // 2. Verify submitted school roster matches trip's riders at that school
+    const schoolRiders = trip.riders.filter((r) => r.schoolId === scope.schoolId);
+    const expectedRosterRefs = new Set(schoolRiders.map((r) => r.saltedRef));
+    if (
+      evidence.roster.length !== expectedRosterRefs.size ||
+      evidence.roster.some((ref) => !expectedRosterRefs.has(ref))
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'roster_mismatch',
+        message: `Submitted gate roster does not match riders assigned to ${scope.schoolId}`,
+      };
+    }
+
+    // 3. Live 30s offer window & nonce uniqueness
+    const now = this.now();
+    if (!opts.allowOfflineWindow && (now < offer.issuedAt - CLOCK_SKEW_MS || now > offer.expiresAt)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'expired_offer',
+        message: 'Gate offer has expired for live intake; queue offline claims for sync',
+      };
+    }
+
+    const nonceKey = `${scope.tripId}:gate:${offer.receiverKey}:${offer.nonce}`;
+    if ((this.state.usedNonces ?? []).includes(nonceKey)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'nonce_reused',
+        message: 'Gate offer nonce has already been consumed',
+      };
+    }
+
+    // 4. Disabled key check & Registry role/school credential check
+    if (this.isKeyDisabledOrRevoked(offer.receiverKey) || this.isKeyDisabledOrRevoked(ret.giverKey)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'device_key_disabled',
+        message: 'One of the gate batch signing keys has been replaced or revoked',
+      };
+    }
+
+    const reg = this.state.registry ?? DEFAULT_REGISTRY;
+    const keyVerdict = checkGateKeys(reg, offer, ret, {
+      tripSchoolIds: trip.schoolIds,
+      at: opts.allowOfflineWindow ? ret.capturedAt : Math.max(ret.capturedAt, now),
+    });
+    if (!keyVerdict.ok) {
+      const reason =
+        keyVerdict.receiver.status === 'invalid'
+          ? keyVerdict.receiver.error
+          : keyVerdict.giver.status === 'invalid'
+            ? keyVerdict.giver.error
+            : 'unauthorized_key';
+      return {
+        ok: false,
+        statusCode: 403,
+        error: reason === 'wrong_school' ? 'school_scope_mismatch' : reason,
+        message: `Gate credential check failed: ${reason}`,
+        details: { receiver: keyVerdict.receiver, giver: keyVerdict.giver },
+      };
+    }
+
+    const givingActorId = this.lookupRegistryHolderId(ret.giverKey, offer.giverRole);
+    const receivingActorId = this.lookupRegistryHolderId(offer.receiverKey, offer.receiverRole);
+
+    // 5. Process per-rider intersection, missing parents & mismatch / conflict cases
+    const parentByRef = new Map(evidence.parents.map((p) => [p.childRef, p.parentReceipt]));
+    const riderByRef = new Map(schoolRiders.map((r) => [r.saltedRef, r]));
+    const knownReceipts = this.collectKnownReceiptsOnTrip(trip.id);
+    const allowedParentKinds = EVENT_RULES[scope.phase].parents;
+    const targetHolder = holderAfter(scope.phase, offer.receiverRole);
+    const nowIso = new Date(now).toISOString();
+
+    const matchedRiderIds: string[] = [];
+    const observedBothRiderIds: string[] = [];
+    const pendingParentRiderIds: string[] = [];
+    const conflictRiderIds: string[] = [];
+    const mismatchRiderIds: string[] = [];
+    const riderReceiptsById: Record<string, string> = {};
+    const createdCaseIds: string[] = [];
+
+    for (const childRef of verdict.matched) {
+      const rider = riderByRef.get(childRef);
+      const claimedParent = parentByRef.get(childRef);
+      const riderReceipt = verdict.riderReceipts[childRef];
+      if (!rider || !claimedParent || !riderReceipt) continue;
+
+      observedBothRiderIds.push(rider.id);
+
+      const exactParentCommitted =
+        rider.lastReceiptHash === claimedParent &&
+        rider.planVersion === scope.planVersion &&
+        (rider.lastEventKind === undefined || allowedParentKinds.includes(rider.lastEventKind));
+
+      if (exactParentCommitted) {
+        rider.currentHolder = targetHolder;
+        rider.lastReceiptHash = riderReceipt;
+        rider.lastEventKind = scope.phase;
+        if (receivingActorId) {
+          rider.lastHolderActorId = receivingActorId;
+        }
+        matchedRiderIds.push(rider.id);
+        riderReceiptsById[rider.id] = riderReceipt;
+      } else if (rider.lastReceiptHash === null && !knownReceipts.has(claimedParent)) {
+        // Parent handover happened offline and has not reached the coordinator yet: hold pending
+        pendingParentRiderIds.push(rider.id);
+        (this.state.pendingGateParents ??= []).push({
+          tripId: trip.id,
+          schoolId: scope.schoolId,
+          phase: scope.phase,
+          batchId: scope.batchId,
+          gateReceipt: verdict.receipt,
+          riderId: rider.id,
+          childRef,
+          requiredParentReceipt: claimedParent,
+          riderReceiptOnCommit: riderReceipt,
+          targetHolder,
+          receivingActorId,
+          planVersion: scope.planVersion,
+          createdAt: nowIso,
+        });
+      } else {
+        // Conflicting parent receipt or stale plan: keep current holder and open a parent_conflict case
+        conflictRiderIds.push(rider.id);
+        const conflictCase = this.openCaseInternal({
+          tripId: trip.id,
+          schoolId: scope.schoolId,
+          riderId: rider.id,
+          childRef,
+          phase: scope.phase,
+          kind: 'parent_conflict',
+          observedBy: 'both',
+          batchReceipt: verdict.receipt,
+          giverKey: ret.giverKey,
+          giverActorId: givingActorId,
+          giverObservedRoot: ret.observedRoot,
+          receiverKey: offer.receiverKey,
+          receiverActorId: receivingActorId,
+          receiverObservedRoot: offer.observedRoot,
+          claimedParentReceipt: claimedParent,
+          currentRiderReceipt: rider.lastReceiptHash,
+          summary: `Parent receipt conflict at ${scope.phase} (${scope.schoolId}) for ${rider.id}: claimed ${claimedParent.slice(0, 12)}… vs current ${(rider.lastReceiptHash ?? 'none').slice(0, 12)}…`,
+          createdAt: nowIso,
+        });
+        createdCaseIds.push(conflictCase.id);
+      }
+    }
+
+    // Riders observed only by receiver or only by giver stay with their current holder & get a mismatch case
+    for (const childRef of verdict.giverOnly) {
+      const rider = riderByRef.get(childRef);
+      if (!rider) continue;
+      mismatchRiderIds.push(rider.id);
+      const c = this.openCaseInternal({
+        tripId: trip.id,
+        schoolId: scope.schoolId,
+        riderId: rider.id,
+        childRef,
+        phase: scope.phase,
+        kind: 'gate_mismatch',
+        observedBy: 'giver',
+        batchReceipt: verdict.receipt,
+        giverKey: ret.giverKey,
+        giverActorId: givingActorId,
+        giverObservedRoot: ret.observedRoot,
+        receiverKey: offer.receiverKey,
+        receiverActorId: receivingActorId,
+        receiverObservedRoot: offer.observedRoot,
+        summary: `Gate headcount mismatch at ${scope.phase} (${scope.schoolId}): ${rider.id} observed by ${offer.giverRole} only`,
+        createdAt: nowIso,
+      });
+      createdCaseIds.push(c.id);
+    }
+
+    for (const childRef of verdict.receiverOnly) {
+      const rider = riderByRef.get(childRef);
+      if (!rider) continue;
+      mismatchRiderIds.push(rider.id);
+      const c = this.openCaseInternal({
+        tripId: trip.id,
+        schoolId: scope.schoolId,
+        riderId: rider.id,
+        childRef,
+        phase: scope.phase,
+        kind: 'gate_mismatch',
+        observedBy: 'receiver',
+        batchReceipt: verdict.receipt,
+        giverKey: ret.giverKey,
+        giverActorId: givingActorId,
+        giverObservedRoot: ret.observedRoot,
+        receiverKey: offer.receiverKey,
+        receiverActorId: receivingActorId,
+        receiverObservedRoot: offer.observedRoot,
+        summary: `Gate headcount mismatch at ${scope.phase} (${scope.schoolId}): ${rider.id} observed by ${offer.receiverRole} only`,
+        createdAt: nowIso,
+      });
+      createdCaseIds.push(c.id);
+    }
+
+    const rootsMatch =
+      offer.observedRoot === ret.observedRoot && offer.observedCount === ret.observedCount;
+    const claimNum = (this.state.gateClaims?.length ?? 0) + 1;
+    const claimId = `claim-${scope.phase.toLowerCase()}-${scope.schoolId}-${claimNum}`;
+
+    (this.state.gateClaims ??= []).push({
+      claimId,
+      receipt: verdict.receipt,
+      tripId: trip.id,
+      schoolId: scope.schoolId,
+      phase: scope.phase,
+      batchId: scope.batchId,
+      planVersion: scope.planVersion,
+      givingActorId,
+      receivingActorId,
+      rootsMatch,
+      matchedRiderIds,
+      observedBothRiderIds,
+      pendingParentRiderIds,
+      conflictRiderIds,
+      mismatchRiderIds,
+      riderReceipts: riderReceiptsById,
+      caseIds: createdCaseIds,
+      committedAt: nowIso,
+      evidence: structuredClone(evidence),
+    });
+    (this.state.usedNonces ??= []).push(nonceKey);
+
+    this.save();
+    return {
+      ok: true,
+      claimId,
+      receipt: verdict.receipt,
+      rootsMatch,
+      matchedRiderIds,
+      observedBothRiderIds,
+      pendingParentRiderIds,
+      conflictRiderIds,
+      mismatchRiderIds,
+      riderReceipts: riderReceiptsById,
+      mismatchCaseId: createdCaseIds[0] ?? null,
+      caseIds: createdCaseIds,
+      idempotentReplay: false,
+    };
+  }
+
+  // ==========================================================================
+  // 4. Plan & Case Reads + Mismatched Claim Case Creation (26 Nov)
+  // ==========================================================================
+
+  private openCaseInternal(
+    spec: Omit<CustodyCase, 'id' | 'status'>,
+  ): CustodyCase {
+    const cases = (this.state.cases ??= []);
+    const dup = cases.find(
+      (c) => c.batchReceipt === spec.batchReceipt && c.riderId === spec.riderId && c.kind === spec.kind,
+    );
+    if (dup) return dup;
+
+    const created: CustodyCase = {
+      id: `case-${String(cases.length + 1).padStart(4, '0')}`,
+      status: 'open',
+      ...spec,
+    };
+    cases.push(created);
+    return created;
+  }
+
+  /**
+   * Authorises a designated collector on a child's plan and increments `planVersion`
+   * (supports 26 Nov collector stop handovers such as `gate-pickup-school-b` and 27 Nov plan edits).
+   */
+  authorizeCollectorOnPlan(
+    caller: Actor,
+    input: {
+      tripId: string;
+      riderIds: string[];
+      collectorActorId: string;
+      collectorKeyHex: string;
+      stopId: string;
+      expectedVersion: number;
+    },
+  ): { ok: true; updatedRiders: Rider[] } | StoreErrorResult {
+    if (!isValidPublicKeyHex(input.collectorKeyHex)) {
+      return { ok: false, statusCode: 400, error: 'invalid_public_key', message: 'Invalid collector publicKeyHex' };
+    }
+    const trip = this.state.trips.find((t) => t.id === input.tripId);
+    if (!trip) {
+      return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${input.tripId}` };
+    }
+
+    const riders: Rider[] = [];
+    for (const rId of input.riderIds) {
+      const r = trip.riders.find((x) => x.id === rId);
+      if (!r) {
+        return { ok: false, statusCode: 404, error: 'rider_not_found', message: `Rider not found: ${rId}` };
+      }
+      if (caller.role !== 'guardian' || !r.guardianIds.includes(caller.id)) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'unauthorized_plan_edit',
+          message: `Guardian ${caller.id} is not authorised to edit plan for ${r.id}`,
+        };
+      }
+      if (r.planVersion !== input.expectedVersion) {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: 'version_conflict',
+          message: `Expected plan v${input.expectedVersion} for ${r.id}, found v${r.planVersion}`,
+        };
+      }
+      riders.push(r);
+    }
+
+    const nowIso = new Date(this.now()).toISOString();
+    const isGatePickup = input.stopId.startsWith('gate:');
+
+    for (const rider of riders) {
+      rider.planVersion += 1;
+      rider.authorizedCollector = {
+        collectorActorId: input.collectorActorId,
+        collectorKeyHex: input.collectorKeyHex,
+        stopId: input.stopId,
+        authorizedByActorId: caller.id,
+        authorizedAt: nowIso,
+      };
+      if (isGatePickup) {
+        rider.expectedStages = rider.expectedStages.filter((s) => s !== 'H3' && s !== 'H4');
+      }
+    }
+
+    this.save();
+    return { ok: true, updatedRiders: structuredClone(riders) };
+  }
+
+  /**
+   * Serves role-scoped, child-specific expected stages, current holder, witness accounts
+   * and open mismatch/conflict cases for a trip.
+   */
+  getPlansForActor(
+    tripId: string,
+    actor: Actor,
+  ): { trip: PublicTripMeta; schools: School[]; plans: ChildPlanRead[] } | undefined {
+    const trip = this.state.trips.find((t) => t.id === tripId);
+    if (!trip) return undefined;
+
+    const scopedRiders = this.filterRiders(trip, actor);
+    const stopEvents = (this.state.stopEvents ?? []).filter((e) => e.tripId === tripId);
+    const gateClaims = (this.state.gateClaims ?? []).filter((g) => g.tripId === tripId);
+    const pendingGate = (this.state.pendingGateParents ?? []).filter((p) => p.tripId === tripId);
+    const openCases = (this.state.cases ?? []).filter((c) => c.tripId === tripId && c.status === 'open');
+
+    const plans: ChildPlanRead[] = scopedRiders.map((rider) => {
+      const witnessAccounts: WitnessAccountEntry[] = [];
+
+      for (const s of stopEvents) {
+        if (s.evidence.offer.children.some((c) => c.childRef === rider.saltedRef)) {
+          witnessAccounts.push({
+            kind: 'stop',
+            event: s.event,
+            receiptHash: s.receipt,
+            riderReceiptHash: s.receipt,
+            giverRole: s.evidence.offer.giverRole,
+            giverKey: s.evidence.ret.giverKey,
+            giverActorId: s.givingActorId,
+            receiverRole: s.evidence.offer.receiverRole,
+            receiverKey: s.evidence.offer.receiverKey,
+            receiverActorId: s.receivingActorId,
+            capturedAt: new Date(s.evidence.ret.capturedAt).toISOString(),
+            committedAt: s.committedAt,
+            attestation: s.evidence.offer.attestation,
+          });
+        }
+      }
+
+      for (const g of gateClaims) {
+        const riderReceiptHash = g.riderReceipts[rider.id];
+        if (riderReceiptHash !== undefined) {
+          witnessAccounts.push({
+            kind: 'gate',
+            event: g.phase,
+            receiptHash: g.receipt,
+            riderReceiptHash,
+            giverRole: g.evidence.offer.giverRole,
+            giverKey: g.evidence.ret.giverKey,
+            giverActorId: g.givingActorId,
+            receiverRole: g.evidence.offer.receiverRole,
+            receiverKey: g.evidence.offer.receiverKey,
+            receiverActorId: g.receivingActorId,
+            capturedAt: new Date(g.evidence.ret.capturedAt).toISOString(),
+            committedAt: g.committedAt,
+            attestation: 'two_device',
+          });
+        }
+      }
+
+      witnessAccounts.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
+
+      const riderPending = pendingGate
+        .filter((p) => p.riderId === rider.id)
+        .map((p) => ({
+          batchId: p.batchId,
+          phase: p.phase,
+          requiredParentReceipt: p.requiredParentReceipt,
+          targetHolder: p.targetHolder,
+        }));
+
+      const riderCases = openCases.filter(
+        (c) => c.riderId === rider.id || (c.riderId === null && c.schoolId === rider.schoolId),
+      );
+
+      return {
+        riderId: rider.id,
+        saltedRef: rider.saltedRef,
+        displayName: rider.displayName,
+        grade: rider.grade,
+        schoolId: rider.schoolId,
+        guardianIds: [...rider.guardianIds],
+        planVersion: rider.planVersion,
+        expectedStages: [...rider.expectedStages],
+        currentHolder: rider.currentHolder,
+        lastReceiptHash: rider.lastReceiptHash,
+        lastEventKind: rider.lastEventKind ?? null,
+        lastHolderActorId: rider.lastHolderActorId ?? null,
+        authorizedCollector: rider.authorizedCollector ? structuredClone(rider.authorizedCollector) : null,
+        witnessAccounts,
+        pendingGateBatches: riderPending,
+        openCases: structuredClone(riderCases),
+      };
+    });
+
+    const visibleSchoolIds =
+      actor.role === 'gate_staff' && actor.schoolId
+        ? new Set([actor.schoolId])
+        : actor.role === 'guardian'
+          ? new Set(scopedRiders.map((r) => r.schoolId))
+          : new Set(trip.schoolIds);
+    const schools = this.state.schools.filter((s) => visibleSchoolIds.has(s.id));
+
+    return {
+      trip: toPublicTripMeta(trip),
+      schools: structuredClone(schools),
+      plans,
+    };
+  }
+
+  /** Lists safeguarding cases visible to the requesting actor's role scope. */
+  listCasesForActor(
+    actor: Actor,
+    filter: { tripId?: string | undefined; status?: 'open' | 'resolved' | undefined } = {},
+  ): CustodyCase[] {
+    const all = this.state.cases ?? [];
+    const filtered = all.filter((c) => {
+      if (filter.tripId !== undefined && c.tripId !== filter.tripId) return false;
+      if (filter.status !== undefined && c.status !== filter.status) return false;
+
+      const trip = this.state.trips.find((t) => t.id === c.tripId);
+      if (!trip) return false;
+
+      switch (actor.role) {
+        case 'reviewer':
+          return true;
+        case 'driver':
+          return trip.driverId === actor.id;
+        case 'gate_staff':
+          return actor.schoolId !== undefined && c.schoolId === actor.schoolId;
+        case 'guardian': {
+          if (c.riderId === null) {
+            return trip.riders.some(
+              (r) => r.schoolId === c.schoolId && r.guardianIds.includes(actor.id),
+            );
+          }
+          const rider = trip.riders.find((r) => r.id === c.riderId);
+          return rider ? rider.guardianIds.includes(actor.id) : false;
+        }
+        case 'collector': {
+          if (c.riderId === null) return false;
+          const rider = trip.riders.find((r) => r.id === c.riderId);
+          return rider?.authorizedCollector?.collectorActorId === actor.id;
+        }
+      }
+    });
+
+    return structuredClone(filtered);
+  }
+
+  /**
+   * Explicitly opens safeguarding case(s) from two verifiable, mismatched witness claims
+   * (either full `GateEvidence` or a scanned `gate-offer` + `gate-return` QR pair).
+   */
+  createCaseFromClaims(
+    _caller: Actor,
+    input: CreateCaseInput,
+  ): { ok: true; cases: CustodyCase[] } | StoreErrorResult {
+    const nowIso = new Date(this.now()).toISOString();
+
+    if (input.kind === 'gate_evidence') {
+      const verdict = verifyGateEvidence(input.evidence);
+      if (!verdict.ok || !verdict.receipt) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: verdict.errors[0] ?? 'invalid_gate_evidence',
+          message: `Cannot open case from invalid gate evidence: ${verdict.errors.join(', ')}`,
+        };
+      }
+      const { offer, ret } = input.evidence;
+      const trip = this.state.trips.find((t) => t.id === offer.scope.tripId);
+      if (!trip) {
+        return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${offer.scope.tripId}` };
+      }
+      const keyVerdict = checkGateKeys(this.state.registry ?? DEFAULT_REGISTRY, offer, ret, {
+        tripSchoolIds: trip.schoolIds,
+        at: ret.capturedAt,
+      });
+      if (!keyVerdict.ok) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'unauthorized_signer_key',
+          message: 'Gate claim keys are not credentialed for this trip and school',
+        };
+      }
+
+      if (verdict.giverOnly.length === 0 && verdict.receiverOnly.length === 0) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'claims_not_mismatched',
+          message: 'Both signed gate observed sets match; no mismatch to open a case for',
+        };
+      }
+
+      const givingActorId = this.lookupRegistryHolderId(ret.giverKey, offer.giverRole);
+      const receivingActorId = this.lookupRegistryHolderId(offer.receiverKey, offer.receiverRole);
+      const created: CustodyCase[] = [];
+
+      for (const ref of verdict.giverOnly) {
+        const rider = trip.riders.find((r) => r.saltedRef === ref);
+        created.push(
+          this.openCaseInternal({
+            tripId: trip.id,
+            schoolId: offer.scope.schoolId,
+            riderId: rider?.id ?? null,
+            childRef: ref,
+            phase: offer.scope.phase,
+            kind: 'gate_mismatch',
+            observedBy: 'giver',
+            batchReceipt: verdict.receipt,
+            giverKey: ret.giverKey,
+            giverActorId: givingActorId,
+            giverObservedRoot: ret.observedRoot,
+            receiverKey: offer.receiverKey,
+            receiverActorId: receivingActorId,
+            receiverObservedRoot: offer.observedRoot,
+            summary: `Mismatched gate claims at ${offer.scope.phase} (${offer.scope.schoolId}): ${rider?.id ?? ref.slice(0, 8)} observed by ${offer.giverRole} only`,
+            createdAt: nowIso,
+          }),
+        );
+      }
+
+      for (const ref of verdict.receiverOnly) {
+        const rider = trip.riders.find((r) => r.saltedRef === ref);
+        created.push(
+          this.openCaseInternal({
+            tripId: trip.id,
+            schoolId: offer.scope.schoolId,
+            riderId: rider?.id ?? null,
+            childRef: ref,
+            phase: offer.scope.phase,
+            kind: 'gate_mismatch',
+            observedBy: 'receiver',
+            batchReceipt: verdict.receipt,
+            giverKey: ret.giverKey,
+            giverActorId: givingActorId,
+            giverObservedRoot: ret.observedRoot,
+            receiverKey: offer.receiverKey,
+            receiverActorId: receivingActorId,
+            receiverObservedRoot: offer.observedRoot,
+            summary: `Mismatched gate claims at ${offer.scope.phase} (${offer.scope.schoolId}): ${rider?.id ?? ref.slice(0, 8)} observed by ${offer.receiverRole} only`,
+            createdAt: nowIso,
+          }),
+        );
+      }
+
+      this.save();
+      return { ok: true, cases: structuredClone(created) };
+    }
+
+    // Compact scanned QR claim pair (`offer` + `ret` + signatures)
+    const pairVerdict = checkGatePair(
+      input.offer,
+      input.receiverSignature,
+      input.ret,
+      input.giverSignature,
+    );
+    if (!pairVerdict.ok || !pairVerdict.receipt) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: pairVerdict.errors[0] ?? 'invalid_gate_pair',
+        message: `Gate QR claim pair verification failed: ${pairVerdict.errors.join(', ')}`,
+      };
+    }
+    if (pairVerdict.sameSet) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'claims_not_mismatched',
+        message: 'Both witnesses signed identical observed roots; claims are not mismatched',
+      };
+    }
+
+    const trip = this.state.trips.find((t) => t.id === input.offer.scope.tripId);
+    if (!trip) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: 'trip_not_found',
+        message: `Trip not found: ${input.offer.scope.tripId}`,
+      };
+    }
+
+    const keyVerdict = checkGateKeys(this.state.registry ?? DEFAULT_REGISTRY, input.offer, input.ret, {
+      tripSchoolIds: trip.schoolIds,
+      at: input.ret.capturedAt,
+    });
+    if (!keyVerdict.ok) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'unauthorized_signer_key',
+        message: 'Gate claim keys are not credentialed for this trip and school',
+      };
+    }
+
+    const rider = input.riderId ? trip.riders.find((r) => r.id === input.riderId) : undefined;
+    if (input.riderId !== undefined && !rider) {
+      return { ok: false, statusCode: 404, error: 'rider_not_found', message: `Rider not found: ${input.riderId}` };
+    }
+
+    const givingActorId = this.lookupRegistryHolderId(input.ret.giverKey, input.offer.giverRole);
+    const receivingActorId = this.lookupRegistryHolderId(input.offer.receiverKey, input.offer.receiverRole);
+
+    const opened = this.openCaseInternal({
+      tripId: trip.id,
+      schoolId: input.offer.scope.schoolId,
+      riderId: rider?.id ?? null,
+      childRef: rider?.saltedRef ?? null,
+      phase: input.offer.scope.phase,
+      kind: 'claim_dispute',
+      batchReceipt: pairVerdict.receipt,
+      giverKey: input.ret.giverKey,
+      giverActorId: givingActorId,
+      giverObservedRoot: input.ret.observedRoot,
+      receiverKey: input.offer.receiverKey,
+      receiverActorId: receivingActorId,
+      receiverObservedRoot: input.offer.observedRoot,
+      summary: `Disputed gate batch ${input.offer.scope.batchId} at ${input.offer.scope.phase} (${input.offer.scope.schoolId}): observed counts ${input.ret.observedCount} vs ${input.offer.observedCount}`,
+      createdAt: nowIso,
+    });
+
+    this.save();
+    return { ok: true, cases: [structuredClone(opened)] };
+  }
+
+  listStopHandoversForTrip(tripId: string): CommittedStopRecord[] {
+    return structuredClone((this.state.stopEvents ?? []).filter((e) => e.tripId === tripId));
+  }
+
+  listGateClaimsForTrip(tripId: string): CommittedGateRecord[] {
+    return structuredClone((this.state.gateClaims ?? []).filter((g) => g.tripId === tripId));
   }
 }

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ROLES, type Role } from '@proofpath/protocol';
 import type { Actor, TripStore } from '../store.js';
 
-type AuthResult =
+export type AuthResult =
   | { ok: true; actor: Actor }
   | { ok: false; statusCode: 401 | 403; error: string; message: string };
 
@@ -11,7 +11,8 @@ function readHeader(req: FastifyRequest, name: string): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
-function authenticateActor(req: FastifyRequest, store: TripStore): AuthResult {
+/** Shared actor header authenticator used across all role-scoped coordinator endpoints. */
+export function authenticateActor(req: FastifyRequest, store: TripStore): AuthResult {
   const actorId = readHeader(req, 'x-actor-id');
   if (!actorId) {
     return {
@@ -67,7 +68,7 @@ function authenticateActor(req: FastifyRequest, store: TripStore): AuthResult {
   return { ok: true, actor };
 }
 
-function sendAuthError(reply: FastifyReply, result: Extract<AuthResult, { ok: false }>) {
+export function sendAuthError(reply: FastifyReply, result: Extract<AuthResult, { ok: false }>) {
   return reply.code(result.statusCode).send({
     error: result.error,
     message: result.message,
@@ -76,12 +77,13 @@ function sendAuthError(reply: FastifyReply, result: Extract<AuthResult, { ok: fa
 
 export function registerRosterRoutes(app: FastifyInstance, store: TripStore): void {
   app.get('/api/demo/actors', async () => ({
-    actors: store.listActors().map(({ id, role, displayName, schoolId, vanId }) => ({
+    actors: store.listActors().map(({ id, role, displayName, schoolId, vanId, publicKeyHex }) => ({
       id,
       role,
       displayName,
       ...(schoolId !== undefined ? { schoolId } : {}),
       ...(vanId !== undefined ? { vanId } : {}),
+      ...(publicKeyHex !== undefined ? { publicKeyHex } : {}),
     })),
     schools: store.getSchools(),
     vans: store.getVans(),
