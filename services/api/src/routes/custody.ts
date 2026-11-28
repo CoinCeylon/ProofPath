@@ -1,0 +1,201 @@
+import type { FastifyInstance } from 'fastify';
+import type { GateEvidence, StopEvidence } from '@proofpath/protocol';
+import type { TripStore } from '../store.js';
+import { authenticateActor, sendAuthError } from './roster.js';
+
+// Live handover commit & gate claim intake routes:
+//   - POST /api/handovers                 (commit live two-witness stop handover, idempotent on retry)
+//   - GET  /api/trips/:tripId/handovers   (read role-scoped committed stop handovers on a trip)
+//   - POST /api/gate-claims               (verify dual gate roots & parent map, move intersection, open cases)
+//   - GET  /api/trips/:tripId/gate-claims (read role-scoped committed gate batches on a trip)
+
+function extractStopEvidence(body: unknown): StopEvidence | null {
+  if (!body || typeof body !== 'object') return null;
+  const candidate = (
+    'evidence' in body && body.evidence && typeof body.evidence === 'object'
+      ? body.evidence
+      : body
+  ) as Partial<StopEvidence>;
+
+  if (
+    !candidate.offer ||
+    typeof candidate.receiverSignature !== 'string' ||
+    !candidate.ret ||
+    typeof candidate.giverSignature !== 'string'
+  ) {
+    return null;
+  }
+  return candidate as StopEvidence;
+}
+
+function extractGateEvidence(body: unknown): GateEvidence | null {
+  if (!body || typeof body !== 'object') return null;
+  const candidate = (
+    'evidence' in body && body.evidence && typeof body.evidence === 'object'
+      ? body.evidence
+      : body
+  ) as Partial<GateEvidence>;
+
+  if (
+    !candidate.offer ||
+    typeof candidate.receiverSignature !== 'string' ||
+    !candidate.ret ||
+    typeof candidate.giverSignature !== 'string' ||
+    !Array.isArray(candidate.roster) ||
+    !Array.isArray(candidate.receiverObserved) ||
+    !Array.isArray(candidate.giverObserved) ||
+    !Array.isArray(candidate.parents)
+  ) {
+    return null;
+  }
+  return candidate as GateEvidence;
+}
+
+export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): void {
+  // Live two-witness stop handover commit (H1, H4, direct_dropoff, gate_pickup, driver_transfer)
+  app.post('/api/handovers', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const evidence = extractStopEvidence(req.body);
+    if (!evidence) {
+      return reply.code(400).send({
+        error: 'malformed_request',
+        message: 'Expected StopEvidence ({ offer, receiverSignature, ret, giverSignature })',
+      });
+    }
+
+    const result = store.commitStopHandover(evidence);
+    if (!result.ok) {
+      return reply.code(result.statusCode).send({
+        error: result.error,
+        message: result.message,
+        ...(result.details !== undefined ? { details: result.details } : {}),
+      });
+    }
+
+    return reply.code(200).send({
+      receiptHash: result.receiptHash,
+      receipt: result.receipt,
+      tripId: result.tripId,
+      phase: result.event,
+      event: result.event,
+      committedAt: result.committedAt,
+      givingActorId: result.givingActorId,
+      receivingActorId: result.receivingActorId,
+      updatedRiders: result.updatedRiders,
+      idempotentReplay: result.idempotentReplay,
+    });
+  });
+
+  app.get<{ Params: { tripId: string } }>('/api/trips/:tripId/handovers', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const roster = store.getRosterForActor(req.params.tripId, auth.actor);
+    if (!roster) {
+      return reply.code(404).send({
+        error: 'trip_not_found',
+        message: `Trip not found: ${req.params.tripId}`,
+      });
+    }
+
+    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
+      });
+    }
+
+    const scopedRefs = new Set(roster.riders.map((r) => r.saltedRef));
+    const handovers = store
+      .listStopHandoversForTrip(req.params.tripId)
+      .filter(
+        (h) =>
+          auth.actor.role === 'reviewer' ||
+          (h.evidence.offer.children.length > 0 &&
+            h.evidence.offer.children.every((c) => scopedRefs.has(c.childRef))),
+      );
+
+    return { handovers };
+  });
+
+  // Batched school gate root & parent-map intake (H2 school arrival & H3 afternoon boarding)
+  app.post('/api/gate-claims', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    if (auth.actor.role !== 'driver' && auth.actor.role !== 'gate_staff') {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Only drivers and gate staff may submit gate batch claims',
+      });
+    }
+
+    const evidence = extractGateEvidence(req.body);
+    if (!evidence) {
+      return reply.code(400).send({
+        error: 'malformed_request',
+        message:
+          'Expected GateEvidence ({ offer, receiverSignature, ret, giverSignature, roster, receiverObserved, giverObserved, parents })',
+      });
+    }
+
+    if (auth.actor.role === 'gate_staff' && auth.actor.schoolId !== evidence.offer.scope.schoolId) {
+      return reply.code(403).send({
+        error: 'school_scope_mismatch',
+        message: 'Gate staff may only submit gate claims for their own school',
+      });
+    }
+
+    const result = store.submitGateClaim(evidence);
+    if (!result.ok) {
+      return reply.code(result.statusCode).send({
+        error: result.error,
+        message: result.message,
+        ...(result.details !== undefined ? { details: result.details } : {}),
+      });
+    }
+
+    return reply.code(200).send(result);
+  });
+
+  // School-wide gate batch records contain full school child refs and receipts, so reads are
+  // strictly restricted to reviewers, the assigned van driver, and school-scoped gate staff.
+  // Guardians and collectors read their child-scoped gate steps via GET /api/trips/:tripId/plans.
+  app.get<{ Params: { tripId: string } }>('/api/trips/:tripId/gate-claims', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const roster = store.getRosterForActor(req.params.tripId, auth.actor);
+    if (!roster) {
+      return reply.code(404).send({
+        error: 'trip_not_found',
+        message: `Trip not found: ${req.params.tripId}`,
+      });
+    }
+
+    if (auth.actor.role === 'guardian' || auth.actor.role === 'collector') {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message:
+          'Gate batch claims are restricted to the assigned driver, school gate staff, and reviewers',
+      });
+    }
+
+    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
+      });
+    }
+
+    const allClaims = store.listGateClaimsForTrip(req.params.tripId);
+    const gateClaims =
+      auth.actor.role === 'gate_staff'
+        ? allClaims.filter((c) => c.schoolId === auth.actor.schoolId)
+        : allClaims;
+
+    return { gateClaims };
+  });
+}
