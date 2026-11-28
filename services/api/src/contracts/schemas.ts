@@ -242,6 +242,7 @@ export interface TripSealResponse {
     siblings: string[];
   }[];
 }
+
 // Live testnet deployments the API's chain-facing domains (passes, seals) point at.
 export interface MidnightCollectorDeployment {
   network: 'preprod';
