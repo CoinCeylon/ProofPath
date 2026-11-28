@@ -4,12 +4,10 @@ import type { Actor } from '../api.js';
 // Registers this phone's public key with the coordinator (POST /api/keys/enrol,
 // the 26 Nov "keys" API contract).
 //
-// LOCAL FALLBACK: until the coordinator serves that endpoint, a 404 means
-// "not built yet", so the record is kept on this phone only and labelled
-// `local` everywhere it is shown. Any other refusal (bad key, wrong issuer)
-// is a real error and is shown to the user, never hidden.
-
-export type EnrolmentSource = 'coordinator' | 'local';
+// There is no local fallback: a key counts as registered only when the
+// coordinator says so. Every refusal (404 replaced_key_not_found, 403
+// issuer_not_authorized, 400 invalid_public_key, a missing endpoint, being
+// offline) is shown to the user as an error, and nothing on the phone changes.
 
 export interface EnrolmentRecord {
   keyId: string;
@@ -19,7 +17,8 @@ export interface EnrolmentRecord {
   deviceLabel: string;
   status: 'active' | 'revoked';
   enrolledAt: string;
-  source: EnrolmentSource;
+  /** Records saved by older builds may say 'local'; those are ignored. */
+  source: 'coordinator' | 'local';
   replacesKeyHex?: string;
 }
 
@@ -58,12 +57,16 @@ function saveEnrolments(list: EnrolmentRecord[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 }
 
-/** The active enrolment for this public key, if this phone registered it. */
+/** The coordinator's receipt for this public key, if this phone registered it. */
 export function enrolmentFor(publicKeyHex: string): EnrolmentRecord | null {
-  return listEnrolments().find((e) => e.publicKeyHex === publicKeyHex && e.status === 'active') ?? null;
+  return (
+    listEnrolments().find(
+      (e) => e.publicKeyHex === publicKeyHex && e.status === 'active' && e.source === 'coordinator',
+    ) ?? null
+  );
 }
 
-function actorHeaders(actor: Actor): Record<string, string> {
+export function actorHeaders(actor: Actor): Record<string, string> {
   const headers: Record<string, string> = { 'x-actor-id': actor.id, 'x-role': actor.role };
   if (actor.schoolId) headers['x-school-id'] = actor.schoolId;
   return headers;
@@ -80,9 +83,28 @@ export function guessDeviceLabel(): string {
   return 'This browser';
 }
 
+/** Plain English for the coordinator's enrolment error codes. */
+function explainEnrolError(code: string, status: number, message: string): string {
+  switch (code) {
+    case 'issuer_not_authorized':
+      return 'Your van operator or school has not approved this key yet. Ask them to approve it, then try again.';
+    case 'replaced_key_not_found':
+      return 'The coordinator has no record of the key being replaced, so it was not changed.';
+    case 'invalid_public_key':
+      return 'The coordinator rejected the key format.';
+    default:
+      // A bare 404 with no error code means the route itself is missing.
+      if (code === 'http_404' && status === 404) {
+        return 'The coordinator does not offer key registration yet (POST /api/keys/enrol not found).';
+      }
+      return message;
+  }
+}
+
 /**
- * Registers `publicKeyHex` for `actor`. When `replacesKeyHex` is set, the old
- * key is marked revoked on this phone and the coordinator is asked to disable it.
+ * Registers `publicKeyHex` for `actor`. When `replacesKeyHex` is set, the
+ * coordinator replaces that key. Only after the coordinator accepts is
+ * anything saved on this phone.
  */
 export async function enrolDeviceKey(
   actor: Actor,
@@ -110,50 +132,37 @@ export async function enrolDeviceKey(
     throw new EnrolError('offline', 'Could not reach the coordinator. Check the connection and try again.');
   }
 
-  let record: EnrolmentRecord;
-  if (res.ok) {
-    const r = (await res.json()) as EnrolResponseBody;
-    record = {
-      keyId: r.keyId,
-      actorId: r.actorId,
-      role: r.role,
-      publicKeyHex: r.publicKeyHex,
-      deviceLabel: label,
-      status: r.status,
-      enrolledAt: r.enrolledAt,
-      source: 'coordinator',
-      ...(replacesKeyHex ? { replacesKeyHex } : {}),
-    };
-  } else if (res.status === 404) {
-    // Endpoint not live yet: keep a clearly labelled local record.
-    record = {
-      keyId: `local-${actor.id}-${publicKeyHex.slice(0, 8)}`,
-      actorId: actor.id,
-      role: actor.role,
-      publicKeyHex,
-      deviceLabel: label,
-      status: 'active',
-      enrolledAt: new Date().toISOString(),
-      source: 'local',
-      ...(replacesKeyHex ? { replacesKeyHex } : {}),
-    };
-  } else {
+  if (!res.ok) {
     let code = `http_${res.status}`;
-    let message = `The coordinator refused the key (HTTP ${res.status})`;
+    let message = `The coordinator refused the key (HTTP ${res.status}).`;
     try {
       const err = (await res.json()) as { error?: string; message?: string };
-      if (err.error) code = err.error;
+      // Fastify's own "route not found" body uses error "Not Found"; keep the HTTP code for that.
+      if (err.error && err.error !== 'Not Found') code = err.error;
       if (err.message) message = err.message;
     } catch {
       // keep the HTTP status message
     }
-    throw new EnrolError(code, message);
+    throw new EnrolError(code, explainEnrolError(code, res.status, message));
   }
 
-  // One active key per actor on this phone: the replaced key (and any older
-  // key for the same actor) is marked revoked, never silently deleted.
+  const r = (await res.json()) as EnrolResponseBody;
+  const record: EnrolmentRecord = {
+    keyId: r.keyId,
+    actorId: r.actorId,
+    role: r.role,
+    publicKeyHex: r.publicKeyHex,
+    deviceLabel: label,
+    status: r.status,
+    enrolledAt: r.enrolledAt,
+    source: 'coordinator',
+    ...(replacesKeyHex ? { replacesKeyHex } : {}),
+  };
+
+  // The coordinator accepted: mark the replaced key (and any older key for the
+  // same actor) as revoked in this phone's copy, never silently deleted.
   const updated = listEnrolments()
-    .filter((e) => e.publicKeyHex !== publicKeyHex)
+    .filter((e) => e.publicKeyHex !== publicKeyHex && e.source === 'coordinator')
     .map((e) =>
       e.status === 'active' && (e.publicKeyHex === replacesKeyHex || e.actorId === actor.id)
         ? { ...e, status: 'revoked' as const }
