@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@proofpath/protocol';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const sha256 = (bytes: Uint8Array) => new Uint8Array(createHash('sha256').update(bytes).digest());
 
 describe('shared Ed25519 vector', () => {
   it('derives the public key from the seed and reproduces the signature', () => {
@@ -27,16 +29,27 @@ describe('shared Ed25519 vector', () => {
     expect(toHex(domainSeparated(V.domain, fromHex(V.message)))).toBe(V.signedBytes);
   });
 
-  it('matches the h2-school-a example and gate-a test key in fixtures', () => {
+  it('signs the h2-school-a gate offer from the fixtures', () => {
     const examples = JSON.parse(read('../examples.json'));
-    const keys = JSON.parse(read('../keys.json'));
     const ex = examples.examples.find((e: { name: string }) => e.name === 'h2-school-a');
-    const gateA = keys.actors.find((a: { actorId: string }) => a.actorId === 'gate-a');
     expect(V.domain).toBe(DOMAINS.gateOffer);
     expect(toHex(encodeGateOffer(ex.evidence.offer as GateOffer))).toBe(V.message);
-    expect(ex.evidence.receiverSignature).toBe(V.signature);
-    expect(gateA.publicKeyHex).toBe(V.publicKey);
-    expect(gateA.secretKeyHex).toBe(V.secretKey);
+  });
+
+  it('uses a key no actor, device, issuer or credential holds, so the web app can ship it', () => {
+    expect(toHex(sha256(new TextEncoder().encode('proofpath/ed25519-vector/v1')))).toBe(V.secretKey);
+    const keys = JSON.parse(read('../keys.json'));
+    const registry = JSON.parse(read('../registry.json'));
+    const fixtureKeys = new Set<string>([
+      ...[...keys.issuers, ...keys.actors, ...keys.devices].flatMap(
+        (k: { publicKeyHex: string; secretKeyHex: string }) => [k.publicKeyHex, k.secretKeyHex],
+      ),
+      ...registry.registry.issuers.map((i: { publicKey: string }) => i.publicKey),
+      ...registry.registry.credentials.map((c: { publicKey: string }) => c.publicKey),
+      ...Object.keys(registry.holders ?? {}),
+    ]);
+    expect(fixtureKeys.has(V.publicKey)).toBe(false);
+    expect(fixtureKeys.has(V.secretKey)).toBe(false);
   });
 
   it('is the same vector the Aiken test verifies', () => {
