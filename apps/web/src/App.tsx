@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   PHASES,
   PHASE_RULES,
@@ -17,9 +17,15 @@ import {
 } from './api.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { EnrolPage } from './EnrolPage.js';
-import { HandoverTest } from './HandoverTest.js';
 import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
+
+// The QR handover test page signs with the fixture TEST keys, so it is only
+// built into development builds. In a production build this is null and the
+// page and its keys are left out of the bundle entirely.
+const HandoverTest = import.meta.env.DEV
+  ? lazy(() => import('./HandoverTest.js').then((m) => ({ default: m.HandoverTest })))
+  : null;
 
 type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer';
 
@@ -238,13 +244,15 @@ export function App() {
         >
           Phone Checks
         </button>
-        <button
-          type="button"
-          className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('handover')}
-        >
-          QR Handover Test
-        </button>
+        {HandoverTest && (
+          <button
+            type="button"
+            className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
+            onClick={() => navigate('handover')}
+          >
+            QR Handover Test (dev only)
+          </button>
+        )}
       </nav>
 
       {/* Signed-in account strip */}
@@ -272,9 +280,24 @@ export function App() {
         {route === 'checks' ? (
           <PhoneChecks />
         ) : route === 'handover' ? (
-          <HandoverTest />
+          HandoverTest ? (
+            <Suspense fallback={<section className="card">Loading test page…</section>}>
+              <HandoverTest />
+            </Suspense>
+          ) : (
+            <section className="card">The QR handover test page is only available in development builds.</section>
+          )
         ) : route === 'issuer' ? (
-          <IssuerPage />
+          <>
+            {!currentActor && (
+              <SignInCard
+                state={actorsState}
+                onSignIn={(a) => signIn(a, 'issuer')}
+                onRetry={() => void loadBootstrap()}
+              />
+            )}
+            <IssuerPage actor={currentActor} />
+          </>
         ) : route === 'enrol' ? (
           <>
             {!currentActor && (
