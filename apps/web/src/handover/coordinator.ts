@@ -1,13 +1,17 @@
-import type { EventKind, Holder, Phase, Role, StopEvidence } from '@proofpath/protocol';
+import { verifyStopEvidence, type EventKind, type Holder, type Phase, type Role, type StopEvidence } from '@proofpath/protocol';
 import type { Actor, School } from '../api.js';
 import { actorHeaders } from '../device/enrolment.js';
 import { CoordinatorError } from '../registryApi.js';
+import { keepWitness, markWitness } from '../witness/witnessStore.js';
 
 // The coordinator's custody API used by the guardian and driver pages:
 //
 //   GET  /api/trips/:tripId/plans  each child's plan, current holder and witness accounts
 //   POST /api/handovers            commit a two-witness stop handover (H1, H4); the same
 //                                  signed evidence sent twice returns the same receipt
+//
+// Before sending, this phone keeps its own copy of the signed pair (see
+// witness/witnessStore.ts), so the evidence survives a failed send.
 
 export interface WitnessAccount {
   kind: 'stop' | 'gate';
@@ -80,12 +84,32 @@ export function fetchPlans(actor: Actor, tripId: string): Promise<PlansResponse>
   return request<PlansResponse>(`/api/trips/${encodeURIComponent(tripId)}/plans`, { headers: actorHeaders(actor) });
 }
 
-export function commitStopHandover(actor: Actor, evidence: StopEvidence): Promise<CommitResult> {
-  return request<CommitResult>('/api/handovers', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...actorHeaders(actor) },
-    body: JSON.stringify({ evidence }),
-  });
+export async function commitStopHandover(actor: Actor, evidence: StopEvidence): Promise<CommitResult> {
+  const id = verifyStopEvidence(evidence).receipt;
+  if (id) {
+    // Storage problems must never block the handover itself.
+    await keepWitness({
+      id,
+      kind: 'stop',
+      event: evidence.offer.event,
+      tripId: evidence.offer.tripId,
+      myRole: actor.role === evidence.offer.receiverRole ? 'receiver' : 'giver',
+      actorId: actor.id,
+      evidence,
+    }).catch(() => undefined);
+  }
+  try {
+    const result = await request<CommitResult>('/api/handovers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...actorHeaders(actor) },
+      body: JSON.stringify({ evidence }),
+    });
+    if (id) await markWitness(id, { committedAt: result.committedAt }).catch(() => undefined);
+    return result;
+  } catch (e) {
+    if (id) await markWitness(id, { error: explainCommitError(e) }).catch(() => undefined);
+    throw e;
+  }
 }
 
 /** Plain English for the coordinator's handover refusals. */
@@ -93,7 +117,7 @@ export function explainCommitError(e: unknown): string {
   if (!(e instanceof CoordinatorError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case 'expired_offer':
-      return 'The offer expired before the coordinator received it, so custody did not move. Show a new offer.';
+      return 'The offer expired before the coordinator received it, so custody did not move. This phone kept the signed pair (My Records). Show a new offer.';
     case 'nonce_reused':
       return 'This offer was already used for a different handover. Show a new offer.';
     case 'device_key_disabled':
