@@ -4,6 +4,8 @@ import {
   checkKey,
   childRef,
   EMPTY_REGISTRY,
+  encodeGateOffer,
+  encodeGateReturn,
   gateOfferDigest,
   hash,
   holderAfter,
@@ -18,11 +20,15 @@ import {
   signStopReturn,
   stopOfferDigest,
   toHex,
+  tripRef,
+  tripSealFindings,
+  sealOutcome,
   utf8,
   verifyGateEvidence,
   verifyStopEvidence,
   type EvidenceError,
   type GateEvidence,
+  type GateStage,
   type GateOffer,
   type GateReturn,
   type GateVerdict,
@@ -766,15 +772,308 @@ use proofpath/registry_read.{
   key_status,
 }
 
-const registry_hash = #"${derived('registry-address', 28)}"
+pub const registry_hash = #"${derived('registry-address', 28)}"
 
-fn refs() -> List<Input> {
+pub fn refs() -> List<Input> {
   [
 ${refs.join('\n')}
   ]
 }
 
 ${tests.join('\n\n')}
+`;
+}
+
+// ---------------------------------------------------------------- Aiken seal fixture
+
+/** Where the generated trip-seal tests go, relative to the repo root. */
+export const AIKEN_SEAL_FIXTURE = 'contracts/aiken/lib/proofpath/seal_fixture.ak';
+
+const SEAL_DAY_START = Date.parse(`${TRIP_DATE}T00:00:00Z`);
+const SEAL_CUTOFF = at('12:00:00');
+
+interface SignedGate {
+  stage: GateStage;
+  offer: string;
+  receiverSignature: string;
+  giver: { message: string; signature: string } | null;
+  receiverRoot: string;
+  giverRoot: string;
+  matched: boolean;
+}
+
+function signedGate(e: GateEvidence, oneSided = false): SignedGate {
+  return {
+    stage: { schoolId: e.offer.scope.schoolId, phase: e.offer.scope.phase },
+    offer: toHex(encodeGateOffer(e.offer)),
+    receiverSignature: e.receiverSignature,
+    giver: oneSided ? null : { message: toHex(encodeGateReturn(e.ret)), signature: e.giverSignature },
+    receiverRoot: e.offer.observedRoot,
+    giverRoot: e.ret.observedRoot,
+    matched: e.offer.observedRoot === e.ret.observedRoot && e.offer.observedCount === e.ret.observedCount,
+  };
+}
+
+/** A real batch re-signed by other keys claiming other roles: the forgeries the validator must refuse. */
+function forgedGate(
+  base: GateEvidence,
+  o: { name: string; giver: string; giverRole: Role; receiver: string; receiverRole: Role },
+): GateEvidence {
+  const offer: GateOffer = {
+    ...base.offer,
+    scope: { ...base.offer.scope, batchId: `forged-${o.name}` },
+    giverRole: o.giverRole,
+    receiverRole: o.receiverRole,
+    receiverKey: keyOf(o.receiver),
+    nonce: derived(`nonce:forged-${o.name}`, 16),
+  };
+  const ret: GateReturn = { ...base.ret, offerDigest: gateOfferDigest(offer), giverKey: keyOf(o.giver) };
+  return {
+    ...base,
+    offer,
+    receiverSignature: signGateOffer(offer, fixtureKey(o.receiver).secretKey),
+    ret,
+    giverSignature: signGateReturn(ret, fixtureKey(o.giver).secretKey),
+  };
+}
+
+const aikenName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const aikenStage = (s: GateStage) => `GateStage { school_id: "${s.schoolId}", phase: ${s.phase} }`;
+
+/**
+ * The signed gate batches from examples.json, plus forgeries, as Aiken trip
+ * seals. Each accepted scenario's outcome is computed here with the
+ * TypeScript rule (tripSealFindings, sealOutcome), so both sides must agree.
+ */
+export function buildAikenSealFixture(): string {
+  const { examples } = buildExamples();
+  const gate = (name: string) => {
+    const x = examples.find((e) => e.name === name);
+    if (!x || x.kind !== 'gate') throw new Error(`no gate example ${name}`);
+    return x.evidence as GateEvidence;
+  };
+  const h2a = gate('h2-school-a');
+  const tampered = signedGate(h2a);
+  // Flip the last byte of the receiver's observed root inside the signed offer.
+  const rootEnd = tampered.offer.length - 2 * (16 + 8 + 8);
+  tampered.offer = `${tampered.offer.slice(0, rootEnd - 2)}${(parseInt(tampered.offer.slice(rootEnd - 2, rootEnd), 16) ^ 1).toString(16).padStart(2, '0')}${tampered.offer.slice(rootEnd)}`;
+
+  const batches: Record<string, { gate: SignedGate; note: string }> = {
+    h2_school_a: { gate: signedGate(h2a), note: 'h2-school-a: both sides see child-1 and child-2' },
+    h2_school_b: { gate: signedGate(gate('h2-school-b-wrong-parent')), note: 'h2-school-b-wrong-parent: roots match; the parent conflict is an open case' },
+    h2_school_a_unticked: { gate: signedGate(gate('h2-school-a-unticked')), note: 'h2-school-a-unticked: gate staff miss child-2, roots differ' },
+    h3_school_a: { gate: signedGate(gate('h3-school-a')), note: 'h3-school-a: both sides see child-1 and child-2' },
+    h3_school_a_unticked: { gate: signedGate(gate('h3-school-a-unticked')), note: 'h3-school-a-unticked: the driver misses child-2, roots differ' },
+    h3_school_a_one_sided: { gate: signedGate(gate('h3-school-a'), true), note: 'h3-school-a offer only: the driver never returned it' },
+  };
+  const forgeries: Record<string, { gate: SignedGate; note: string }> = {
+    two_drivers: {
+      gate: signedGate(forgedGate(h2a, { name: 'two-drivers', giver: 'driver-1', giverRole: 'driver', receiver: 'driver-sub-1', receiverRole: 'gate_staff' })),
+      note: 'a second driver signs as gate staff',
+    },
+    driver_roles_both_sides: {
+      gate: signedGate(forgedGate(h2a, { name: 'driver-roles', giver: 'driver-1', giverRole: 'driver', receiver: 'driver-sub-1', receiverRole: 'driver' })),
+      note: 'H2 signed with the driver role on both sides',
+    },
+    same_key_both_sides: {
+      gate: signedGate(forgedGate(h2a, { name: 'same-key', giver: 'driver-1', giverRole: 'driver', receiver: 'driver-1', receiverRole: 'gate_staff' })),
+      note: 'the driver signs both sides',
+    },
+    other_school_gate_staff: {
+      gate: signedGate(forgedGate(h2a, { name: 'other-school', giver: 'driver-1', giverRole: 'driver', receiver: 'gate-b', receiverRole: 'gate_staff' })),
+      note: "school B's gate phone signs at school A",
+    },
+    unapproved_operator_driver: {
+      gate: signedGate(forgedGate(h2a, { name: 'unapproved', giver: 'driver-x', giverRole: 'driver', receiver: 'gate-a', receiverRole: 'gate_staff' })),
+      note: 'a driver whose operator no school approved',
+    },
+    burned_gate_phone: {
+      gate: signedGate(forgedGate(h2a, { name: 'burned', giver: 'driver-1', giverRole: 'driver', receiver: 'gate-a-old', receiverRole: 'gate_staff' })),
+      note: "gate A's burned old phone",
+    },
+    tampered_root: { gate: tampered, note: 'h2-school-a with one bit of the signed root changed' },
+  };
+  const all = { ...batches, ...forgeries };
+
+  const a2: GateStage = { schoolId: 'school-a', phase: 'H2' };
+  const a3: GateStage = { schoolId: 'school-a', phase: 'H3' };
+  const b2: GateStage = { schoolId: 'school-b', phase: 'H2' };
+  const scenarios: { name: string; note: string; expected: GateStage[]; batches: (keyof typeof batches)[]; missingStops: number; openCases: number }[] = [
+    {
+      name: 'school_a_day',
+      note: 'School A: arrival and afternoon boarding both matched',
+      expected: [a2, a3],
+      batches: ['h2_school_a', 'h3_school_a'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'driver_misses_a_child_at_boarding',
+      note: 'Both sides signed H3 at school A but their roots differ: recorded, not refused',
+      expected: [a2, a3],
+      batches: ['h2_school_a', 'h3_school_a_unticked'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'mismatch_kept_after_a_matching_retry',
+      note: 'An unticked H2 batch, then a matching retry: the stage is covered, the first mismatch is still recorded',
+      expected: [a2],
+      batches: ['h2_school_a_unticked', 'h2_school_a'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'driver_never_returns_the_offer',
+      note: 'Only gate staff signed H3 at school A',
+      expected: [a2, a3],
+      batches: ['h2_school_a', 'h3_school_a_one_sided'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'no_batch_for_a_required_stage',
+      note: 'Nobody signed H3 at school A',
+      expected: [a2, a3],
+      batches: ['h2_school_a'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'demo_day',
+      note: "The examples.json chain: child-4's parent conflict is open and its H4 never happened, so both faults are kept",
+      expected: [a2, b2, a3],
+      batches: ['h2_school_a', 'h2_school_b', 'h3_school_a'],
+      missingStops: 1,
+      openCases: 1,
+    },
+  ];
+
+  const hex = (h: string) => `#"${h}"`;
+  const batchFn = (name: string, b: { gate: SignedGate; note: string }) => {
+    const g = b.gate;
+    const giver = g.giver ? `Some(GiverReturn { message: ${hex(g.giver.message)}, signature: ${hex(g.giver.signature)} })` : 'None';
+    return `/// ${b.note}
+pub fn ${name}() -> GateBatch {
+  GateBatch {
+    offer: ${hex(g.offer)},
+    receiver_signature: ${hex(g.receiverSignature)},
+    giver: ${giver},
+  }
+}`;
+  };
+  const tripFn = (s: (typeof scenarios)[number]) => `/// ${s.note}
+pub fn ${s.name}() -> TripSeal {
+  trip([${s.expected.map(aikenStage).join(', ')}], [${s.batches.map((b) => `${b}()`).join(', ')}], ${s.missingStops}, ${s.openCases})
+}`;
+  const datumFn = (s: (typeof scenarios)[number]) => {
+    const gates = s.batches.map((b) => batches[b]!.gate);
+    const findings = tripSealFindings({
+      expected: s.expected,
+      batches: gates.map((g) => ({ ...g.stage, paired: g.giver !== null, matched: g.matched })),
+      missingStops: s.missingStops,
+      openCases: s.openCases,
+    });
+    const { outcome, faults } = sealOutcome(findings);
+    const faultName = { missing_required: 'MissingRequired', mismatch: 'Mismatch' } as const;
+    const records = gates.map(
+      (g) => `GateRecord { phase: ${g.stage.phase}, receiver_root: ${hex(g.receiverRoot)}, giver_root: ${g.giver ? `Some(${hex(g.giverRoot)})` : 'None'} }`,
+    );
+    return `/// ${outcome}: ${findings.missingRequired} missing, ${findings.mismatches} mismatched (TypeScript rule)
+pub fn ${s.name}_datum() -> SealDatum {
+  SealDatum {
+    trip_ref,
+    day_start,
+    outcome: ${outcome},
+    faults: [${faults.map((f) => faultName[f]).join(', ')}],
+    gates: [
+${records.map((r) => `      ${r},`).join('\n')}
+    ],
+    receipts_root,
+  }
+}
+
+test ${s.name}_seals_as_${outcome.toLowerCase()}() {
+  seal(${s.name}()) == ${s.name}_datum()
+}`;
+  };
+  const forgeryTests = Object.entries(forgeries).map(
+    ([name, b]) => `test refuses_${name}() fail {
+  // ${b.note}
+  seal(trip([${aikenStage(a2)}], [${name}()], 0, 0)).outcome == Complete
+}`,
+  );
+
+  return `// Generated by fixtures/src/build.ts from fixtures/examples.json. Do not edit by hand: run \`npm run fixtures\`.
+// TEST DATA ONLY. The signed gate batches as trip seals, checked against the
+// registry fixture. Each accepted seal's datum was computed with the TypeScript
+// rule (tripSealFindings, sealOutcome), so the validator must agree with it.
+// The school policies, registry hash and receipts root are labelled stand-ins.
+
+use proofpath/registry_fixture.{refs, registry_hash}
+use proofpath/seal.{
+  Complete, Discrepancy, GateBatch, GateRecord, GateStage, GiverReturn, H2, H3,
+  Incomplete, Mismatch, MissingRequired, SealDatum, TripSchool, TripSeal,
+  expected_datum,
+}
+
+pub const trip_id = "${TRIP_ID}"
+
+/// tripRef(trip salt, trip id)
+pub const trip_ref = #"${tripRef(SALT, TRIP_ID)}"
+
+pub const receipts_root = #"${derived(`receipts-root:${TRIP_ID}`, 32)}"
+
+/// ${TRIP_DATE}T00:00:00Z
+pub const day_start = ${SEAL_DAY_START}
+
+/// ${new Date(SEAL_CUTOFF).toISOString()}
+pub const cutoff = ${SEAL_CUTOFF}
+
+pub fn schools() -> List<TripSchool> {
+  [
+${SCHOOLS.map((s) => `    TripSchool { school_id: "${s.id}", policy: #"${derived(`policy:${s.id}`, 28)}" },`).join('\n')}
+  ]
+}
+
+pub fn trip(expected: List<GateStage>, batches: List<GateBatch>, missing_stops: Int, open_cases: Int) -> TripSeal {
+  TripSeal { trip_ref, trip_id, schools: schools(), expected, batches, missing_stops, open_cases, receipts_root }
+}
+
+/// The datum the validator computes for a trip on the fixture day.
+pub fn seal(t: TripSeal) -> SealDatum {
+  expected_datum(t, day_start, cutoff, refs(), registry_hash)
+}
+
+// ---------------------------------------------------------------- signed batches
+
+${Object.entries(all).map(([n, b]) => batchFn(n, b)).join('\n\n')}
+
+// ---------------------------------------------------------------- accepted seals
+
+${scenarios.map(tripFn).join('\n\n')}
+
+${scenarios.map(datumFn).join('\n\n')}
+
+// ---------------------------------------------------------------- refused seals
+
+${forgeryTests.join('\n\n')}
+
+test refuses_a_batch_from_another_trip() fail {
+  seal(TripSeal { ..school_a_day(), trip_id: "trip-demo-2" }).outcome == Complete
+}
+
+test refuses_a_batch_for_a_stage_the_plan_does_not_require() fail {
+  seal(trip([${aikenStage(a2)}], [h3_school_a()], 0, 0)).outcome == Complete
+}
+
+test refuses_a_handover_after_the_cutoff() fail {
+  expected_datum(school_a_day(), day_start, ${at('08:00:00')}, refs(), registry_hash).outcome == Complete
+}
+
+test refuses_the_same_batches_on_the_next_day() fail {
+  expected_datum(school_a_day(), day_start + 86_400_000, cutoff + 86_400_000, refs(), registry_hash).outcome == Complete
+}
 `;
 }
 

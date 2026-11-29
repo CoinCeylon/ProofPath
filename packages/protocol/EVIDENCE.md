@@ -171,6 +171,10 @@ RFC 9162 with BLAKE2b-256: `leaf = H(0x00 ‖ data)`, `node = H(0x01 ‖ left �
 
 Missing required proof → `Incomplete`; otherwise any mismatch → `Discrepancy`; otherwise `Complete`. When both faults occur the outcome is `Incomplete` and both faults are kept in the audit record (`sealOutcome`).
 
+A trip counts as missing a required gate stage when no batch for that stage was signed by both sides. A one-sided batch, where only the offer was signed, counts as missing. Any batch signed by both sides with different observed roots counts as a mismatch, even if a later batch for the same stage matches. Missing stop stages and open cases are added from the coordinator (`tripSealFindings`). The Aiken trip-seal validator applies the same rule (`contracts/aiken/lib/proofpath/seal.ak`).
+
+The seal names a trip by `tripRef = BLAKE2b-256("proofpath/trip-ref/v1" ‖ 0x0A ‖ tripSalt[32] ‖ text(tripId))`, so seals from different days can't be linked.
+
 ## What the coordinator still checks
 
 `verifyStopEvidence`, `verifyGateEvidence` and `verifyReleaseEvidence` check one piece of evidence on its own. The coordinator must also check, against its own state:

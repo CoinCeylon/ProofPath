@@ -12,9 +12,9 @@ use proofpath/registry_read.{
   key_status,
 }
 
-const registry_hash = #"9ae51a7f2214a4a50320ecca508c9e0b5d2301c0ff5bb1ac33080006"
+pub const registry_hash = #"9ae51a7f2214a4a50320ecca508c9e0b5d2301c0ff5bb1ac33080006"
 
-fn refs() -> List<Input> {
+pub fn refs() -> List<Input> {
   [
     Input {
       output_reference: OutputReference {

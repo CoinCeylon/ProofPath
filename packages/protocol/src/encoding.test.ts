@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toHex } from './bytes.js';
 import { ByteWriter } from './encoding.js';
-import { sealOutcome } from './seal.js';
+import { sealOutcome, tripRef, tripSealFindings } from './seal.js';
 
 describe('byte writer', () => {
   it('writes big-endian integers and length prefixes', () => {
@@ -38,5 +38,39 @@ describe('seal outcome', () => {
       outcome: 'Incomplete',
       faults: ['missing_required', 'mismatch'],
     });
+  });
+});
+
+describe('trip seal findings', () => {
+  const a2 = { schoolId: 'school-a', phase: 'H2' as const };
+  const a3 = { schoolId: 'school-a', phase: 'H3' as const };
+
+  it('counts a required stage with only a one-sided batch as missing', () => {
+    const f = tripSealFindings({
+      expected: [a2, a3],
+      batches: [
+        { ...a2, paired: true, matched: true },
+        { ...a3, paired: false, matched: false },
+      ],
+      missingStops: 0,
+      openCases: 0,
+    });
+    expect(f).toEqual({ missingRequired: 1, mismatches: 0 });
+  });
+
+  it('adds differing roots to open cases, and missing stops to missing gates', () => {
+    const f = tripSealFindings({ expected: [a2], batches: [{ ...a2, paired: true, matched: false }], missingStops: 2, openCases: 1 });
+    expect(f).toEqual({ missingRequired: 2, mismatches: 2 });
+  });
+
+  it('refuses a batch for a stage the plan does not require', () => {
+    expect(() => tripSealFindings({ expected: [a2], batches: [{ ...a3, paired: true, matched: true }], missingStops: 0, openCases: 0 })).toThrow();
+  });
+
+  it('names a trip by its salt, so the same id on another day is unlinkable', () => {
+    const salt1 = '11'.repeat(32);
+    const salt2 = '22'.repeat(32);
+    expect(tripRef(salt1, 'trip-demo-1')).toMatch(/^[0-9a-f]{64}$/);
+    expect(tripRef(salt1, 'trip-demo-1')).not.toBe(tripRef(salt2, 'trip-demo-1'));
   });
 });

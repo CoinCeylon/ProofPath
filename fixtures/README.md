@@ -12,6 +12,7 @@ One source of test data for every lane. The coordinator seed, the web pages and 
 | `keys.json` | Test public and secret keys for every actor, every credential issuer (operators and schools) and the registry-only devices, so pages and scripts can sign as them | Web pages, demo scripts |
 | `examples.json` | Ten signed handovers with their expected outcome | Coordinator tests, web pages, contract tests |
 | `registry.json` | The credential registry on the trip day: issuers, credentials, school approvals, and nine key checks with their expected result | Registry adapter, coordinator key checks, Aiken registry tests |
+| `../contracts/aiken/lib/proofpath/registry_fixture.ak`, `seal_fixture.ak` | The registry as reference inputs, and the signed gate batches as trip seals: six accepted seals with their datum from the TypeScript rule, and the forgeries the validator must refuse | Aiken registry and trip-seal tests |
 
 ## The signed examples
 
