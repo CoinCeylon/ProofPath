@@ -22,6 +22,7 @@ import { GatePage } from './GatePage.js';
 import { GuardianPage } from './GuardianPage.js';
 import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
+import { RecordsPage } from './RecordsPage.js';
 
 // The QR handover test page signs with the fixture TEST keys, so it is only
 // built into development builds. In a production build this is null and the
@@ -30,7 +31,7 @@ const HandoverTest = import.meta.env.DEV
   ? lazy(() => import('./HandoverTest.js').then((m) => ({ default: m.HandoverTest })))
   : null;
 
-type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer';
+type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer' | 'records';
 
 const ROLE_LABELS: Readonly<Record<Role, string>> = {
   guardian: 'Guardian',
@@ -48,6 +49,7 @@ function parseRoute(hash: string): RouteKey {
   if (clean === 'handover') return 'handover';
   if (clean === 'enrol') return 'enrol';
   if (clean === 'issuer') return 'issuer';
+  if (clean === 'records') return 'records';
   if ((ROLES as readonly string[]).includes(clean)) return clean as Role;
   return 'guardian';
 }
@@ -243,6 +245,13 @@ export function App() {
         </button>
         <button
           type="button"
+          className={route === 'records' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('records')}
+        >
+          My Records
+        </button>
+        <button
+          type="button"
           className={route === 'checks' ? 'nav-btn active' : 'nav-btn'}
           onClick={() => navigate('checks')}
         >
@@ -291,6 +300,8 @@ export function App() {
           ) : (
             <section className="card">The QR handover test page is only available in development builds.</section>
           )
+        ) : route === 'records' ? (
+          <RecordsPage actor={currentActor} />
         ) : route === 'issuer' ? (
           <>
             {!currentActor && (
