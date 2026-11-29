@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
 import { useActiveSigner } from './device/session.js';
+import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
+import { describeGateResult } from './gate/gateApi.js';
+import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
@@ -14,7 +17,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //     the guardian, then scans the guardian's return.
 //   - H4 home stop: the driver GIVES, so scans the guardian's offer QR and
 //     shows a signed return.
-//   - H2/H3 at the school gate are batch handovers (the gate checklist).
+//   - H2 school arrival and H3 afternoon boarding: the gate checklist for
+//     each school, signed as a batch with the gate staff.
 
 function holderPill(c: ChildPlan) {
   return <span className={`holder-pill holder-${c.currentHolder}`}>Holder: {c.currentHolder}</span>;
@@ -57,7 +61,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
     const key = p.guardianIds[0] ?? 'unknown';
     families.set(key, [...(families.get(key) ?? []), p]);
   }
-  const atSchoolOrGate = plans.filter((p) => !needsH1(p) && !needsH4(p));
+  const riderName = (id: string) => plans.find((p) => p.riderId === id)?.displayName ?? id;
 
   return (
     <section className="card">
@@ -76,32 +80,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
       </div>
 
       <div className="check-list">
-        <div className="check-row">
-          <div className="check-top">
-            <strong>Duty</strong>
-            <span className={`badge ${duty.onDuty ? 'badge-pass' : 'badge-idle'}`}>{duty.onDuty ? 'ON DUTY' : 'OFF DUTY'}</span>
-          </div>
-          {duty.onDuty ? (
-            <>
-              <p className="muted">
-                Screen awake: <strong>{duty.wake}</strong> · Alarm sound: <strong>{duty.audioReady ? 'ready' : 'off'}</strong>
-              </p>
-              <div className="trip-actions">
-                <button type="button" onClick={duty.alarm} disabled={!duty.audioReady}>
-                  Test alarm
-                </button>
-                <button type="button" onClick={duty.stop}>
-                  End duty
-                </button>
-              </div>
-            </>
-          ) : (
-            <button type="button" onClick={() => void duty.start()}>
-              Start duty
-            </button>
-          )}
-          {duty.error && <p className="state-box state-error">{duty.error}</p>}
-        </div>
+        <DutyCard duty={duty} />
 
         {!signer && (
           <div className="check-row">
@@ -178,21 +157,23 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
           );
         })}
 
-        {atSchoolOrGate.length > 0 && (
-          <div className="check-row">
-            <strong>Between home stops</strong>
-            <p className="muted">
-              H2 (school arrival) and H3 (afternoon boarding) are signed as a batch with gate staff on the gate checklist.
-            </p>
-            <ul className="phase-list">
-              {atSchoolOrGate.map((k) => (
-                <li key={k.riderId}>
-                  {k.displayName}: holder {k.currentHolder}, last {k.lastEventKind ?? 'none'}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        {signer &&
+          trip.schoolIds.map((schoolId) => (
+            <SchoolGate
+              key={schoolId}
+              actor={actor}
+              signer={signer}
+              role="driver"
+              tripId={trip.id}
+              schoolId={schoolId}
+              schoolName={schoolName.get(schoolId) ?? schoolId}
+              plans={plans}
+              onDone={(r) => {
+                setNotice(describeGateResult(r, riderName));
+                void reload();
+              }}
+            />
+          ))}
       </div>
     </section>
   );
