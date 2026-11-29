@@ -1,14 +1,18 @@
-import type { GateEvidence } from '@proofpath/protocol';
+import { verifyGateEvidence, type GateEvidence } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import { actorHeaders } from '../device/enrolment.js';
 import { request } from '../handover/coordinator.js';
 import { CoordinatorError } from '../registryApi.js';
+import { keepWitness, markWitness } from '../witness/witnessStore.js';
 
 // POST /api/gate-claims: the coordinator checks both signed roots, both
 // lists and the giver's parent map, then moves only the children BOTH phones
 // ticked whose exact parent receipt it already holds. Children ticked by only
 // one phone keep their holder and get a mismatch case. Sending the same
 // evidence twice gives the same result.
+//
+// Before sending, this phone keeps its own copy of the signed batch (see
+// witness/witnessStore.ts), so the evidence survives a failed send.
 
 export interface GateClaimResult {
   claimId: string;
@@ -23,19 +27,39 @@ export interface GateClaimResult {
   idempotentReplay: boolean;
 }
 
-export function submitGateClaim(actor: Actor, evidence: GateEvidence): Promise<GateClaimResult> {
-  return request<GateClaimResult>('/api/gate-claims', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...actorHeaders(actor) },
-    body: JSON.stringify({ evidence }),
-  });
+export async function submitGateClaim(actor: Actor, evidence: GateEvidence): Promise<GateClaimResult> {
+  const id = verifyGateEvidence(evidence).receipt;
+  if (id) {
+    // Storage problems must never block the handover itself.
+    await keepWitness({
+      id,
+      kind: 'gate',
+      event: evidence.offer.scope.phase,
+      tripId: evidence.offer.scope.tripId,
+      myRole: actor.role === evidence.offer.receiverRole ? 'receiver' : 'giver',
+      actorId: actor.id,
+      evidence,
+    }).catch(() => undefined);
+  }
+  try {
+    const result = await request<GateClaimResult>('/api/gate-claims', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...actorHeaders(actor) },
+      body: JSON.stringify({ evidence }),
+    });
+    if (id) await markWitness(id, { committedAt: new Date().toISOString() }).catch(() => undefined);
+    return result;
+  } catch (e) {
+    if (id) await markWitness(id, { error: explainGateError(e) }).catch(() => undefined);
+    throw e;
+  }
 }
 
 export function explainGateError(e: unknown): string {
   if (!(e instanceof CoordinatorError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case 'expired_offer':
-      return 'The gate offer expired before the coordinator received it, so nobody moved. Make a new offer.';
+      return 'The gate offer expired before the coordinator received it, so nobody moved. This phone kept the signed batch (My Records). Make a new offer.';
     case 'roster_mismatch':
       return "The batch roster does not match the coordinator's list of children for this school.";
     case 'school_scope_mismatch':
