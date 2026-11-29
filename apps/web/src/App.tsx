@@ -18,6 +18,7 @@ import {
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
+import { GatePage } from './GatePage.js';
 import { GuardianPage } from './GuardianPage.js';
 import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
@@ -184,8 +185,8 @@ export function App() {
   }, [currentActor, selectedTripId]);
 
   useEffect(() => {
-    // Guardian and driver pages load their own trip plans.
-    if (currentActor && currentActor.role === route && route !== 'guardian' && route !== 'driver') {
+    // Guardian, driver and gate staff pages load their own trip plans.
+    if (currentActor && currentActor.role === route && !['guardian', 'driver', 'gate_staff'].includes(route)) {
       void loadRoleRoster();
     }
   }, [route, currentActor, loadRoleRoster]);
@@ -338,6 +339,8 @@ export function App() {
           <GuardianPage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
         ) : route === 'driver' ? (
           <DriverPage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
+        ) : route === 'gate_staff' ? (
+          <GatePage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
         ) : (
           <RoleRosterView
             role={route}
