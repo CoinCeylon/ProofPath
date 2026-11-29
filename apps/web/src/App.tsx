@@ -16,7 +16,9 @@ import {
   type ScopedTripSummary,
 } from './api.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
+import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
+import { GuardianPage } from './GuardianPage.js';
 import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
 
@@ -182,7 +184,8 @@ export function App() {
   }, [currentActor, selectedTripId]);
 
   useEffect(() => {
-    if (currentActor && currentActor.role === route) {
+    // Guardian and driver pages load their own trip plans.
+    if (currentActor && currentActor.role === route && route !== 'guardian' && route !== 'driver') {
       void loadRoleRoster();
     }
   }, [route, currentActor, loadRoleRoster]);
@@ -331,6 +334,10 @@ export function App() {
                   ))}
             </div>
           </section>
+        ) : route === 'guardian' ? (
+          <GuardianPage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
+        ) : route === 'driver' ? (
+          <DriverPage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
         ) : (
           <RoleRosterView
             role={route}
