@@ -12,6 +12,7 @@ import type { DeviceSigner } from '../device/deviceKey.js';
 import { fingerprint } from '../device/session.js';
 import { useSecondsUntil } from '../enrol/KeySteps.js';
 import { DevCopyCode, DevPasteCode } from '../handover/DevCodeTools.js';
+import { useHold } from '../handover/useHold.js';
 import { QrCode } from '../qr/QrCode.js';
 import { QrScanner } from '../qr/QrScanner.js';
 import { describeGateResult, explainGateError, submitGateClaim, type GateClaimResult } from './gateApi.js';
@@ -20,11 +21,16 @@ import { gateRoles, makeGateReturn, type GatePhase, type SignedGateReturn } from
 import { RiderTicks, type TickRider } from './RiderTicks.js';
 
 // The GIVER's side of a gate batch (the driver at H2, gate staff at H3):
-// 1. scan the receiver's offer code and list code; check the scope, the
-//    window, and that the list is exactly what the receiver signed;
+// 1. scan the receiver's offer code and list code; check the scope (including
+//    the plan version of this batch), the window, and that the list is exactly
+//    what the receiver signed;
 // 2. tick the children this phone actually hands over (only children it holds
-//    can be ticked) and sign, binding each child's exact parent receipt;
+//    on this plan version can be ticked) and sign, binding each child's exact
+//    parent receipt; then check the whole batch on this phone, and if it
+//    fails, show no codes at all;
 // 3. show the return code and list code, and send the batch to the coordinator.
+//    The codes stay on screen, and the page does not refresh, until the giver
+//    taps Finish, so the receiver can always scan them and keep the batch.
 // Only children BOTH phones ticked move. The rest keep their holder.
 
 type Status =
@@ -40,11 +46,13 @@ export function GateGiverPanel({
   phase,
   tripId,
   schoolId,
+  planVersion,
   riders,
   parentFor,
   defaultTicked,
   riderName,
   onDone,
+  onHold,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -52,6 +60,8 @@ export function GateGiverPanel({
   phase: GatePhase;
   tripId: string;
   schoolId: string;
+  /** The plan version this batch is for; the receiver's offer must be signed for the same version. */
+  planVersion: number;
   /** Every child at this school on this trip; children this phone does not hold are disabled. */
   riders: TickRider[];
   /** The receipt that made this phone's side the child's holder, or null. */
@@ -59,6 +69,8 @@ export function GateGiverPanel({
   defaultTicked: Hex[];
   riderName: (riderId: string) => string;
   onDone: (result: GateClaimResult) => void;
+  /** Called with true while the return codes are on screen, and false when they are finished. */
+  onHold?: (on: boolean) => void;
 }) {
   const roster = riders.map((r) => r.ref);
   const nameOf = (ref: Hex) => riders.find((r) => r.ref === ref)?.name ?? `${ref.slice(0, 8)}…`;
@@ -71,6 +83,7 @@ export function GateGiverPanel({
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const ready = offer !== null && receiverObserved !== null;
   const secondsLeft = useSecondsUntil(ready && !signed ? offer.offer.expiresAt : 0);
+  useHold(onHold, signed !== null);
 
   function startOver() {
     setOffer(null);
@@ -79,6 +92,16 @@ export function GateGiverPanel({
     setNote(null);
     setStatus({ kind: 'idle' });
     setScanning(true);
+  }
+
+  /** The other phone has scanned both codes: close them and let the page refresh. */
+  function finish() {
+    setOffer(null);
+    setReceiverObserved(null);
+    setSigned(null);
+    setNote(null);
+    setStatus({ kind: 'idle' });
+    setScanning(false);
   }
 
   function onScan(text: string): boolean {
@@ -102,6 +125,12 @@ export function GateGiverPanel({
         const o = qr.offer;
         if (o.scope.tripId !== tripId || o.scope.schoolId !== schoolId || o.scope.phase !== phase) {
           setNote(`That offer is for ${o.scope.phase} at ${o.scope.schoolId}; this step is ${phase} at ${schoolId}.`);
+          return false;
+        }
+        if (o.scope.planVersion !== planVersion) {
+          setNote(
+            `That offer is for plan v${o.scope.planVersion}, but this batch is plan v${planVersion}. Scan it into the plan v${o.scope.planVersion} batch.`,
+          );
           return false;
         }
         if (o.giverRole !== gateRoles(phase).giverRole || o.receiverKey === signer.publicKey) {
@@ -155,7 +184,6 @@ export function GateGiverPanel({
       parents.push({ childRef: ref, parentReceipt: parent });
     }
     const ret = makeGateReturn(signer, offer.offer, roster, observed, parents);
-    setSigned(ret);
     const evidence = {
       offer: offer.offer,
       receiverSignature: offer.signature,
@@ -166,11 +194,16 @@ export function GateGiverPanel({
       giverObserved: observed,
       parents,
     };
+    // Check the whole signed batch on this phone BEFORE showing any code.
     const verdict = verifyGateEvidence(evidence);
     if (!verdict.ok) {
-      setStatus({ kind: 'error', message: `The batch did not check out: ${verdict.errors.join(', ')}` });
+      setStatus({
+        kind: 'error',
+        message: `The batch did not check out on this phone (${verdict.errors.join(', ')}), so no codes were made. Ask for a new offer.`,
+      });
       return;
     }
+    setSigned(ret);
     setStatus({ kind: 'committing' });
     try {
       const result = await submitGateClaim(actor, evidence);
@@ -236,7 +269,9 @@ export function GateGiverPanel({
 
       {signed && (
         <>
-          <p className="muted">Show both codes to the other phone. They do not expire.</p>
+          <p className="muted">
+            Show both codes to the other phone. They do not expire, and they stay here until you tap Finish.
+          </p>
           <p>
             <strong>1. Return code</strong>
           </p>
@@ -255,10 +290,17 @@ export function GateGiverPanel({
       {status.kind === 'error' && (
         <>
           <p className="state-box state-error">{status.message}</p>
-          <button type="button" onClick={startOver}>
-            Scan a new offer
-          </button>
+          {!signed && (
+            <button type="button" onClick={startOver}>
+              Scan a new offer
+            </button>
+          )}
         </>
+      )}
+      {signed && status.kind !== 'committing' && (
+        <button type="button" onClick={finish}>
+          Finish: the other phone has scanned both codes
+        </button>
       )}
     </div>
   );

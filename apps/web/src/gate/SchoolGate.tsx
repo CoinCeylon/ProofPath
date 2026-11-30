@@ -15,11 +15,22 @@ import type { TickRider } from './RiderTicks.js';
 //
 // The batch roster is every child of this school on the trip. Each phone
 // ticks only what it sees; only children both phones tick will move.
+//
+// A batch is signed for ONE plan version, and the coordinator moves a child
+// only if the child is on that version. So children are split into one batch
+// per plan version: usually just one, but if a child's plan changed (for
+// example a collector was added), that child gets a batch of its own version
+// and is never ticked in another version's batch.
 
 /** On the van after morning boarding: ready to hand over at the gate (H2). */
 const onVanAfterH1 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H1' && c.expectedStages.includes('H2');
 /** At school after arrival: ready to board in the afternoon (H3). */
 const atSchoolAfterH2 = (c: ChildPlan) => c.currentHolder === 'school' && c.lastEventKind === 'H2' && c.expectedStages.includes('H3');
+
+/** The distinct plan versions among these children, lowest first. */
+function versionsOf(list: ChildPlan[]): number[] {
+  return [...new Set(list.map((k) => k.planVersion))].sort((a, b) => a - b);
+}
 
 export function SchoolGate({
   actor,
@@ -30,6 +41,7 @@ export function SchoolGate({
   schoolName,
   plans,
   onDone,
+  onHold,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -39,10 +51,11 @@ export function SchoolGate({
   schoolName: string;
   plans: ChildPlan[];
   onDone: (result: GateClaimResult) => void;
+  /** Holds the page while a batch panel, named by key, is still open (see useTripPlans). */
+  onHold?: (key: string, on: boolean) => void;
 }) {
   const kids = plans.filter((p) => p.schoolId === schoolId);
-  const first = kids[0];
-  if (!first) return null;
+  if (kids.length === 0) return null;
 
   const arriving = kids.filter(onVanAfterH1);
   const boarding = kids.filter(atSchoolAfterH2);
@@ -50,14 +63,20 @@ export function SchoolGate({
   const base = (k: ChildPlan): TickRider => ({
     ref: k.saltedRef,
     name: k.displayName,
-    note: `with ${k.lastHolderActorId ?? k.currentHolder}, last ${k.lastEventKind ?? 'none'}`,
+    note: `with ${k.lastHolderActorId ?? k.currentHolder}, last ${k.lastEventKind ?? 'none'}, plan v${k.planVersion}`,
   });
-  const parentWhen = (ok: (c: ChildPlan) => boolean) => (ref: Hex) => {
+  const parentWhen = (ok: (c: ChildPlan) => boolean, v: number) => (ref: Hex) => {
     const k = kids.find((c) => c.saltedRef === ref);
-    return k && ok(k) ? k.lastReceiptHash : null;
+    return k && k.planVersion === v && ok(k) ? k.lastReceiptHash : null;
   };
   const common = { actor, signer, tripId, schoolId, riderName, onDone };
-  const keyOf = (phase: string, list: ChildPlan[]) => `${phase}-${schoolId}-${list.map((k) => k.riderId).join()}`;
+  const batchKey = (phase: string, v: number) => `gate-${phase}-${schoolId}-v${v}`;
+  const holdFor = (key: string) => (on: boolean) => onHold?.(key, on);
+  const keyOf = (phase: string, v: number, list: ChildPlan[]) =>
+    `${batchKey(phase, v)}-${list.map((k) => k.riderId).join()}`;
+  const titleOf = (text: string, v: number, versions: number[]) => (versions.length > 1 ? `${text} (plan v${v})` : text);
+  const arrivingVersions = versionsOf(arriving);
+  const boardingVersions = versionsOf(boarding);
 
   return (
     <div className="check-row">
@@ -68,51 +87,63 @@ export function SchoolGate({
         <p className="muted">Nothing to sign at this gate right now.</p>
       )}
 
-      {arriving.length > 0 &&
-        (role === 'driver' ? (
+      {arrivingVersions.map((v) => {
+        const these = arriving.filter((k) => k.planVersion === v);
+        const ready = (k: ChildPlan) => k.planVersion === v && onVanAfterH1(k);
+        return role === 'driver' ? (
           <GateGiverPanel
-            key={keyOf('H2', arriving)}
+            key={keyOf('H2', v, these)}
             {...common}
-            title="H2 · School arrival: scan the gate staff's offer"
+            title={titleOf("H2 · School arrival: scan the gate staff's offer", v, arrivingVersions)}
             phase="H2"
-            riders={kids.map((k) => ({ ...base(k), disabled: !onVanAfterH1(k) }))}
-            parentFor={parentWhen(onVanAfterH1)}
-            defaultTicked={arriving.map((k) => k.saltedRef)}
+            planVersion={v}
+            riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
+            parentFor={parentWhen(onVanAfterH1, v)}
+            defaultTicked={these.map((k) => k.saltedRef)}
+            onHold={holdFor(batchKey('H2', v))}
           />
         ) : (
           <GateReceiverPanel
-            key={keyOf('H2', arriving)}
+            key={keyOf('H2', v, these)}
             {...common}
-            title="H2 · School arrival: tick who you see, then show the driver"
+            title={titleOf('H2 · School arrival: tick who you see, then show the driver', v, arrivingVersions)}
             phase="H2"
-            planVersion={first.planVersion}
-            riders={kids.map(base)}
-            defaultTicked={arriving.map((k) => k.saltedRef)}
+            planVersion={v}
+            riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}
+            defaultTicked={these.map((k) => k.saltedRef)}
+            onHold={holdFor(batchKey('H2', v))}
           />
-        ))}
+        );
+      })}
 
-      {boarding.length > 0 &&
-        (role === 'gate_staff' ? (
+      {boardingVersions.map((v) => {
+        const these = boarding.filter((k) => k.planVersion === v);
+        const ready = (k: ChildPlan) => k.planVersion === v && atSchoolAfterH2(k);
+        return role === 'gate_staff' ? (
           <GateGiverPanel
-            key={keyOf('H3', boarding)}
+            key={keyOf('H3', v, these)}
             {...common}
-            title="H3 · Afternoon boarding: scan the driver's offer"
+            title={titleOf("H3 · Afternoon boarding: scan the driver's offer", v, boardingVersions)}
             phase="H3"
-            riders={kids.map((k) => ({ ...base(k), disabled: !atSchoolAfterH2(k) }))}
-            parentFor={parentWhen(atSchoolAfterH2)}
-            defaultTicked={boarding.map((k) => k.saltedRef)}
+            planVersion={v}
+            riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
+            parentFor={parentWhen(atSchoolAfterH2, v)}
+            defaultTicked={these.map((k) => k.saltedRef)}
+            onHold={holdFor(batchKey('H3', v))}
           />
         ) : (
           <GateReceiverPanel
-            key={keyOf('H3', boarding)}
+            key={keyOf('H3', v, these)}
             {...common}
-            title="H3 · Afternoon boarding: tick who boards, then show the gate staff"
+            title={titleOf('H3 · Afternoon boarding: tick who boards, then show the gate staff', v, boardingVersions)}
             phase="H3"
-            planVersion={first.planVersion}
-            riders={kids.map(base)}
-            defaultTicked={boarding.map((k) => k.saltedRef)}
+            planVersion={v}
+            riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}
+            defaultTicked={these.map((k) => k.saltedRef)}
+            onHold={holdFor(batchKey('H3', v))}
           />
-        ))}
+        );
+      })}
     </div>
   );
 }
