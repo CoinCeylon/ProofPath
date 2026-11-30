@@ -71,22 +71,33 @@ export async function keepWitness(record: NewWitness): Promise<void> {
   changed();
 }
 
-/** Records what the coordinator said about a kept pair. */
-export async function markWitness(id: string, outcome: { committedAt: string } | { error: string }): Promise<void> {
+/**
+ * Records what the coordinator said about a kept pair. committedAt is the
+ * coordinator's own time for the commit, or null when it could not be read
+ * (the pair is still marked committed; the phone's clock is never used).
+ */
+export async function markWitness(
+  id: string,
+  outcome: { committedAt: string | null } | { error: string },
+): Promise<void> {
   const rec = await getWitness(id);
   if (!rec) return;
-  const next: WitnessRecord =
-    'committedAt' in outcome
-      ? { ...rec, status: 'committed', committedAt: outcome.committedAt }
-      : rec.status === 'committed'
-        ? rec
-        : { ...rec, lastError: outcome.error };
+  let next: WitnessRecord;
+  if ('committedAt' in outcome) {
+    next = { ...rec, status: 'committed' };
+    if (outcome.committedAt !== null) next.committedAt = outcome.committedAt;
+  } else {
+    next = rec.status === 'committed' ? rec : { ...rec, lastError: outcome.error };
+  }
   await run('readwrite', (s) => s.put(next));
   changed();
 }
 
-/** Every kept pair on this phone, newest first. */
-export async function listWitnesses(): Promise<WitnessRecord[]> {
+/**
+ * The kept pairs signed by ONE account on this phone, newest first. A shared
+ * phone can hold pairs for several accounts; each account sees only its own.
+ */
+export async function listWitnesses(actorId: string): Promise<WitnessRecord[]> {
   const all = (await run<WitnessRecord[]>('readonly', (s) => s.getAll())) ?? [];
-  return all.sort((a, b) => b.savedAt - a.savedAt);
+  return all.filter((r) => r.actorId === actorId).sort((a, b) => b.savedAt - a.savedAt);
 }
