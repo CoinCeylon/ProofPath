@@ -46,6 +46,31 @@ export interface CollectorAuthorization {
   authorizedAt: string;
 }
 
+export type PlanChangeKind =
+  | 'gate_pickup'
+  | 'home_collector'
+  | 'direct_dropoff'
+  | 'self_release'
+  | 'confirmed_absence'
+  | 'schedule_edit';
+
+export type PassLocation = 'school_gate' | 'home_stop';
+
+export type PassLifecycleStatus =
+  | 'awaiting_guardian_approval'
+  | 'pending'
+  | 'ready'
+  | 'stale'
+  | 'used';
+
+export interface SelfReleasePermission {
+  planVersion: number;
+  guardianActorId: string;
+  guardianKeyHex: string;
+  signatureHex: string;
+  signedAt: string;
+}
+
 export interface Rider {
   id: string;
   saltedRef: string;
@@ -63,6 +88,10 @@ export interface Rider {
   lastHolderActorId?: string | undefined;
   /** Active collector designation for the current planVersion, if any. */
   authorizedCollector?: CollectorAuthorization | undefined;
+  /** Most recent signed plan change kind applied to this rider. */
+  planChangeKind?: PlanChangeKind | undefined;
+  /** Explicit guardian-signed self-release permission for the current planVersion. */
+  selfReleasePermission?: SelfReleasePermission | undefined;
 }
 
 export interface Trip {
@@ -74,6 +103,9 @@ export interface Trip {
   schoolIds: string[];
   salt: string;
   status: 'open' | 'closed';
+  closedAt?: string | undefined;
+  closedByDriverKeyHex?: string | undefined;
+  closeSignatureHex?: string | undefined;
   riders: Rider[];
 }
 
@@ -151,6 +183,172 @@ export interface PendingGateParent {
   createdAt: string;
 }
 
+/** Append-only reviewer-signed resolution attached to a safeguarding case (Invariant I6). */
+export interface CaseResolutionRecord {
+  resolutionId: string;
+  caseId: string;
+  tripId: string;
+  schoolId: string;
+  riderId: string | null;
+  resolvedHolder: Holder;
+  resolutionSummary: string;
+  reviewerActorId: string;
+  reviewerKeyHex: string;
+  reviewerSignatureHex: string;
+  visibleToGuardian: true;
+  resolvedAt: string;
+  recordedAt: string;
+}
+
+/** Append-only signed plan edit record. */
+export interface PlanEditRecord {
+  id: string;
+  tripId: string;
+  riderIds: string[];
+  fromVersion: number;
+  toVersion: number;
+  changeKind: PlanChangeKind;
+  stopId?: string | undefined;
+  collectorActorId?: string | undefined;
+  collectorKeyHex?: string | undefined;
+  note?: string | undefined;
+  signedByActorId: string;
+  signerRole: Role;
+  signerPublicKeyHex: string;
+  signatureHex: string;
+  signedAt: string;
+  recordedAt: string;
+}
+
+/** Web Push subscription registered by an actor's PWA. */
+export interface PushSubscriptionRecord {
+  id: string;
+  actorId: string;
+  role: Role;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  deviceLabel?: string | undefined;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Recorded delivery attempt for a routine, critical or escalated alert. */
+export interface AlertDeliveryRecord {
+  channel: 'web_push' | 'sms' | 'duty_alarm' | 'simulated_call';
+  recipientActorId: string;
+  urgency: 'normal' | 'high';
+  ttlSeconds?: number | undefined;
+  status: 'sent' | 'simulated' | 'failed';
+  mode: 'live' | 'mock';
+  sentAt: string;
+  note?: string | undefined;
+}
+
+/** Tier 1 (routine), Tier 2 (critical) or Tier 3 (escalated) custody alert. */
+export interface CustodyAlert {
+  id: string;
+  tripId: string;
+  schoolIds: string[];
+  riderIds: string[];
+  tier: 1 | 2 | 3;
+  kind: 'routine_handover' | 'missed_window' | 'gate_mismatch' | 'parent_conflict' | 'sweep_failure';
+  event?: EventKind | undefined;
+  status: 'delivered' | 'open' | 'acknowledged' | 'escalated';
+  dutyAlarm: boolean;
+  summary: string;
+  caseId?: string | undefined;
+  targetActorIds: string[];
+  holderActorIds?: string[] | undefined;
+  expectedReceiverActorIds?: string[] | undefined;
+  guardianActorIds: string[];
+  ackToken?: string | undefined;
+  ackUrl?: string | undefined;
+  ackExpiresAtMs?: number | undefined;
+  ackUsed?: boolean | undefined;
+  acknowledgedAt?: string | undefined;
+  acknowledgedBy?: string | undefined;
+  acknowledgedChannel?: 'in_app' | 'sms_link' | undefined;
+  escalationDueAtMs?: number | undefined;
+  escalationCancelled?: boolean | undefined;
+  escalatedAt?: string | undefined;
+  nextContactPhone?: string | undefined;
+  deliveries: AlertDeliveryRecord[];
+  createdAt: string;
+}
+
+/** Server-side watchdog window monitoring an expected handover deadline. */
+export interface WatchdogWindow {
+  id: string;
+  tripId: string;
+  phase: Phase;
+  schoolId?: string | undefined;
+  deadlineAtMs: number;
+  nextContactPhone?: string | undefined;
+  triggered: boolean;
+}
+
+/** Single-use collector invite created by a guardian (delivered as a URL fragment). */
+export interface CollectorInvite {
+  token: string;
+  tripId: string;
+  riderIds: string[];
+  location: PassLocation;
+  stopId: string;
+  collectorName: string;
+  collectorActorId: string;
+  createdByGuardianId: string;
+  createdAt: string;
+  expiresAtMs: number;
+  status: 'open' | 'claimed' | 'expired';
+  claimedAt?: string | undefined;
+  claimedPassId?: string | undefined;
+}
+
+/** Bound one-time collector pass lifecycle record. */
+export interface CollectorPassRecord {
+  passId: string;
+  inviteToken: string;
+  tripId: string;
+  riderIds: string[];
+  location: PassLocation;
+  stopId: string;
+  planVersion: number;
+  collectorActorId: string;
+  collectorName: string;
+  collectorKeyHex: string;
+  collectorKeyFingerprint: string;
+  passCommitmentHex: string;
+  guardianActorId: string;
+  guardianKeyHex?: string | undefined;
+  guardianSignatureHex?: string | undefined;
+  status: PassLifecycleStatus;
+  tagHex?: string | undefined;
+  proofHash?: string | undefined;
+  preparedSpendPayload?: string | undefined;
+  redeemedReceipt?: string | undefined;
+  redeemedNonce?: string | undefined;
+  createdAt: string;
+  approvedAt?: string | undefined;
+  readyAt?: string | undefined;
+  usedAt?: string | undefined;
+}
+
+/** Prepared Midnight one-time tag spend job queued atomically upon signed pickup. */
+export interface PreparedSpendJob {
+  jobId: string;
+  idempotencyKey: string;
+  passId: string;
+  tripId: string;
+  planVersion: number;
+  tagHex: string;
+  preparedSpendPayload: string;
+  pickupReceiptHash: string;
+  status: 'queued' | 'submitted' | 'confirmed';
+  txHash?: string | undefined;
+  queuedAt: string;
+}
+
 /** Safeguard discrepancy / conflict case opened automatically or from mismatched witness claims. */
 export interface CustodyCase {
   id: string;
@@ -159,7 +357,7 @@ export interface CustodyCase {
   riderId: string | null;
   childRef: string | null;
   phase: EventKind;
-  kind: 'gate_mismatch' | 'parent_conflict' | 'claim_dispute';
+  kind: 'gate_mismatch' | 'parent_conflict' | 'claim_dispute' | 'sweep_blocked';
   status: 'open' | 'resolved';
   observedBy?: 'giver' | 'receiver' | 'both' | undefined;
   batchReceipt: string;
@@ -173,6 +371,7 @@ export interface CustodyCase {
   currentRiderReceipt?: string | null | undefined;
   summary: string;
   createdAt: string;
+  resolution?: CaseResolutionRecord | undefined;
 }
 
 export interface StoreState {
@@ -188,6 +387,15 @@ export interface StoreState {
   gateClaims?: CommittedGateRecord[] | undefined;
   pendingGateParents?: PendingGateParent[] | undefined;
   cases?: CustodyCase[] | undefined;
+  caseResolutions?: CaseResolutionRecord[] | undefined;
+  planEdits?: PlanEditRecord[] | undefined;
+  pushSubscriptions?: PushSubscriptionRecord[] | undefined;
+  alerts?: CustodyAlert[] | undefined;
+  watchdogWindows?: WatchdogWindow[] | undefined;
+  collectorInvites?: CollectorInvite[] | undefined;
+  collectorPasses?: CollectorPassRecord[] | undefined;
+  usedPassTags?: string[] | undefined;
+  preparedSpends?: PreparedSpendJob[] | undefined;
   usedNonces?: string[] | undefined;
 }
 
