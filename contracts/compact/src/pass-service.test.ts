@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { describeCompiled } from './compiled.js';
 import {
   generateKeyPair,
   randomBytes,
@@ -14,7 +15,6 @@ import {
 // The pass proof service on the local chain (the compiled contract in memory).
 // Needs `npm run compact:compile -- --skip-zk` first (the output is git-ignored).
 
-const compiled = existsSync(new URL('../managed/collector/contract/index.js', import.meta.url));
 const examples = JSON.parse(readFileSync(new URL('../../../fixtures/examples.json', import.meta.url), 'utf8')) as {
   tripId: string;
   children: Record<string, string>;
@@ -26,7 +26,7 @@ const CHILD_4 = examples.children['child-4'] as string;
 const COORDINATOR = new Uint8Array(32).fill(0xc0);
 const RECEIPT = 'ab'.repeat(32);
 
-describe.skipIf(!compiled)('pass proof service', async () => {
+describeCompiled('pass proof service', async () => {
   const { LocalCollectorChain } = await import('./chain.js');
   const { PassProofService } = await import('./pass-service.js');
   const { newPass, passStatus, planScope } = await import('./coordinator.js');

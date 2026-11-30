@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { describeCompiled } from './compiled.js';
 import { toHex } from '@proofpath/protocol';
 
 // The coordinator API end to end on the simulator, with the fixture trip.
 // Needs `npm run compact:compile -- --skip-zk` first (the output is git-ignored).
 
-const compiled = existsSync(new URL('../managed/collector/contract/index.js', import.meta.url));
 const examples = JSON.parse(readFileSync(new URL('../../../fixtures/examples.json', import.meta.url), 'utf8')) as {
   tripId: string;
   children: Record<string, string>;
@@ -17,7 +17,7 @@ const SALT_1 = '5a'.repeat(32);
 const SALT_2 = '5b'.repeat(32);
 const COORDINATOR = new Uint8Array(32).fill(0xc0);
 
-describe.skipIf(!compiled)('coordinator API', async () => {
+describeCompiled('coordinator API', async () => {
   const { CollectorSimulator } = await import('./simulator.js');
   const { collectorWitness, newPass, passStatus, pickupTag, planCommitment, preparePlan, tripKey } = await import('./coordinator.js');
   const { pureCircuits } = await import('../managed/collector/contract/index.js');

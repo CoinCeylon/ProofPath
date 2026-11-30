@@ -1,11 +1,10 @@
-import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { describeCompiled } from './compiled.js';
 import { collectorSet } from './collector-set.js';
 
 // Runs the compiled collector contract in the Compact runtime. Needs
 // `npm run compact:compile -- --skip-zk` first (the output is git-ignored).
 
-const compiled = existsSync(new URL('../managed/collector/contract/index.js', import.meta.url));
 
 const bytes = (fill: number) => new Uint8Array(32).fill(fill);
 const COORDINATOR = bytes(0xc0);
@@ -17,7 +16,7 @@ const AUNT = bytes(0x11);
 const GRANDAD = bytes(0x12);
 const STRANGER = bytes(0x99);
 
-describe.skipIf(!compiled)('collector contract', async () => {
+describeCompiled('collector contract', async () => {
   const { CollectorSimulator } = await import('./simulator.js');
   const { pureCircuits } = await import('../managed/collector/contract/index.js');
   const { coordinatorKey, passCommitment, oneTimeTag } = pureCircuits;
