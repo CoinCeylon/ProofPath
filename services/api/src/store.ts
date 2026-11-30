@@ -33,6 +33,7 @@ import {
   DEFAULT_REGISTRY,
   loadRegistryDataset,
   type Actor,
+  type AlertAckTokenRecord,
   type AlertDeliveryRecord,
   type CaseResolutionRecord,
   type CollectorAuthorization,
@@ -62,6 +63,7 @@ import {
 
 export type {
   Actor,
+  AlertAckTokenRecord,
   AlertDeliveryRecord,
   CaseResolutionRecord,
   CollectorAuthorization,
@@ -171,11 +173,12 @@ export interface CustodyEventHook {
     receivingActorId: string | null;
     caseIds: string[];
   }): void;
+  onHookError?(err: unknown): void;
 }
 
 export interface StoreErrorResult {
   ok: false;
-  statusCode: 400 | 401 | 403 | 404 | 409 | 410;
+  statusCode: 400 | 401 | 403 | 404 | 409 | 410 | 503;
   error: string;
   message: string;
   details?: Record<string, unknown> | undefined;
@@ -1158,7 +1161,10 @@ export class TripStore {
    */
   commitStopHandover(
     evidence: StopEvidence,
-    opts: { allowOfflineWindow?: boolean | undefined } = {},
+    opts: {
+      allowOfflineWindow?: boolean | undefined;
+      allowCollectorCommit?: boolean | undefined;
+    } = {},
   ):
     | {
         ok: true;
@@ -1178,6 +1184,19 @@ export class TripStore {
         idempotentReplay: boolean;
       }
     | StoreErrorResult {
+    if (
+      (evidence.offer.receiverRole === 'collector' || evidence.offer.giverRole === 'collector') &&
+      !opts.allowCollectorCommit
+    ) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'collector_redemption_required',
+        message:
+          'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
+      };
+    }
+
     const verdict = verifyStopEvidence(evidence);
     if (!verdict.ok || !verdict.receipt) {
       const isSigErr =
@@ -1423,13 +1442,17 @@ export class TripStore {
     (this.state.usedNonces ??= []).push(nonceKey);
 
     this.save();
-    this.eventHook?.onStopCommitted?.({
-      tripId: trip.id,
-      event: offer.event,
-      riderIds: updatedRiders.map((r) => r.riderId),
-      givingActorId,
-      receivingActorId,
-    });
+    try {
+      this.eventHook?.onStopCommitted?.({
+        tripId: trip.id,
+        event: offer.event,
+        riderIds: updatedRiders.map((r) => r.riderId),
+        givingActorId,
+        receivingActorId,
+      });
+    } catch (err) {
+      this.eventHook?.onHookError?.(err);
+    }
     return {
       ok: true,
       receiptHash: verdict.receipt,
@@ -1836,17 +1859,21 @@ export class TripStore {
     (this.state.usedNonces ??= []).push(nonceKey);
 
     this.save();
-    this.eventHook?.onGateClaimCommitted?.({
-      tripId: trip.id,
-      schoolId: scope.schoolId,
-      phase: scope.phase,
-      matchedRiderIds: [...matchedRiderIds],
-      mismatchRiderIds: [...mismatchRiderIds],
-      conflictRiderIds: [...conflictRiderIds],
-      givingActorId,
-      receivingActorId,
-      caseIds: [...createdCaseIds],
-    });
+    try {
+      this.eventHook?.onGateClaimCommitted?.({
+        tripId: trip.id,
+        schoolId: scope.schoolId,
+        phase: scope.phase,
+        matchedRiderIds: [...matchedRiderIds],
+        mismatchRiderIds: [...mismatchRiderIds],
+        conflictRiderIds: [...conflictRiderIds],
+        givingActorId,
+        receivingActorId,
+        caseIds: [...createdCaseIds],
+      });
+    } catch (err) {
+      this.eventHook?.onHookError?.(err);
+    }
     return {
       ok: true,
       claimId,

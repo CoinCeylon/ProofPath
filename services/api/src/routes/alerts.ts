@@ -6,12 +6,13 @@ import { authenticateActor, sendAuthError } from './roster.js';
 
 // 27 Nov Watchdog, tiered alerts & single-use acknowledgement routes:
 //   - POST /api/alerts/subscribe          (register Web Push subscription)
-//   - GET  /api/alerts                    (role-scoped alerts feed)
+//   - PUT  /api/alerts/contacts           (configure actor phone / Tier 3 next-contact phone)
+//   - GET  /api/alerts                    (role-scoped alerts feed; never exposes ack tokens)
 //   - GET  /api/trips/:tripId/alerts      (role-scoped alerts for one trip)
-//   - POST /api/alerts/ack                (single-use SMS link OR in-app alert ack; cancels Tier 3)
+//   - POST /api/alerts/ack                (SMS link via secret ackToken OR in-app tap via actor auth)
 //   - POST /api/alerts/:alertId/ack       (alert-scoped alias)
 //   - POST /api/trips/:tripId/watchdogs   (configure expected handover deadline windows)
-//   - POST /api/alerts/watchdog/tick      (run missed-window + Tier 3 escalation check)
+//   - POST /api/alerts/watchdog/tick      (manual trigger alongside the automatic server timer)
 
 interface SubscribeBody {
   endpoint?: string;
@@ -19,6 +20,12 @@ interface SubscribeBody {
   p256dh?: string;
   auth?: string;
   deviceLabel?: string;
+}
+
+interface ContactBody {
+  actorId?: string;
+  phone?: string;
+  nextContactPhone?: string;
 }
 
 interface AckBody {
@@ -74,6 +81,28 @@ export function registerAlertRoutes(
     return reply.code(201).send({ subscription });
   });
 
+  app.put<{ Body: ContactBody }>('/api/alerts/contacts', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const body = req.body ?? {};
+    const actorId = typeof body.actorId === 'string' ? body.actorId : auth.actor.id;
+    if (body.phone === undefined && body.nextContactPhone === undefined) {
+      return reply.code(400).send({
+        error: 'malformed_request',
+        message: 'Provide phone and/or nextContactPhone',
+      });
+    }
+
+    const res = alerts.updateActorContact(auth.actor, {
+      actorId,
+      ...(typeof body.phone === 'string' ? { phone: body.phone } : {}),
+      ...(typeof body.nextContactPhone === 'string' ? { nextContactPhone: body.nextContactPhone } : {}),
+    });
+    if (!res.ok) return reply.code(res.statusCode).send({ error: res.error, message: res.message });
+    return reply.code(200).send({ actor: res.actor });
+  });
+
   app.get<{ Querystring: { tripId?: string; tier?: string; status?: string } }>(
     '/api/alerts',
     async (req, reply) => {
@@ -112,7 +141,8 @@ export function registerAlertRoutes(
     },
   );
 
-  // Same endpoint serves both SMS-link confirmation (authenticated by scoped ackToken) and in-app taps.
+  // Same endpoint serves both SMS-link confirmation (authenticated via secret per-recipient ackToken)
+  // and in-app taps (authenticated via caller headers & recipient eligibility).
   const handleAck = async (
     paramAlertId: string | undefined,
     body: AckBody,
@@ -122,10 +152,17 @@ export function registerAlertRoutes(
     const alertId = paramAlertId ?? body.alertId;
     const channel = body.channel === 'in_app' || body.channel === 'sms_link' ? body.channel : undefined;
 
-    if (typeof alertId !== 'string' || typeof body.ackToken !== 'string' || !channel) {
+    if (typeof alertId !== 'string' || !channel) {
       return reply.code(400).send({
         error: 'malformed_request',
-        message: 'alertId, ackToken and channel ("in_app" | "sms_link") are required',
+        message: 'alertId and channel ("in_app" | "sms_link") are required',
+      });
+    }
+
+    if (channel === 'sms_link' && (typeof body.ackToken !== 'string' || body.ackToken.length === 0)) {
+      return reply.code(400).send({
+        error: 'malformed_request',
+        message: 'ackToken is required when channel is "sms_link"',
       });
     }
 
@@ -138,7 +175,7 @@ export function registerAlertRoutes(
 
     const res = alerts.acknowledgeAlert({
       alertId,
-      ackToken: body.ackToken,
+      ...(typeof body.ackToken === 'string' ? { ackToken: body.ackToken } : {}),
       channel,
       actor,
     });
@@ -181,7 +218,12 @@ export function registerAlertRoutes(
       }[] = [];
 
       for (const w of raw) {
-        if (!w || typeof w.phase !== 'string' || !(PHASES as readonly string[]).includes(w.phase) || typeof w.deadlineAtMs !== 'number') {
+        if (
+          !w ||
+          typeof w.phase !== 'string' ||
+          !(PHASES as readonly string[]).includes(w.phase) ||
+          typeof w.deadlineAtMs !== 'number'
+        ) {
           return reply.code(400).send({
             error: 'malformed_request',
             message: 'Each watchdog window requires valid phase (H1-H4) and numeric deadlineAtMs',

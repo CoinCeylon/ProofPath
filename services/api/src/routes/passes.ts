@@ -4,14 +4,16 @@ import type { PassService } from '../passes.js';
 import type { PassLocation, TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 27 Nov Collector invite, guardian approval, readiness & atomic redemption routes:
+// 27 Nov Collector invite, guardian approval, live status & atomic redemption routes:
 //   - POST /api/passes/invites                 (guardian creates single-use collector invite)
 //   - POST /api/passes/invites/:token/claim    (collector redeems invite once with key + commitment)
 //   - POST /api/passes/:passId/approve         (guardian approves binding & bumps planVersion)
-//   - POST /api/passes/:passId/ready           (proof worker marks pass ready; leaves tag unused)
-//   - GET  /api/passes/:passId                 (live pass readiness check; never spends tag)
+//   - GET  /api/passes/:passId                 (live pass status from Midnight PassProofService; never spends tag)
 //   - GET  /api/trips/:tripId/passes           (role-scoped list of passes on a trip)
-//   - POST /api/passes/redeem                  (atomic one-time pickup redemption & spend queue)
+//   - POST /api/passes/redeem                  (atomic one-time pickup redemption verified against Midnight proof)
+//
+// NOTE: There is intentionally NO HTTP `/ready` endpoint — pass readiness comes ONLY from the
+// Midnight PassProofService (`POST /api/passes/:passId/witness` in routes/pass-proof.ts).
 
 interface CreateInviteBody {
   tripId?: string;
@@ -36,12 +38,8 @@ interface ApprovePassBody {
   guardianKeyHex?: string;
   approvedAt?: number;
   guardianSignatureHex?: string;
-}
-
-interface MarkReadyBody {
-  tagHex?: string;
-  proofHash?: string;
-  preparedSpendPayload?: string;
+  collectorBindingSignature?: string;
+  guardianBindingSignature?: string;
 }
 
 interface RedeemPassBody {
@@ -147,46 +145,12 @@ export function registerPassRoutes(
         guardianKeyHex: body.guardianKeyHex,
         approvedAt: body.approvedAt,
         guardianSignatureHex: body.guardianSignatureHex,
-      });
-
-      if (!res.ok) {
-        return reply.code(res.statusCode).send({ error: res.error, message: res.message });
-      }
-      return reply.code(200).send(res);
-    },
-  );
-
-  app.post<{ Params: { passId: string }; Body: MarkReadyBody }>(
-    '/api/passes/:passId/ready',
-    async (req, reply) => {
-      const auth = authenticateActor(req, store);
-      if (!auth.ok) return sendAuthError(reply, auth);
-      if (auth.actor.role !== 'reviewer' && auth.actor.role !== 'collector') {
-        return reply.code(403).send({
-          error: 'forbidden',
-          message: 'Only the proof coordinator/reviewer or bound collector session may post pass readiness',
-        });
-      }
-      if (auth.actor.role === 'collector') {
-        const existing = passes.getPassStatus(auth.actor, req.params.passId);
-        if (!existing.ok) {
-          return reply.code(existing.statusCode).send({ error: existing.error, message: existing.message });
-        }
-      }
-
-      const body = req.body ?? {};
-      if (typeof body.tagHex !== 'string' || typeof body.proofHash !== 'string') {
-        return reply.code(400).send({
-          error: 'malformed_request',
-          message: 'tagHex and proofHash are required',
-        });
-      }
-
-      const res = passes.markPassReady({
-        passId: req.params.passId,
-        tagHex: body.tagHex,
-        proofHash: body.proofHash,
-        ...(body.preparedSpendPayload !== undefined ? { preparedSpendPayload: body.preparedSpendPayload } : {}),
+        ...(typeof body.collectorBindingSignature === 'string'
+          ? { collectorBindingSignature: body.collectorBindingSignature }
+          : {}),
+        ...(typeof body.guardianBindingSignature === 'string'
+          ? { guardianBindingSignature: body.guardianBindingSignature }
+          : {}),
       });
 
       if (!res.ok) {

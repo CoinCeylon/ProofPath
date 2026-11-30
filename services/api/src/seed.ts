@@ -35,6 +35,10 @@ export interface Actor {
   schoolId?: string | undefined;
   vanId?: string | undefined;
   publicKeyHex?: string | undefined;
+  /** Outbound SMS phone number for critical Tier 2 alerts. */
+  phone?: string | undefined;
+  /** Escalation next-contact phone number for Tier 3 unacknowledged alerts. */
+  nextContactPhone?: string | undefined;
 }
 
 /** Optional guardian-approved collector binding on a child's trip plan. */
@@ -117,6 +121,8 @@ export interface EnrolledDeviceKey {
   publicKeyHex: string;
   deviceLabel: string;
   issuerId?: string | undefined;
+  /** Set on ephemeral collector pass keys so they are revoked when the pass is used or goes stale. */
+  boundPassId?: string | undefined;
   status: 'active' | 'disabled' | 'revoked';
   enrolledAt: string;
   expiresAtMs?: number | undefined;
@@ -233,15 +239,27 @@ export interface PushSubscriptionRecord {
   updatedAt: string;
 }
 
+/** Per-recipient hashed single-use SMS acknowledgement token (never exposed in API reads). */
+export interface AlertAckTokenRecord {
+  recipientActorId: string;
+  tokenHash: string;
+  expiresAtMs: number;
+  used: boolean;
+}
+
 /** Recorded delivery attempt for a routine, critical or escalated alert. */
 export interface AlertDeliveryRecord {
+  id: string;
   channel: 'web_push' | 'sms' | 'duty_alarm' | 'simulated_call';
   recipientActorId: string;
+  destination?: string | undefined;
   urgency: 'normal' | 'high';
   ttlSeconds?: number | undefined;
-  status: 'sent' | 'simulated' | 'failed';
+  status: 'pending' | 'sent' | 'failed' | 'simulated' | 'skipped' | 'acknowledged';
   mode: 'live' | 'mock';
   sentAt: string;
+  updatedAt?: string | undefined;
+  error?: string | undefined;
   note?: string | undefined;
 }
 
@@ -259,16 +277,16 @@ export interface CustodyAlert {
   summary: string;
   caseId?: string | undefined;
   targetActorIds: string[];
+  ackEligibleActorIds?: string[] | undefined;
   holderActorIds?: string[] | undefined;
   expectedReceiverActorIds?: string[] | undefined;
   guardianActorIds: string[];
-  ackToken?: string | undefined;
-  ackUrl?: string | undefined;
-  ackExpiresAtMs?: number | undefined;
+  /** Internal SHA-256 hashes of per-recipient SMS ack tokens; stripped from all API responses. */
+  ackTokens?: AlertAckTokenRecord[] | undefined;
   ackUsed?: boolean | undefined;
   acknowledgedAt?: string | undefined;
   acknowledgedBy?: string | undefined;
-  acknowledgedChannel?: 'in_app' | 'sms_link' | undefined;
+  acknowledgedChannel?: 'in_app' | 'sms_link' | 'case_resolution' | undefined;
   escalationDueAtMs?: number | undefined;
   escalationCancelled?: boolean | undefined;
   escalatedAt?: string | undefined;
@@ -308,6 +326,8 @@ export interface CollectorInvite {
 /** Bound one-time collector pass lifecycle record. */
 export interface CollectorPassRecord {
   passId: string;
+  /** Canonical collectorBindingDigest matching PassProofService when planVersion is assigned. */
+  proofPassId?: string | undefined;
   inviteToken: string;
   tripId: string;
   riderIds: string[];
@@ -325,7 +345,6 @@ export interface CollectorPassRecord {
   status: PassLifecycleStatus;
   tagHex?: string | undefined;
   proofHash?: string | undefined;
-  preparedSpendPayload?: string | undefined;
   redeemedReceipt?: string | undefined;
   redeemedNonce?: string | undefined;
   createdAt: string;
@@ -339,13 +358,14 @@ export interface PreparedSpendJob {
   jobId: string;
   idempotencyKey: string;
   passId: string;
+  proofPassId?: string | undefined;
   tripId: string;
   planVersion: number;
   tagHex: string;
-  preparedSpendPayload: string;
   pickupReceiptHash: string;
-  status: 'queued' | 'submitted' | 'confirmed';
+  status: 'queued' | 'submitted' | 'confirmed' | 'failed';
   txHash?: string | undefined;
+  lastError?: string | undefined;
   queuedAt: string;
 }
 

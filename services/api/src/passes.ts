@@ -1,14 +1,17 @@
 import { randomBytes } from 'node:crypto';
 import {
+  collectorBindingDigest,
+  collectorFingerprint,
   fromHex,
   HASH_LEN,
   KEY_LEN,
+  type CollectorBinding,
   type Holder,
   type Phase,
   type StopEvidence,
 } from '@proofpath/protocol';
+import type { PassProofError, PassProofPort } from './routes/pass-proof.js';
 import {
-  keyFingerprint,
   verifyInviteClaim,
   verifyPassApproval,
   type InviteClaimPayload,
@@ -18,45 +21,55 @@ import type {
   Actor,
   CollectorInvite,
   CollectorPassRecord,
-  PassLocation,
   PassLifecycleStatus,
+  PassLocation,
   PreparedSpendJob,
   Rider,
   StoreErrorResult,
+  StoreState,
   TripStore,
 } from './store.js';
 
-// Clean pluggable boundary for Janitha's 27 Nov Midnight pass proof worker:
-// - LocalPassProofAdapter handles fixture/unit/staging tests right now (labelled `local_adapter`).
-// - When Janitha merges his Midnight Confirmation Worker + Proof Preparation + Ready Pass service,
-//   swap in the live Midnight adapter here without touching any route or redemption logic.
-
-export interface PassSpendSubmissionResult {
-  queued: true;
-  mode: 'live' | 'local_adapter';
-  txHash?: string | undefined;
+/** Matches the `PassView` returned by Janitha's `PassProofService.status(passId)`. */
+export interface VerifiedPassProofView {
+  passId: string;
+  status: 'pending' | 'ready' | 'stale' | 'used';
+  mode?: 'live' | 'local_adapter' | undefined;
+  tripId?: string | undefined;
+  planVersion?: number | undefined;
+  stopId?: string | undefined;
+  childRefs?: string[] | undefined;
+  collectorKey?: string | undefined;
+  tag?: string | null | undefined;
+  proofDigest?: string | null | undefined;
+  spendTxIds?: string[] | undefined;
 }
 
-export interface PassProofAdapter {
-  readonly mode: 'live' | 'local_adapter';
-  notifyPlanApproved?(pass: CollectorPassRecord): Promise<void> | void;
-  submitPreparedSpend(job: PreparedSpendJob): Promise<PassSpendSubmissionResult>;
+/** Matches `PickupSpend` accepted by Janitha's `PassProofService.submitSpend(...)`. */
+export interface PickupSpendRequest {
+  tripId: string;
+  planVersion: number;
+  stopId: string;
+  childRefs: string[];
+  collectorKey: string;
+  tag: string;
+  pickupReceipt: string;
 }
 
-export class LocalPassProofAdapter implements PassProofAdapter {
-  readonly mode = 'local_adapter' as const;
-  private readonly submittedJobs = new Map<string, PassSpendSubmissionResult>();
-
-  async submitPreparedSpend(job: PreparedSpendJob): Promise<PassSpendSubmissionResult> {
-    const existing = this.submittedJobs.get(job.idempotencyKey);
-    if (existing) return existing;
-    const result: PassSpendSubmissionResult = {
-      queued: true,
-      mode: 'local_adapter',
-    };
-    this.submittedJobs.set(job.idempotencyKey, result);
-    return result;
-  }
+/**
+ * Full proof-service port satisfied natively by Janitha's `PassProofService` (`contracts/compact/src/pass-service.ts`)
+ * as well as test stand-ins implementing `PassProofPort`.
+ */
+export interface CoordinatorPassProofPort extends PassProofPort {
+  registerPass?(input: {
+    binding: CollectorBinding;
+    collectorSignature: string;
+    guardianKey: string;
+    guardianSignature: string;
+  }): { ok: true; pass: unknown } | PassProofError;
+  submitSpend?(
+    pickup: PickupSpendRequest,
+  ): Promise<{ ok: true; pass: unknown; idempotencyKey: string } | PassProofError>;
 }
 
 export interface CreateInviteInput {
@@ -84,13 +97,9 @@ export interface ApprovePassInput {
   guardianKeyHex: string;
   approvedAt: number;
   guardianSignatureHex: string;
-}
-
-export interface MarkPassReadyInput {
-  passId: string;
-  tagHex: string;
-  proofHash: string;
-  preparedSpendPayload?: string | undefined;
+  /** Optional CollectorBinding signatures to auto-register directly with PassProofService. */
+  collectorBindingSignature?: string | undefined;
+  guardianBindingSignature?: string | undefined;
 }
 
 export interface RedeemPassInput {
@@ -110,16 +119,86 @@ function isValidHexOfLen(hex: string, bytes: number): boolean {
   }
 }
 
-export class PassService {
-  private readonly store: TripStore;
-  private readonly adapter: PassProofAdapter;
+function asProofView(raw: unknown): VerifiedPassProofView | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const v = raw as Partial<VerifiedPassProofView>;
+  if (
+    typeof v.passId !== 'string' ||
+    (v.status !== 'pending' && v.status !== 'ready' && v.status !== 'stale' && v.status !== 'used')
+  ) {
+    return null;
+  }
+  return v as VerifiedPassProofView;
+}
 
-  constructor(store: TripStore, adapter?: PassProofAdapter) {
-    this.store = store;
-    this.adapter = adapter ?? new LocalPassProofAdapter();
+/**
+ * Revokes ephemeral pass-bound collector keys when a pass is used, superseded, or made stale.
+ * Clears `publicKeyHex` on the pass's collector actor so the revoked key can never sign again.
+ */
+export function revokePassKeys(state: StoreState, passIds: readonly string[], nowIso: string): void {
+  if (passIds.length === 0) return;
+  const passIdSet = new Set(passIds);
+  const revokedPubs = new Set<string>();
+
+  for (const key of state.enrolledKeys ?? []) {
+    if (key.boundPassId && passIdSet.has(key.boundPassId) && key.status !== 'revoked') {
+      key.status = 'revoked';
+      key.disabledAt = nowIso;
+      revokedPubs.add(key.publicKeyHex);
+    }
   }
 
-  /** Guardian creates a single-use collector invite (delivered via URL fragment `#invite=<token>`). */
+  for (const pass of state.collectorPasses ?? []) {
+    if (passIdSet.has(pass.passId)) {
+      revokedPubs.add(pass.collectorKeyHex);
+    }
+  }
+
+  // Keep a pubkey active only if another still-active pass explicitly uses it
+  const stillActivePubs = new Set<string>();
+  for (const pass of state.collectorPasses ?? []) {
+    if (!passIdSet.has(pass.passId) && (pass.status === 'pending' || pass.status === 'ready')) {
+      stillActivePubs.add(pass.collectorKeyHex);
+    }
+  }
+
+  for (const key of state.enrolledKeys ?? []) {
+    if (
+      key.role === 'collector' &&
+      revokedPubs.has(key.publicKeyHex) &&
+      !stillActivePubs.has(key.publicKeyHex) &&
+      key.status !== 'revoked'
+    ) {
+      key.status = 'revoked';
+      key.disabledAt = nowIso;
+    }
+  }
+
+  for (const actor of state.actors) {
+    if (
+      actor.role === 'collector' &&
+      actor.publicKeyHex &&
+      revokedPubs.has(actor.publicKeyHex) &&
+      !stillActivePubs.has(actor.publicKeyHex)
+    ) {
+      delete actor.publicKeyHex;
+    }
+  }
+}
+
+export class PassService {
+  private readonly store: TripStore;
+  private readonly passProofs: CoordinatorPassProofPort | undefined;
+
+  constructor(store: TripStore, passProofs?: CoordinatorPassProofPort) {
+    this.store = store;
+    this.passProofs = passProofs;
+  }
+
+  /**
+   * Guardian creates a single-use collector invite (delivered via URL fragment `#invite=<token>`).
+   * Each invite gets its own unique per-pass collector account ID so collectors never share an account.
+   */
   createInvite(
     caller: Actor,
     input: CreateInviteInput,
@@ -176,6 +255,8 @@ export class PassService {
       }
 
       const token = randomBytes(16).toString('hex');
+      // Unique per-invite collector identity so separate collectors never share one account
+      const collectorActorId = input.collectorActorId?.trim() || `collector-${token.slice(0, 12)}`;
       const invites = (state.collectorInvites ??= []);
       const invite: CollectorInvite = {
         token,
@@ -184,7 +265,7 @@ export class PassService {
         location: input.location,
         stopId: input.stopId,
         collectorName: input.collectorName.trim() || 'Authorised Collector',
-        collectorActorId: input.collectorActorId ?? 'collector-1',
+        collectorActorId,
         createdByGuardianId: caller.id,
         createdAt: nowIso,
         expiresAtMs,
@@ -245,6 +326,16 @@ export class PassService {
         };
       }
 
+      const priorKeyRecs = (state.enrolledKeys ?? []).filter((k) => k.publicKeyHex === input.collectorKeyHex);
+      if (priorKeyRecs.length > 0 && priorKeyRecs.every((k) => k.status === 'revoked' || k.status === 'disabled')) {
+        return {
+          ok: false,
+          statusCode: 403,
+          error: 'device_key_disabled',
+          message: 'Collector public key has already been revoked; generate a fresh ephemeral device key',
+        };
+      }
+
       const claimPayload: InviteClaimPayload = {
         inviteToken: invite.token,
         tripId: invite.tripId,
@@ -262,7 +353,8 @@ export class PassService {
         };
       }
 
-      const fingerprint = keyFingerprint(input.collectorKeyHex);
+      // Use protocol's canonical fingerprint over collectorKey + passCommitment together
+      const fingerprint = collectorFingerprint(input.collectorKeyHex, input.passCommitmentHex);
       const passes = (state.collectorPasses ??= []);
       const passId = `pass-${String(passes.length + 1).padStart(4, '0')}`;
 
@@ -273,7 +365,7 @@ export class PassService {
         riderIds: [...invite.riderIds],
         location: invite.location,
         stopId: invite.stopId,
-        planVersion: 0, // assigned when guardian approves and increments plan version
+        planVersion: 0,
         collectorActorId,
         collectorName: invite.collectorName,
         collectorKeyHex: input.collectorKeyHex,
@@ -298,9 +390,10 @@ export class PassService {
   }
 
   /**
-   * Guardian verifies the collector's identity & key fingerprint and signs approval.
+   * Guardian verifies the collector's identity & key+commitment fingerprint and signs approval.
    * Atomically increments `planVersion`, holds H3 (gate pickup) or keeps H3 + replaces H4 (home stop),
-   * binds the collector's device key, and transitions pass to `pending` (awaiting Midnight confirmation).
+   * revokes superseded pass keys, binds the new pass key (tagged with `boundPassId`), computes canonical
+   * `proofPassId` (`collectorBindingDigest`), and registers with `PassProofService` when binding signatures are provided.
    */
   approvePass(
     caller: Actor,
@@ -315,7 +408,7 @@ export class PassService {
 
     const nowIso = new Date(this.store.now()).toISOString();
 
-    const result = this.store.transact<
+    return this.store.transact<
       { ok: true; pass: CollectorPassRecord; updatedRiders: Rider[] } | StoreErrorResult
     >((state) => {
       const pass = (state.collectorPasses ?? []).find((p) => p.passId === input.passId);
@@ -379,9 +472,47 @@ export class PassService {
       }
 
       const newVersion = input.expectedVersion + 1;
+      const childRefs = riders.map((r) => r.saltedRef);
+      const allValidRefs = childRefs.every((ref) => isValidHexOfLen(ref, HASH_LEN));
+      let bindingForProofService: CollectorBinding | undefined;
+      if (allValidRefs) {
+        bindingForProofService = {
+          tripId: pass.tripId,
+          planVersion: newVersion,
+          stopId: pass.stopId,
+          childRefs,
+          collectorKey: pass.collectorKeyHex,
+          passCommitment: pass.passCommitmentHex,
+        };
+      }
+
+      // If CollectorBinding signatures were supplied alongside PassProofService, register BEFORE mutating store state
+      if (
+        bindingForProofService &&
+        this.passProofs?.registerPass &&
+        input.collectorBindingSignature &&
+        input.guardianBindingSignature
+      ) {
+        const regRes = this.passProofs.registerPass({
+          binding: bindingForProofService,
+          collectorSignature: input.collectorBindingSignature,
+          guardianKey: input.guardianKeyHex,
+          guardianSignature: input.guardianBindingSignature,
+        });
+        if (!regRes.ok) {
+          return {
+            ok: false,
+            statusCode: (regRes.statusCode as 400 | 401 | 403 | 404 | 409) || 400,
+            error: regRes.error,
+            message: regRes.message,
+          };
+        }
+      }
+
       for (const rider of riders) {
         rider.planVersion = newVersion;
         rider.planChangeKind = pass.location === 'school_gate' ? 'gate_pickup' : 'home_collector';
+        delete rider.selfReleasePermission;
         rider.authorizedCollector = {
           collectorActorId: pass.collectorActorId,
           collectorKeyHex: pass.collectorKeyHex,
@@ -390,10 +521,8 @@ export class PassService {
           authorizedAt: nowIso,
         };
         if (pass.location === 'school_gate') {
-          // Gate pickup holds H3 boarding
           rider.expectedStages = rider.expectedStages.filter((s) => s !== 'H3' && s !== 'H4');
         } else {
-          // Home-stop collector keeps H3 boarding and replaces H4 recipient
           const stages = new Set<Phase>(rider.expectedStages);
           stages.add('H3');
           stages.add('H4');
@@ -401,10 +530,32 @@ export class PassService {
         }
       }
 
-      // Enrol the collector's device-only signing key so commitStopHandover recognizes them
+      // Mark older passes for these riders stale AND revoke their pass-bound keys
+      const riderSet = new Set(pass.riderIds);
+      const supersededPassIds: string[] = [];
+      for (const other of state.collectorPasses ?? []) {
+        if (
+          other.passId !== pass.passId &&
+          other.tripId === pass.tripId &&
+          (other.status === 'pending' || other.status === 'ready') &&
+          other.riderIds.some((id) => riderSet.has(id))
+        ) {
+          other.status = 'stale';
+          supersededPassIds.push(other.passId);
+        }
+      }
+      if (supersededPassIds.length > 0) {
+        revokePassKeys(state, supersededPassIds, nowIso);
+      }
+
+      // Enrol this collector's unique account and pass-bound key (revoked once pass is used or stale)
       const enrolled = (state.enrolledKeys ??= []);
       const existingKey = enrolled.find(
-        (k) => k.actorId === pass.collectorActorId && k.publicKeyHex === pass.collectorKeyHex && k.status === 'active',
+        (k) =>
+          k.actorId === pass.collectorActorId &&
+          k.publicKeyHex === pass.collectorKeyHex &&
+          k.boundPassId === pass.passId &&
+          k.status === 'active',
       );
       if (!existingKey) {
         const nextVer = enrolled.filter((k) => k.actorId === pass.collectorActorId).length + 1;
@@ -414,10 +565,12 @@ export class PassService {
           role: 'collector',
           publicKeyHex: pass.collectorKeyHex,
           deviceLabel: `${pass.collectorName} Collector Pass Phone`,
+          boundPassId: pass.passId,
           status: 'active',
           enrolledAt: nowIso,
         });
       }
+
       const collectorActor = state.actors.find((a) => a.id === pass.collectorActorId);
       if (!collectorActor) {
         state.actors.push({
@@ -426,19 +579,12 @@ export class PassService {
           displayName: pass.collectorName,
           publicKeyHex: pass.collectorKeyHex,
         });
+      } else {
+        collectorActor.publicKeyHex = pass.collectorKeyHex;
       }
 
-      // Mark older passes for any of these riders stale
-      const riderSet = new Set(pass.riderIds);
-      for (const other of state.collectorPasses ?? []) {
-        if (
-          other.passId !== pass.passId &&
-          other.tripId === pass.tripId &&
-          (other.status === 'pending' || other.status === 'ready') &&
-          other.riderIds.some((id) => riderSet.has(id))
-        ) {
-          other.status = 'stale';
-        }
+      if (bindingForProofService) {
+        pass.proofPassId = collectorBindingDigest(bindingForProofService);
       }
 
       pass.planVersion = newVersion;
@@ -453,88 +599,57 @@ export class PassService {
         updatedRiders: structuredClone(riders),
       };
     });
-
-    if (result.ok && this.adapter.notifyPlanApproved) {
-      void this.adapter.notifyPlanApproved(result.pass);
-    }
-
-    return result;
   }
 
-  /**
-   * Called by the Midnight proof preparation worker (or fixture harness) once both commitments confirm
-   * and ZK membership + unused-tag proof is verified.
-   * Crucially leaves `tagHex` UNUSED until signed pickup occurs!
-   */
-  markPassReady(
-    input: MarkPassReadyInput,
-  ): { ok: true; pass: CollectorPassRecord; tagUnused: true } | StoreErrorResult {
-    if (!isValidHexOfLen(input.tagHex, HASH_LEN)) {
-      return { ok: false, statusCode: 400, error: 'invalid_tag', message: 'Expected 32-byte hex tagHex' };
+  /** Queries the attached PassProofService for authoritative Midnight proof state (never trusts client claims). */
+  private readProofView(pass: CollectorPassRecord): VerifiedPassProofView | null {
+    if (!this.passProofs) return null;
+    if (pass.proofPassId) {
+      const byDigest = asProofView(this.passProofs.status(pass.proofPassId));
+      if (byDigest) return byDigest;
     }
-    if (!isValidHexOfLen(input.proofHash, HASH_LEN)) {
-      return { ok: false, statusCode: 400, error: 'invalid_proof_hash', message: 'Expected 32-byte hex proofHash' };
-    }
-
-    const nowIso = new Date(this.store.now()).toISOString();
-
-    return this.store.transact((state) => {
-      const pass = (state.collectorPasses ?? []).find((p) => p.passId === input.passId);
-      if (!pass) {
-        return { ok: false, statusCode: 404, error: 'pass_not_found', message: `Pass not found: ${input.passId}` };
-      }
-      if (pass.status === 'used' || (state.usedPassTags ?? []).includes(input.tagHex)) {
-        return { ok: false, statusCode: 409, error: 'pass_already_used', message: 'One-time tag has already been spent' };
-      }
-      if (pass.status === 'awaiting_guardian_approval') {
-        return {
-          ok: false,
-          statusCode: 409,
-          error: 'pass_not_approved',
-          message: 'Pass has not been approved by the guardian yet',
-        };
-      }
-
-      // Check live planVersion for every covered rider
-      const trip = state.trips.find((t) => t.id === pass.tripId);
-      const superseded = pass.riderIds.some((rId) => {
-        const rider = trip?.riders.find((r) => r.id === rId);
-        return !rider || rider.planVersion !== pass.planVersion;
-      });
-      if (superseded || pass.status === 'stale') {
-        pass.status = 'stale';
-        return { ok: false, statusCode: 409, error: 'pass_stale', message: 'Plan version has been superseded' };
-      }
-
-      pass.tagHex = input.tagHex;
-      pass.proofHash = input.proofHash;
-      pass.preparedSpendPayload = input.preparedSpendPayload ?? `prepared:${pass.passId}:${input.tagHex}`;
-      pass.readyAt = nowIso;
-      pass.status = 'ready';
-
-      // Note: `usedPassTags` is intentionally NOT touched here — readiness leaves the tag unused.
-      return { ok: true, pass: structuredClone(pass), tagUnused: true };
-    });
+    return asProofView(this.passProofs.status(pass.passId));
   }
 
-  private computeLivePassStatus(pass: CollectorPassRecord, tripRiders: Rider[], usedTags: readonly string[]): PassLifecycleStatus {
-    if (pass.status === 'used' || (pass.tagHex && usedTags.includes(pass.tagHex))) return 'used';
+  private computeLivePassStatus(
+    pass: CollectorPassRecord,
+    tripRiders: Rider[],
+    usedTags: readonly string[],
+    proofView: VerifiedPassProofView | null,
+  ): PassLifecycleStatus {
+    if (pass.status === 'used' || (pass.tagHex && usedTags.includes(pass.tagHex)) || proofView?.status === 'used') {
+      return 'used';
+    }
     if (pass.status === 'awaiting_guardian_approval') return 'awaiting_guardian_approval';
+
     const superseded = pass.riderIds.some((rId) => {
       const rider = tripRiders.find((r) => r.id === rId);
       return !rider || rider.planVersion !== pass.planVersion;
     });
-    if (superseded || pass.status === 'stale') return 'stale';
-    return pass.status;
+    if (superseded || pass.status === 'stale' || proofView?.status === 'stale') return 'stale';
+
+    // A pass is ONLY `ready` when the Midnight proof service authoritatively reports `ready` with a tag & proofDigest
+    if (
+      proofView &&
+      proofView.status === 'ready' &&
+      typeof proofView.tag === 'string' &&
+      isValidHexOfLen(proofView.tag, HASH_LEN) &&
+      typeof proofView.proofDigest === 'string' &&
+      isValidHexOfLen(proofView.proofDigest, HASH_LEN)
+    ) {
+      return 'ready';
+    }
+
+    return 'pending';
   }
 
-  /** Role-scoped live pass status read (never spends the one-time tag). */
+  /** Role-scoped live pass status read (queries Midnight proof service; never spends the one-time tag). */
   getPassStatus(
     actor: Actor,
     passId: string,
-  ): { ok: true; pass: CollectorPassRecord; tagUsed: boolean } | StoreErrorResult {
+  ): { ok: true; pass: CollectorPassRecord; tagUsed: boolean; proofServiceAttached: boolean } | StoreErrorResult {
     const snap = this.store.readState();
-    const pass = (snap.collectorPasses ?? []).find((p) => p.passId === passId);
+    const pass = (snap.collectorPasses ?? []).find((p) => p.passId === passId || p.proofPassId === passId);
     if (!pass) {
       return { ok: false, statusCode: 404, error: 'pass_not_found', message: `Pass not found: ${passId}` };
     }
@@ -545,11 +660,21 @@ export class PassService {
     }
 
     const usedTags = snap.usedPassTags ?? [];
-    const liveStatus = this.computeLivePassStatus(pass, trip?.riders ?? [], usedTags);
+    const proofView = this.readProofView(pass);
+    const liveStatus = this.computeLivePassStatus(pass, trip?.riders ?? [], usedTags, proofView);
+    const effectiveTag = proofView?.tag ?? pass.tagHex;
+    const effectiveProof = proofView?.proofDigest ?? pass.proofHash;
+
     return {
       ok: true,
-      pass: { ...pass, status: liveStatus },
-      tagUsed: Boolean(pass.tagHex && usedTags.includes(pass.tagHex)),
+      pass: {
+        ...pass,
+        status: liveStatus,
+        ...(effectiveTag ? { tagHex: effectiveTag } : {}),
+        ...(effectiveProof ? { proofHash: effectiveProof } : {}),
+      },
+      tagUsed: Boolean((effectiveTag && usedTags.includes(effectiveTag)) || proofView?.status === 'used'),
+      proofServiceAttached: Boolean(this.passProofs),
     };
   }
 
@@ -560,10 +685,16 @@ export class PassService {
     const usedTags = snap.usedPassTags ?? [];
     return (snap.collectorPasses ?? [])
       .filter((p) => p.tripId === tripId && this.canActorViewPass(actor, p, trip.driverId, trip.riders))
-      .map((p) => ({
-        ...p,
-        status: this.computeLivePassStatus(p, trip.riders, usedTags),
-      }));
+      .map((p) => {
+        const proofView = this.readProofView(p);
+        const liveStatus = this.computeLivePassStatus(p, trip.riders, usedTags, proofView);
+        return {
+          ...p,
+          status: liveStatus,
+          ...(proofView?.tag ? { tagHex: proofView.tag } : {}),
+          ...(proofView?.proofDigest ? { proofHash: proofView.proofDigest } : {}),
+        };
+      });
   }
 
   private canActorViewPass(
@@ -587,9 +718,12 @@ export class PassService {
 
   /**
    * Atomic collector pickup redemption:
-   * Rechecks location, current holder, live plan version, cached proof, unused tag,
-   * and fresh two-witness signatures (collector + releasing gate staff or driver).
-   * In one commit marks pass used, transfers custody, and queues the prepared Midnight spend idempotently.
+   * - Requires an attached Midnight PassProofPort (refuses `503` otherwise — never trusts unverified client proofs).
+   * - Verifies authoritative Midnight readiness (`status === 'ready'`, matching `tag`, non-null `proofDigest`,
+   *   and matching trip/version/stop/childRefs/collectorKey).
+   * - Rechecks location, holder, live planVersion, unused tag, and fresh two-witness signatures.
+   * - Atomically commits custody (with `allowCollectorCommit: true`), marks pass used, spends tag,
+   *   revokes the ephemeral collector pass key, and submits the cached Midnight spend idempotently.
    */
   async redeemPass(
     caller: Actor,
@@ -619,8 +753,17 @@ export class PassService {
       };
     }
 
+    if (!this.passProofs) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'proof_service_unavailable',
+        message: 'Midnight pass proof service is not attached to this coordinator; pickup passes cannot be verified or redeemed',
+      };
+    }
+
     const snap = this.store.readState();
-    const pass = (snap.collectorPasses ?? []).find((p) => p.passId === input.passId);
+    const pass = (snap.collectorPasses ?? []).find((p) => p.passId === input.passId || p.proofPassId === input.passId);
     if (!pass) {
       return { ok: false, statusCode: 404, error: 'pass_not_found', message: `Pass not found: ${input.passId}` };
     }
@@ -630,13 +773,27 @@ export class PassService {
     }
 
     const { offer } = input.evidence;
+    const passChildRefs = pass.riderIds
+      .map((rId) => trip.riders.find((r) => r.id === rId)?.saltedRef)
+      .filter((ref): ref is string => Boolean(ref))
+      .sort();
 
     // 1. Idempotent retry check: exact same redeemed handover evidence returns the same receipt
     if (pass.status === 'used' && pass.redeemedReceipt && pass.redeemedNonce === offer.nonce) {
       const existingStop = (snap.stopEvents ?? []).find((s) => s.receipt === pass.redeemedReceipt);
       const existingJob = (snap.preparedSpends ?? []).find((j) => j.passId === pass.passId);
       if (existingStop && existingJob) {
-        const spendRes = await this.adapter.submitPreparedSpend(existingJob);
+        if (this.passProofs.submitSpend) {
+          await this.passProofs.submitSpend({
+            tripId: pass.tripId,
+            planVersion: pass.planVersion,
+            stopId: pass.stopId,
+            childRefs: passChildRefs,
+            collectorKey: pass.collectorKeyHex,
+            tag: pass.tagHex!,
+            pickupReceipt: existingStop.receipt,
+          });
+        }
         return {
           ok: true,
           passId: pass.passId,
@@ -646,16 +803,17 @@ export class PassService {
           receipt: existingStop.receipt,
           updatedRiders: existingStop.updatedRiders,
           midnightSpendQueued: true,
-          spendMode: spendRes.mode,
+          spendMode: this.passProofs.mode,
           spendJobId: existingJob.jobId,
           idempotentReplay: true,
         };
       }
     }
 
-    // 2. Recheck pass readiness, stale version & unused one-time tag
+    // 2. Query authoritative Midnight proof service & verify readiness, tag, proofDigest & binding match
     const usedTags = snap.usedPassTags ?? [];
-    const liveStatus = this.computeLivePassStatus(pass, trip.riders, usedTags);
+    const proofView = this.readProofView(pass);
+    const liveStatus = this.computeLivePassStatus(pass, trip.riders, usedTags, proofView);
 
     if (liveStatus === 'used' || usedTags.includes(input.tagHex)) {
       return {
@@ -666,9 +824,11 @@ export class PassService {
       };
     }
     if (liveStatus === 'stale') {
+      const nowIso = new Date(this.store.now()).toISOString();
       this.store.transact((s) => {
         const target = (s.collectorPasses ?? []).find((p) => p.passId === pass.passId);
         if (target && target.status !== 'used') target.status = 'stale';
+        revokePassKeys(s, [pass.passId], nowIso);
       });
       return {
         ok: false,
@@ -677,20 +837,38 @@ export class PassService {
         message: 'Collector pass is stale because the pickup plan version has changed',
       };
     }
-    if (liveStatus !== 'ready' || !pass.tagHex || !pass.proofHash || !pass.preparedSpendPayload) {
+    if (liveStatus !== 'ready' || !proofView || !proofView.tag || !proofView.proofDigest) {
       return {
         ok: false,
         statusCode: 409,
         error: 'pass_not_ready',
-        message: `Collector pass is ${liveStatus}; proof readiness is required before pickup`,
+        message: `Midnight proof is not ready for pass ${pass.passId} (status: ${liveStatus})`,
       };
     }
-    if (input.tagHex !== pass.tagHex) {
+
+    // Cross-check proof service's verified binding metadata against our stored pass
+    if (
+      (proofView.tripId !== undefined && proofView.tripId !== pass.tripId) ||
+      (proofView.planVersion !== undefined && proofView.planVersion !== pass.planVersion) ||
+      (proofView.stopId !== undefined && proofView.stopId !== pass.stopId) ||
+      (proofView.collectorKey !== undefined && proofView.collectorKey !== pass.collectorKeyHex) ||
+      (proofView.childRefs !== undefined &&
+        [...proofView.childRefs].sort().join(',') !== passChildRefs.join(','))
+    ) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: 'proof_binding_mismatch',
+        message: 'Midnight proof binding does not match this pass’s trip, plan version, stop, children or collector key',
+      };
+    }
+
+    if (input.tagHex !== proofView.tag) {
       return {
         ok: false,
         statusCode: 400,
         error: 'tag_mismatch',
-        message: 'Submitted one-time tag does not match the prepared pass proof',
+        message: 'Submitted one-time tag does not match the Midnight-verified proof tag',
       };
     }
 
@@ -726,11 +904,8 @@ export class PassService {
       };
     }
 
-    const passRiderRefs = new Set(
-      pass.riderIds.map((rId) => trip.riders.find((r) => r.id === rId)?.saltedRef).filter(Boolean),
-    );
-    const offerRefs = offer.children.map((c) => c.childRef);
-    if (offerRefs.length !== passRiderRefs.size || offerRefs.some((ref) => !passRiderRefs.has(ref))) {
+    const offerRefs = offer.children.map((c) => c.childRef).sort();
+    if (offerRefs.join(',') !== passChildRefs.join(',')) {
       return {
         ok: false,
         statusCode: 400,
@@ -751,37 +926,42 @@ export class PassService {
       }
     }
 
-    // 4. Commit two-witness custody handover (verifies Ed25519 signatures, registry credentials, 30s live expiry, parent receipts)
-    const commitRes = this.store.commitStopHandover(input.evidence);
+    // 4. Commit two-witness custody handover (only redeemPass may pass allowCollectorCommit: true)
+    const commitRes = this.store.commitStopHandover(input.evidence, { allowCollectorCommit: true });
     if (!commitRes.ok) {
       return commitRes;
     }
 
-    // 5. Mark pass used, spend one-time tag, and enqueue prepared spend atomically in store
+    // 5. Mark pass used, spend tag, revoke the ephemeral collector pass key, and enqueue Midnight spend atomically
     const nowIso = new Date(this.store.now()).toISOString();
     const job = this.store.transact((state) => {
       const storedPass = (state.collectorPasses ?? []).find((p) => p.passId === pass.passId)!;
       const tags = (state.usedPassTags ??= []);
-      if (!tags.includes(pass.tagHex!)) {
-        tags.push(pass.tagHex!);
+      if (!tags.includes(proofView.tag!)) {
+        tags.push(proofView.tag!);
       }
       storedPass.status = 'used';
+      storedPass.tagHex = proofView.tag!;
+      storedPass.proofHash = proofView.proofDigest!;
       storedPass.usedAt = nowIso;
       storedPass.redeemedReceipt = commitRes.receipt;
       storedPass.redeemedNonce = offer.nonce;
 
+      // Revoke ephemeral pass key immediately upon redemption so it can never sign another handover
+      revokePassKeys(state, [pass.passId], nowIso);
+
       const spends = (state.preparedSpends ??= []);
-      const idempotencyKey = `${pass.passId}:${pass.tagHex}`;
+      const idempotencyKey = `${pass.proofPassId ?? pass.passId}:${proofView.tag}`;
       let spendJob = spends.find((j) => j.idempotencyKey === idempotencyKey);
       if (!spendJob) {
         spendJob = {
           jobId: `spend-${String(spends.length + 1).padStart(4, '0')}`,
           idempotencyKey,
           passId: pass.passId,
+          ...(pass.proofPassId !== undefined ? { proofPassId: pass.proofPassId } : {}),
           tripId: pass.tripId,
           planVersion: pass.planVersion,
-          tagHex: pass.tagHex!,
-          preparedSpendPayload: pass.preparedSpendPayload!,
+          tagHex: proofView.tag!,
           pickupReceiptHash: commitRes.receipt,
           status: 'queued',
           queuedAt: nowIso,
@@ -791,27 +971,52 @@ export class PassService {
       return structuredClone(spendJob);
     });
 
-    const spendRes = await this.adapter.submitPreparedSpend(job);
-    if (spendRes.txHash) {
-      this.store.transact((state) => {
-        const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === job.jobId);
-        if (storedJob) {
-          storedJob.status = 'submitted';
-          storedJob.txHash = spendRes.txHash;
-        }
-      });
+    // 6. Submit cached Midnight spend via PassProofService (idempotent; records failure without undoing custody)
+    if (this.passProofs.submitSpend) {
+      try {
+        const spendRes = await this.passProofs.submitSpend({
+          tripId: pass.tripId,
+          planVersion: pass.planVersion,
+          stopId: pass.stopId,
+          childRefs: passChildRefs,
+          collectorKey: pass.collectorKeyHex,
+          tag: proofView.tag,
+          pickupReceipt: commitRes.receipt,
+        });
+        this.store.transact((state) => {
+          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === job.jobId);
+          if (!storedJob) return;
+          if (spendRes.ok) {
+            storedJob.status = 'submitted';
+            const view = asProofView(spendRes.pass);
+            const txId = view?.spendTxIds?.[view.spendTxIds.length - 1];
+            if (txId) storedJob.txHash = txId;
+          } else {
+            storedJob.status = 'failed';
+            storedJob.lastError = spendRes.message;
+          }
+        });
+      } catch (err) {
+        this.store.transact((state) => {
+          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === job.jobId);
+          if (storedJob) {
+            storedJob.status = 'failed';
+            storedJob.lastError = err instanceof Error ? err.message : String(err);
+          }
+        });
+      }
     }
 
     return {
       ok: true,
       passId: pass.passId,
       status: 'used',
-      tagHex: pass.tagHex,
+      tagHex: proofView.tag,
       receiptHash: commitRes.receiptHash,
       receipt: commitRes.receipt,
       updatedRiders: commitRes.updatedRiders,
       midnightSpendQueued: true,
-      spendMode: spendRes.mode,
+      spendMode: this.passProofs.mode,
       spendJobId: job.jobId,
       idempotentReplay: commitRes.idempotentReplay,
     };

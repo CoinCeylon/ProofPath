@@ -221,6 +221,7 @@ export function registerIncidentRoutes(
       status: 'resolved',
       visibleToGuardian: true,
       recordedAt: res.resolution.recordedAt,
+      closedAlertIds: res.closedAlertIds,
       resolution: res.resolution,
     });
   };

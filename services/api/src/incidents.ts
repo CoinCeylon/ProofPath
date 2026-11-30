@@ -1,5 +1,6 @@
 import { checkKey, type Holder, type Phase } from '@proofpath/protocol';
-import type { AlertService } from './alerts.js';
+import { closeAlertsForResolvedCase, type AlertService } from './alerts.js';
+import { revokePassKeys } from './passes.js';
 import {
   verifyCaseResolution,
   verifyPlanEdit,
@@ -86,8 +87,8 @@ export class IncidentService {
 
   /**
    * Verifies a signed, role-authorised plan edit, increments `planVersion`,
-   * updates expected stages (gate pickup holds H3; home-stop collector keeps H3 and replaces H4),
-   * marks superseded passes stale, and appends an immutable `PlanEditRecord`.
+   * updates expected stages, clears any superseded collector authorisation (and revokes stale pass keys),
+   * and appends an immutable `PlanEditRecord`.
    */
   applySignedPlanEdit(
     caller: Actor,
@@ -117,7 +118,6 @@ export class IncidentService {
       };
     }
 
-    // 1. Role policy: guardians edit family plans & self-release; school staff only do authorised schedule edits
     if (caller.role === 'guardian') {
       if (!GUARDIAN_ALLOWED_CHANGES.has(input.changeKind)) {
         return {
@@ -145,7 +145,6 @@ export class IncidentService {
       };
     }
 
-    // 2. Verify signer's active enrolled key + Ed25519 signature over canonical bytes
     if (!this.store.isActiveActorKey(caller.id, caller.role, input.signerPublicKeyHex)) {
       return {
         ok: false,
@@ -177,7 +176,6 @@ export class IncidentService {
       };
     }
 
-    // 3. Validate collector / location rules per changeKind
     if (input.changeKind === 'gate_pickup') {
       if (!input.stopId || !input.stopId.startsWith('gate:')) {
         return {
@@ -263,8 +261,12 @@ export class IncidentService {
         rider.planVersion = newVersion;
         rider.planChangeKind = input.changeKind;
 
+        // Every plan edit clears superseded collector & self-release authorisations first
+        // so old collectors never remain authorised after self_release, direct_dropoff, schedule_edit, etc.
+        delete rider.authorizedCollector;
+        delete rider.selfReleasePermission;
+
         if (input.changeKind === 'gate_pickup') {
-          // Gate pickup holds H3 afternoon boarding and replaces H3 + H4
           rider.expectedStages = rider.expectedStages.filter((s) => s !== 'H3' && s !== 'H4');
           if (input.collectorActorId && input.collectorKeyHex && input.stopId) {
             rider.authorizedCollector = {
@@ -276,7 +278,6 @@ export class IncidentService {
             };
           }
         } else if (input.changeKind === 'home_collector') {
-          // Home-stop collector KEEPS H3 boarding and replaces the H4 recipient
           const stages = new Set<Phase>(rider.expectedStages);
           stages.add('H3');
           stages.add('H4');
@@ -301,12 +302,12 @@ export class IncidentService {
           };
         } else if (input.changeKind === 'confirmed_absence') {
           rider.expectedStages = [];
-          delete rider.authorizedCollector;
         }
       }
 
-      // Mark any collector passes from older plan versions for these riders as stale
+      // Mark any collector passes from older plan versions stale AND revoke their pass-bound keys
       const affectedSet = new Set(input.riderIds);
+      const stalePassIds: string[] = [];
       for (const pass of state.collectorPasses ?? []) {
         if (
           pass.tripId === trip.id &&
@@ -315,7 +316,11 @@ export class IncidentService {
           pass.riderIds.some((id) => affectedSet.has(id))
         ) {
           pass.status = 'stale';
+          stalePassIds.push(pass.passId);
         }
+      }
+      if (stalePassIds.length > 0) {
+        revokePassKeys(state, stalePassIds, nowIso);
       }
 
       const planEdits = (state.planEdits ??= []);
@@ -395,7 +400,8 @@ export class IncidentService {
   /**
    * Attempts to close a route after verifying the driver's signature (Invariant I3).
    * If any child's last confirmed holder is still `driver`, blocks close (`409`),
-   * opens a `sweep_blocked` case, and fires a Tier 2 end-of-route sweep alarm.
+   * opens a `sweep_blocked` case (idempotent per rider), and raises a Tier 2 sweep alarm
+   * ONLY if an active sweep alarm covering those riders is not already open.
    */
   closeRoute(
     caller: Actor,
@@ -438,7 +444,6 @@ export class IncidentService {
       };
     }
 
-    // Verify active driver key against both enrolled keys and credential registry
     const now = this.store.now();
     if (!this.store.isActiveActorKey(caller.id, 'driver', input.driverKeyHex)) {
       return {
@@ -480,7 +485,6 @@ export class IncidentService {
       };
     }
 
-    // Invariant I3: end-of-route sweep check
     const driverHeld = trip.riders.filter((r) => r.currentHolder === 'driver');
     if (driverHeld.length > 0) {
       const nowIso = new Date(now).toISOString();
@@ -519,24 +523,43 @@ export class IncidentService {
         return ids;
       });
 
-      const expectedReceivers = [
-        ...new Set(
-          driverHeld.flatMap((r) =>
-            r.authorizedCollector ? [r.authorizedCollector.collectorActorId] : r.guardianIds,
+      // Deduplicate: do NOT raise a second Tier 2 alarm when an active sweep alert already covers these riders
+      const activeSweepAlert = (this.store.readState().alerts ?? []).find(
+        (a) =>
+          a.tripId === trip.id &&
+          a.kind === 'sweep_failure' &&
+          (a.status === 'open' || a.status === 'escalated') &&
+          blockedRiderIds.every((id) => a.riderIds.includes(id)),
+      );
+
+      let alertId: string;
+      let sweepAlarmTriggered: boolean;
+
+      if (activeSweepAlert) {
+        alertId = activeSweepAlert.id;
+        sweepAlarmTriggered = false;
+      } else {
+        const expectedReceivers = [
+          ...new Set(
+            driverHeld.flatMap((r) =>
+              r.authorizedCollector ? [r.authorizedCollector.collectorActorId] : r.guardianIds,
+            ),
           ),
-        ),
-      ];
-      const alert = this.alerts.raiseCriticalAlert({
-        tripId: trip.id,
-        kind: 'sweep_failure',
-        event: 'H4',
-        riderIds: blockedRiderIds,
-        schoolIds: [...new Set(driverHeld.map((r) => r.schoolId))],
-        holderActorIds: [caller.id],
-        expectedReceiverActorIds: expectedReceivers,
-        summary: `End-of-route sweep failed on ${trip.vanLabel}: ${blockedRiderIds.join(', ')} still with driver`,
-        caseId: createdCaseIds[0],
-      });
+        ];
+        const alert = this.alerts.raiseCriticalAlert({
+          tripId: trip.id,
+          kind: 'sweep_failure',
+          event: 'H4',
+          riderIds: blockedRiderIds,
+          schoolIds: [...new Set(driverHeld.map((r) => r.schoolId))],
+          holderActorIds: [caller.id],
+          expectedReceiverActorIds: expectedReceivers,
+          summary: `End-of-route sweep failed on ${trip.vanLabel}: ${blockedRiderIds.join(', ')} still with driver`,
+          caseId: createdCaseIds[0],
+        });
+        alertId = alert.id;
+        sweepAlarmTriggered = true;
+      }
 
       return {
         ok: false,
@@ -555,8 +578,8 @@ export class IncidentService {
             currentHolder: r.currentHolder,
             lastReceiptHash: r.lastReceiptHash,
           })),
-          sweepAlarmTriggered: true,
-          alertId: alert.id,
+          sweepAlarmTriggered,
+          alertId,
           caseIds: createdCaseIds,
         },
       };
@@ -584,8 +607,8 @@ export class IncidentService {
   }
 
   /**
-   * Appends a reviewer-signed resolution record (Invariant I6: never alters original claims)
-   * and exposes the resolution on the guardian's timeline.
+   * Appends a reviewer-signed resolution record (Invariant I6: never alters original claims),
+   * exposes it on the guardian's timeline, AND closes linked open alert(s) so they cannot escalate to Tier 3.
    */
   resolveCase(
     caller: Actor,
@@ -594,6 +617,7 @@ export class IncidentService {
     | {
         ok: true;
         resolution: CaseResolutionRecord;
+        closedAlertIds: string[];
       }
     | StoreErrorResult {
     if (caller.role !== 'reviewer') {
@@ -657,7 +681,7 @@ export class IncidentService {
     }
 
     const nowIso = new Date(this.store.now()).toISOString();
-    const resolution = this.store.transact((state) => {
+    const committed = this.store.transact((state) => {
       const storedCase = (state.cases ?? []).find((c) => c.id === input.caseId)!;
       const resolutions = (state.caseResolutions ??= []);
 
@@ -677,12 +701,10 @@ export class IncidentService {
         recordedAt: nowIso,
       };
 
-      // Append-only resolution record; original case & witness roots remain preserved verbatim
       resolutions.push(record);
       storedCase.status = 'resolved';
       storedCase.resolution = structuredClone(record);
 
-      // Update child's current holder per safeguarding lead's signed resolution
       if (storedCase.riderId) {
         const trip = state.trips.find((t) => t.id === storedCase.tripId);
         const rider = trip?.riders.find((r) => r.id === storedCase.riderId);
@@ -691,9 +713,19 @@ export class IncidentService {
         }
       }
 
-      return structuredClone(record);
+      // Close linked open alert(s) atomically so resolving a case stops Tier 3 escalation
+      const closedAlertIds = closeAlertsForResolvedCase(state, {
+        caseId: storedCase.id,
+        tripId: storedCase.tripId,
+        riderId: storedCase.riderId,
+        caseKind: storedCase.kind,
+        resolvedBy: caller.id,
+        nowIso,
+      });
+
+      return { resolution: structuredClone(record), closedAlertIds };
     });
 
-    return { ok: true, resolution };
+    return { ok: true, resolution: committed.resolution, closedAlertIds: committed.closedAlertIds };
   }
 }
