@@ -2,17 +2,22 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  checkCollectorBinding,
+  collectorBindingDigest,
   fromHex,
   gateOfferDigest,
   generateKeyPair,
   observedSet,
   parentMap,
+  signCollectorApproval,
+  signCollectorBinding,
   signGateOffer,
   signGateReturn,
   signStopOffer,
   signStopReturn,
   stopOfferDigest,
   toHex,
+  type CollectorBinding,
   type GateEvidence,
   type GateOffer,
   type GateReturn,
@@ -69,8 +74,48 @@ const BASE_TIME = 1795650000000; // 2026-11-26 inside demo day
 /** In-memory stand-in for Janitha's `PassProofService` implementing `CoordinatorPassProofPort`. */
 class MockPassProofPort implements CoordinatorPassProofPort {
   readonly mode = 'local_adapter' as const;
+  readonly registered = new Map<string, CollectorBinding>();
   readonly views = new Map<string, VerifiedPassProofView>();
   readonly submittedSpends: PickupSpendRequest[] = [];
+
+  registerPass(input: {
+    binding: CollectorBinding;
+    collectorSignature: string;
+    guardianKey: string;
+    guardianSignature: string;
+  }) {
+    const errors = checkCollectorBinding(
+      input.binding,
+      input.collectorSignature,
+      input.guardianKey,
+      input.guardianSignature,
+    );
+    if (errors.length > 0) {
+      return {
+        ok: false as const,
+        statusCode: errors.includes('malformed_binding') ? 400 : 401,
+        error: errors[0]!,
+        message: `Binding verification failed: ${errors.join(', ')}`,
+      };
+    }
+    const passId = collectorBindingDigest(input.binding);
+    this.registered.set(passId, input.binding);
+    const pendingView: VerifiedPassProofView = {
+      passId,
+      status: 'pending',
+      mode: 'local_adapter',
+      tripId: input.binding.tripId,
+      planVersion: input.binding.planVersion,
+      stopId: input.binding.stopId,
+      childRefs: [...input.binding.childRefs],
+      collectorKey: input.binding.collectorKey,
+      tag: null,
+      proofDigest: null,
+      spendTxIds: [],
+    };
+    this.views.set(passId, pendingView);
+    return { ok: true as const, pass: pendingView };
+  }
 
   setReady(pass: CollectorPassRecord, tag: string, proofDigest: string, overrides: Partial<VerifiedPassProofView> = {}) {
     const key = pass.proofPassId ?? pass.passId;
@@ -510,6 +555,25 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(h2Res.statusCode).toBe(200);
     const h2Child3Receipt = (h2Res.json() as { riderReceipts: Record<string, string> }).riderReceipts['child-3']!;
 
+    // Finding A (account takeover prevention): inviting with a caller-supplied collectorActorId (e.g. `driver-1`) MUST be refused!
+    const driverKeyBefore = store.readState().actors.find((a) => a.id === 'driver-1')?.publicKeyHex;
+    const hijackInviteRes = await app.inject({
+      method: 'POST',
+      url: '/api/passes/invites',
+      headers: { 'x-actor-id': 'guardian-2' },
+      payload: {
+        tripId: 'trip-demo-1',
+        riderIds: ['child-3'],
+        location: 'school_gate',
+        stopId: 'gate:school-b',
+        collectorName: 'Impersonator',
+        collectorActorId: 'driver-1',
+      },
+    });
+    expect(hijackInviteRes.statusCode).toBe(400);
+    expect(hijackInviteRes.json()).toMatchObject({ error: 'collector_id_not_allowed' });
+    expect(store.readState().actors.find((a) => a.id === 'driver-1')?.publicKeyHex).toBe(driverKeyBefore);
+
     // Finding #7: Create TWO invites WITHOUT collectorActorId -> each gets a DISTINCT collector account (NOT shared `collector-1`)
     const inviteResA = await app.inject({
       method: 'POST',
@@ -582,7 +646,8 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
       ).statusCode,
     ).toBe(410);
 
-    // Guardian approves Pass A -> bumps child-3 to v2, sets proofPassId, status remains `pending`
+    // Finding B: Approving WITHOUT collectorBindingSignature & guardianBindingSignature MUST be rejected (400)
+    // and MUST leave planVersion untouched (never stuck pending outside the proof service)!
     const approvalAPayload = {
       passId: claimedPassA.passId,
       tripId: 'trip-demo-1',
@@ -596,7 +661,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
       approvedByActorId: 'guardian-2',
       approvedAt: now,
     };
-    const approveARes = await app.inject({
+    const missingBindingSigsRes = await app.inject({
       method: 'POST',
       url: `/api/passes/${claimedPassA.passId}/approve`,
       headers: { 'x-actor-id': 'guardian-2' },
@@ -607,6 +672,50 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
         guardianSignatureHex: signPassApproval(approvalAPayload, g2.secretKey),
       },
     });
+    expect(missingBindingSigsRes.statusCode).toBe(400);
+    expect(missingBindingSigsRes.json()).toMatchObject({ error: 'missing_binding_signatures' });
+    expect(store.readState().trips[0]?.riders.find((r) => r.id === 'child-3')?.planVersion).toBe(1);
+    expect(passProofs.registered.size).toBe(0);
+
+    // Tampered CollectorBinding signature MUST also be rejected (401) without mutating planVersion
+    const bindingA: CollectorBinding = {
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'gate:school-b',
+      childRefs: [childRefOf('child-3')],
+      collectorKey: colAPub,
+      passCommitment: commitmentA,
+    };
+    const badBindingSigRes = await app.inject({
+      method: 'POST',
+      url: `/api/passes/${claimedPassA.passId}/approve`,
+      headers: { 'x-actor-id': 'guardian-2' },
+      payload: {
+        expectedVersion: 1,
+        guardianKeyHex: g2.publicKeyHex,
+        approvedAt: now,
+        collectorBindingSignature: '00'.repeat(64),
+        guardianBindingSignature: signCollectorApproval(bindingA, g2.secretKey),
+      },
+    });
+    expect(badBindingSigRes.statusCode).toBe(401);
+    expect(badBindingSigRes.json()).toMatchObject({ error: 'collector_signature_invalid' });
+    expect(store.readState().trips[0]?.riders.find((r) => r.id === 'child-3')?.planVersion).toBe(1);
+
+    // Guardian approves Pass A WITH both valid CollectorBinding signatures -> registers in PassProofService & bumps child-3 to v2
+    const approveARes = await app.inject({
+      method: 'POST',
+      url: `/api/passes/${claimedPassA.passId}/approve`,
+      headers: { 'x-actor-id': 'guardian-2' },
+      payload: {
+        expectedVersion: 1,
+        guardianKeyHex: g2.publicKeyHex,
+        approvedAt: now,
+        guardianSignatureHex: signPassApproval(approvalAPayload, g2.secretKey),
+        collectorBindingSignature: signCollectorBinding(bindingA, colA.secretKey),
+        guardianBindingSignature: signCollectorApproval(bindingA, g2.secretKey),
+      },
+    });
     expect(approveARes.statusCode).toBe(200);
     const { pass: pendingPassA, updatedRiders } = approveARes.json() as {
       pass: CollectorPassRecord;
@@ -614,13 +723,24 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     };
     expect(pendingPassA.status).toBe('pending');
     expect(pendingPassA.proofPassId).toMatch(/^[0-9a-f]{64}$/);
+    expect(passProofs.registered.has(pendingPassA.proofPassId!)).toBe(true);
     expect(updatedRiders[0]?.planVersion).toBe(2);
     expect(updatedRiders[0]?.expectedStages).toEqual(['H1', 'H2']);
+    // Collector's key MUST NOT pass as an active driver key
+    expect(store.isActiveActorKey('driver-1', 'driver', colAPub)).toBe(false);
 
-    // Collector B claims & gets approved on Invite B -> Collector A MUST NOT see Collector B's pass (403)
+    // Collector B claims & gets approved on Invite B (supplying collectorBindingSignature on claim!) -> Collector A MUST NOT see Collector B's pass (403)
     const colB = generateKeyPair();
     const colBPub = toHex(colB.publicKey);
     const commitmentB = '77'.repeat(32);
+    const bindingB: CollectorBinding = {
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'home:family-2',
+      childRefs: [childRefOf('child-4')],
+      collectorKey: colBPub,
+      passCommitment: commitmentB,
+    };
     const claimBPayload = {
       inviteToken: inviteB.token,
       tripId: 'trip-demo-1',
@@ -632,22 +752,13 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     const claimBRes = await app.inject({
       method: 'POST',
       url: `/api/passes/invites/${inviteB.token}/claim`,
-      payload: { ...claimBPayload, signatureHex: signInviteClaim(claimBPayload, colB.secretKey) },
+      payload: {
+        ...claimBPayload,
+        signatureHex: signInviteClaim(claimBPayload, colB.secretKey),
+        collectorBindingSignature: signCollectorBinding(bindingB, colB.secretKey),
+      },
     });
     const passBId = (claimBRes.json() as { pass: CollectorPassRecord }).pass.passId;
-    const approveBPayload = {
-      passId: passBId,
-      tripId: 'trip-demo-1',
-      riderIds: ['child-4'],
-      location: 'home_stop' as const,
-      stopId: 'home:family-2',
-      expectedVersion: 1,
-      collectorActorId: inviteB.collectorActorId,
-      collectorKeyHex: colBPub,
-      passCommitmentHex: commitmentB,
-      approvedByActorId: 'guardian-2',
-      approvedAt: now,
-    };
     const approveBRes = await app.inject({
       method: 'POST',
       url: `/api/passes/${passBId}/approve`,
@@ -656,11 +767,12 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
         expectedVersion: 1,
         guardianKeyHex: g2.publicKeyHex,
         approvedAt: now,
-        guardianSignatureHex: signPassApproval(approveBPayload, g2.secretKey),
+        guardianBindingSignature: signCollectorApproval(bindingB, g2.secretKey),
       },
     });
     expect(approveBRes.statusCode).toBe(200);
     const approvedPassB = (approveBRes.json() as { pass: CollectorPassRecord }).pass;
+    expect(passProofs.registered.has(approvedPassB.proofPassId!)).toBe(true);
 
     // Account isolation: Collector A sees Pass A (200) but is forbidden from Pass B (403)!
     expect(
@@ -870,8 +982,23 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
 
     await app.close();
 
-    // Finding #1: Without any PassProofPort attached, POST /api/passes/redeem returns 503 proof_service_unavailable
+    // Finding #1 & Finding B: Without any PassProofPort attached, BOTH approve and redeem return 503 proof_service_unavailable
     const noProofApp = buildApp({ clock: () => now, watchdogIntervalMs: false });
+    const noProofApprove = await noProofApp.inject({
+      method: 'POST',
+      url: '/api/passes/pass-0001/approve',
+      headers: { 'x-actor-id': 'guardian-2' },
+      payload: {
+        expectedVersion: 1,
+        guardianKeyHex: g2.publicKeyHex,
+        approvedAt: now,
+        collectorBindingSignature: '11'.repeat(64),
+        guardianBindingSignature: '22'.repeat(64),
+      },
+    });
+    expect(noProofApprove.statusCode).toBe(503);
+    expect(noProofApprove.json()).toMatchObject({ error: 'proof_service_unavailable' });
+
     const noProofRedeem = await noProofApp.inject({
       method: 'POST',
       url: '/api/passes/redeem',
@@ -998,6 +1125,14 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
       ).json() as { pass: CollectorPassRecord }
     ).pass.passId;
 
+    const homeBinding: CollectorBinding = {
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'home:family-2',
+      childRefs: [childRefOf('child-4')],
+      collectorKey: homeColPub,
+      passCommitment: '61'.repeat(32),
+    };
     const appP = {
       passId: homePassId,
       tripId: 'trip-demo-1',
@@ -1020,10 +1155,13 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
         guardianKeyHex: g2.publicKeyHex,
         approvedAt: now,
         guardianSignatureHex: signPassApproval(appP, g2.secretKey),
+        collectorBindingSignature: signCollectorBinding(homeBinding, homeCol.secretKey),
+        guardianBindingSignature: signCollectorApproval(homeBinding, g2.secretKey),
       },
     });
     expect(approvedHomeRes.statusCode).toBe(200);
     const approvedHomePass = (approvedHomeRes.json() as { pass: CollectorPassRecord }).pass;
+    expect(passProofs.registered.has(approvedHomePass.proofPassId!)).toBe(true);
 
     const homeTagHex = '62'.repeat(32);
     passProofs.setReady(approvedHomePass, homeTagHex, '63'.repeat(32));

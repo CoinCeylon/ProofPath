@@ -1,15 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  collectorBindingDigest,
   fromHex,
   generateKeyPair,
   newNonce,
   offerWindow,
+  signCollectorApproval,
+  signCollectorBinding,
   signRegistryAction,
   signStopOffer,
   signStopReturn,
   stopReturnFor,
   toHex,
+  type CollectorBinding,
   type GateEvidence,
   type StopEvidence,
   type StopOffer,
@@ -444,6 +448,10 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
       mode: 'local_adapter',
       acceptWitness: async () => ({ ok: false, statusCode: 400, error: 'not_used', message: 'not used in fixture chain test' }),
       status: (passId) => readyProofs.get(passId) ?? null,
+      registerPass: ({ binding }) => ({
+        ok: true,
+        pass: { passId: collectorBindingDigest(binding), status: 'pending' },
+      }),
       submitSpend: async (pickup) => ({ ok: true, pass: { passId: pickup.tag, status: 'used', spendTxIds: ['tx-demo-spend-1'] }, idempotencyKey: pickup.tag }),
     };
     const store = new TripStore({ clock: () => now });
@@ -581,17 +589,17 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
         location: 'school_gate',
         stopId: 'gate:school-b',
         collectorName: 'Collector 1',
-        collectorActorId: 'collector-1',
       },
     });
     expect(inviteRes.statusCode).toBe(201);
-    const inviteToken = (inviteRes.json() as { invite: { token: string } }).invite.token;
+    const createdInvite = (inviteRes.json() as { invite: { token: string; collectorActorId: string } }).invite;
+    const inviteToken = createdInvite.token;
 
     const commitmentHex = '11'.repeat(32);
     const claimPayload = {
       inviteToken,
       tripId: 'trip-demo-1',
-      collectorActorId: 'collector-1',
+      collectorActorId: createdInvite.collectorActorId,
       collectorKeyHex: collector.publicKeyHex,
       passCommitmentHex: commitmentHex,
       claimedAt: now,
@@ -607,6 +615,14 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
     expect(claimRes.statusCode).toBe(201);
     const claimedPass = (claimRes.json() as { pass: CollectorPassRecord }).pass;
 
+    const binding: CollectorBinding = {
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'gate:school-b',
+      childRefs: [EXAMPLES_DATA.children['child-3']!],
+      collectorKey: collector.publicKeyHex,
+      passCommitment: commitmentHex,
+    };
     const approvalPayload = {
       passId: claimedPass.passId,
       tripId: 'trip-demo-1',
@@ -614,7 +630,7 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
       location: 'school_gate' as const,
       stopId: 'gate:school-b',
       expectedVersion: 1,
-      collectorActorId: 'collector-1',
+      collectorActorId: createdInvite.collectorActorId,
       collectorKeyHex: collector.publicKeyHex,
       passCommitmentHex: commitmentHex,
       approvedByActorId: 'guardian-2',
@@ -629,6 +645,8 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
         guardianKeyHex: guardian2.publicKeyHex,
         approvedAt: now,
         guardianSignatureHex: signPassApproval(approvalPayload, fromHex(guardian2.secretKeyHex)),
+        collectorBindingSignature: signCollectorBinding(binding, fromHex(collector.secretKeyHex)),
+        guardianBindingSignature: signCollectorApproval(binding, fromHex(guardian2.secretKeyHex)),
       },
     });
     expect(approveRes.statusCode).toBe(200);

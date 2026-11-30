@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+  checkCollectorBinding,
   collectorBindingDigest,
   collectorFingerprint,
   fromHex,
@@ -78,7 +79,6 @@ export interface CreateInviteInput {
   location: PassLocation;
   stopId: string;
   collectorName: string;
-  collectorActorId?: string | undefined;
   expiresInMs?: number | undefined;
 }
 
@@ -89,6 +89,8 @@ export interface ClaimInviteInput {
   passCommitmentHex: string;
   claimedAt: number;
   signatureHex: string;
+  /** Optional CollectorBinding signature from the collector phone (may also be supplied at approval time). */
+  collectorBindingSignature?: string | undefined;
 }
 
 export interface ApprovePassInput {
@@ -96,10 +98,12 @@ export interface ApprovePassInput {
   expectedVersion: number;
   guardianKeyHex: string;
   approvedAt: number;
-  guardianSignatureHex: string;
-  /** Optional CollectorBinding signatures to auto-register directly with PassProofService. */
+  /** Optional legacy PassApprovalPayload signature (verified if supplied). */
+  guardianSignatureHex?: string | undefined;
+  /** Required CollectorBinding signature from the collector's device key (may be provided on claim or approve). */
   collectorBindingSignature?: string | undefined;
-  guardianBindingSignature?: string | undefined;
+  /** Required CollectorBinding approval signature from the guardian's active key. */
+  guardianBindingSignature: string;
 }
 
 export interface RedeemPassInput {
@@ -254,10 +258,16 @@ export class PassService {
         }
       }
 
-      const token = randomBytes(16).toString('hex');
-      // Unique per-invite collector identity so separate collectors never share one account
-      const collectorActorId = input.collectorActorId?.trim() || `collector-${token.slice(0, 12)}`;
       const invites = (state.collectorInvites ??= []);
+      const token = randomBytes(16).toString('hex');
+      // Always mint a brand-new server-assigned collector identity guaranteed not to collide with any existing account
+      let collectorActorId = `collector-${token.slice(0, 12)}`;
+      while (
+        state.actors.some((a) => a.id === collectorActorId) ||
+        invites.some((i) => i.collectorActorId === collectorActorId)
+      ) {
+        collectorActorId = `collector-${randomBytes(6).toString('hex')}`;
+      }
       const invite: CollectorInvite = {
         token,
         tripId: trip.id,
@@ -372,6 +382,9 @@ export class PassService {
         collectorKeyFingerprint: fingerprint,
         passCommitmentHex: input.passCommitmentHex,
         guardianActorId: invite.createdByGuardianId,
+        ...(input.collectorBindingSignature !== undefined
+          ? { collectorBindingSignature: input.collectorBindingSignature }
+          : {}),
         status: 'awaiting_guardian_approval',
         createdAt: nowIso,
       };
@@ -405,6 +418,14 @@ export class PassService {
     if (!this.store.isActiveActorKey(caller.id, 'guardian', input.guardianKeyHex)) {
       return { ok: false, statusCode: 403, error: 'guardian_key_not_active', message: 'Guardian signing key is not active' };
     }
+    if (!this.passProofs?.registerPass) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: 'proof_service_unavailable',
+        message: 'Midnight pass proof service is not attached; collector pass cannot be approved or registered for proving',
+      };
+    }
 
     const nowIso = new Date(this.store.now()).toISOString();
 
@@ -427,25 +448,48 @@ export class PassService {
         };
       }
 
-      const approvalPayload: PassApprovalPayload = {
-        passId: pass.passId,
-        tripId: pass.tripId,
-        riderIds: pass.riderIds,
-        location: pass.location,
-        stopId: pass.stopId,
-        expectedVersion: input.expectedVersion,
-        collectorActorId: pass.collectorActorId,
-        collectorKeyHex: pass.collectorKeyHex,
-        passCommitmentHex: pass.passCommitmentHex,
-        approvedByActorId: caller.id,
-        approvedAt: input.approvedAt,
-      };
-      if (!verifyPassApproval(approvalPayload, input.guardianSignatureHex, input.guardianKeyHex)) {
+      // Defense in depth: never overwrite any pre-existing account (e.g. driver, gate staff, guardian, or another collector)
+      if (state.actors.some((a) => a.id === pass.collectorActorId)) {
         return {
           ok: false,
-          statusCode: 401,
-          error: 'invalid_signature',
-          message: 'Guardian Ed25519 approval signature verification failed',
+          statusCode: 409,
+          error: 'collector_account_conflict',
+          message: `Account ${pass.collectorActorId} already exists and cannot be overwritten by a collector pass`,
+        };
+      }
+
+      if (input.guardianSignatureHex !== undefined) {
+        const approvalPayload: PassApprovalPayload = {
+          passId: pass.passId,
+          tripId: pass.tripId,
+          riderIds: pass.riderIds,
+          location: pass.location,
+          stopId: pass.stopId,
+          expectedVersion: input.expectedVersion,
+          collectorActorId: pass.collectorActorId,
+          collectorKeyHex: pass.collectorKeyHex,
+          passCommitmentHex: pass.passCommitmentHex,
+          approvedByActorId: caller.id,
+          approvedAt: input.approvedAt,
+        };
+        if (!verifyPassApproval(approvalPayload, input.guardianSignatureHex, input.guardianKeyHex)) {
+          return {
+            ok: false,
+            statusCode: 401,
+            error: 'invalid_signature',
+            message: 'Guardian Ed25519 approval signature verification failed',
+          };
+        }
+      }
+
+      const collectorBindingSignature = input.collectorBindingSignature ?? pass.collectorBindingSignature;
+      const guardianBindingSignature = input.guardianBindingSignature;
+      if (!collectorBindingSignature || !guardianBindingSignature) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'missing_binding_signatures',
+          message: 'Both collectorBindingSignature and guardianBindingSignature are required to register the pass with the proof service',
         };
       }
 
@@ -473,40 +517,62 @@ export class PassService {
 
       const newVersion = input.expectedVersion + 1;
       const childRefs = riders.map((r) => r.saltedRef);
-      const allValidRefs = childRefs.every((ref) => isValidHexOfLen(ref, HASH_LEN));
-      let bindingForProofService: CollectorBinding | undefined;
-      if (allValidRefs) {
-        bindingForProofService = {
-          tripId: pass.tripId,
-          planVersion: newVersion,
-          stopId: pass.stopId,
-          childRefs,
-          collectorKey: pass.collectorKeyHex,
-          passCommitment: pass.passCommitmentHex,
+      if (!childRefs.every((ref) => isValidHexOfLen(ref, HASH_LEN))) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'malformed_binding',
+          message: 'Every child on a collector pass must have a 32-byte hex saltedRef for Midnight proof registration',
         };
       }
 
-      // If CollectorBinding signatures were supplied alongside PassProofService, register BEFORE mutating store state
-      if (
-        bindingForProofService &&
-        this.passProofs?.registerPass &&
-        input.collectorBindingSignature &&
-        input.guardianBindingSignature
-      ) {
-        const regRes = this.passProofs.registerPass({
-          binding: bindingForProofService,
-          collectorSignature: input.collectorBindingSignature,
-          guardianKey: input.guardianKeyHex,
-          guardianSignature: input.guardianBindingSignature,
-        });
-        if (!regRes.ok) {
-          return {
-            ok: false,
-            statusCode: (regRes.statusCode as 400 | 401 | 403 | 404 | 409) || 400,
-            error: regRes.error,
-            message: regRes.message,
-          };
-        }
+      const binding: CollectorBinding = {
+        tripId: pass.tripId,
+        planVersion: newVersion,
+        stopId: pass.stopId,
+        childRefs,
+        collectorKey: pass.collectorKeyHex,
+        passCommitment: pass.passCommitmentHex,
+      };
+
+      const bindingErrors = checkCollectorBinding(
+        binding,
+        collectorBindingSignature,
+        input.guardianKeyHex,
+        guardianBindingSignature,
+      );
+      if (bindingErrors.length > 0) {
+        return {
+          ok: false,
+          statusCode: bindingErrors.includes('malformed_binding') ? 400 : 401,
+          error: bindingErrors[0]!,
+          message: `CollectorBinding verification failed: ${bindingErrors.join(', ')}`,
+        };
+      }
+
+      // Register with PassProofService BEFORE mutating store state so a pass can never be stuck pending outside the proof service
+      const regRes = this.passProofs!.registerPass!({
+        binding,
+        collectorSignature: collectorBindingSignature,
+        guardianKey: input.guardianKeyHex,
+        guardianSignature: guardianBindingSignature,
+      });
+      if (!regRes.ok) {
+        const code =
+          regRes.statusCode === 400 ||
+          regRes.statusCode === 401 ||
+          regRes.statusCode === 403 ||
+          regRes.statusCode === 404 ||
+          regRes.statusCode === 409 ||
+          regRes.statusCode === 503
+            ? regRes.statusCode
+            : 400;
+        return {
+          ok: false,
+          statusCode: code,
+          error: regRes.error,
+          message: regRes.message,
+        };
       }
 
       for (const rider of riders) {
@@ -548,48 +614,35 @@ export class PassService {
         revokePassKeys(state, supersededPassIds, nowIso);
       }
 
-      // Enrol this collector's unique account and pass-bound key (revoked once pass is used or stale)
+      // Enrol this collector's brand-new pass-bound account and ephemeral key (never mutates existing accounts)
       const enrolled = (state.enrolledKeys ??= []);
-      const existingKey = enrolled.find(
-        (k) =>
-          k.actorId === pass.collectorActorId &&
-          k.publicKeyHex === pass.collectorKeyHex &&
-          k.boundPassId === pass.passId &&
-          k.status === 'active',
-      );
-      if (!existingKey) {
-        const nextVer = enrolled.filter((k) => k.actorId === pass.collectorActorId).length + 1;
-        enrolled.push({
-          keyId: `key-${pass.collectorActorId}-pass-${nextVer}`,
-          actorId: pass.collectorActorId,
-          role: 'collector',
-          publicKeyHex: pass.collectorKeyHex,
-          deviceLabel: `${pass.collectorName} Collector Pass Phone`,
-          boundPassId: pass.passId,
-          status: 'active',
-          enrolledAt: nowIso,
-        });
-      }
+      const nextVer = enrolled.filter((k) => k.actorId === pass.collectorActorId).length + 1;
+      enrolled.push({
+        keyId: `key-${pass.collectorActorId}-pass-${nextVer}`,
+        actorId: pass.collectorActorId,
+        role: 'collector',
+        publicKeyHex: pass.collectorKeyHex,
+        deviceLabel: `${pass.collectorName} Collector Pass Phone`,
+        boundPassId: pass.passId,
+        status: 'active',
+        enrolledAt: nowIso,
+      });
 
-      const collectorActor = state.actors.find((a) => a.id === pass.collectorActorId);
-      if (!collectorActor) {
-        state.actors.push({
-          id: pass.collectorActorId,
-          role: 'collector',
-          displayName: pass.collectorName,
-          publicKeyHex: pass.collectorKeyHex,
-        });
-      } else {
-        collectorActor.publicKeyHex = pass.collectorKeyHex;
-      }
+      state.actors.push({
+        id: pass.collectorActorId,
+        role: 'collector',
+        displayName: pass.collectorName,
+        publicKeyHex: pass.collectorKeyHex,
+      });
 
-      if (bindingForProofService) {
-        pass.proofPassId = collectorBindingDigest(bindingForProofService);
-      }
-
+      pass.proofPassId = collectorBindingDigest(binding);
       pass.planVersion = newVersion;
       pass.guardianKeyHex = input.guardianKeyHex;
-      pass.guardianSignatureHex = input.guardianSignatureHex;
+      if (input.guardianSignatureHex !== undefined) {
+        pass.guardianSignatureHex = input.guardianSignatureHex;
+      }
+      pass.collectorBindingSignature = collectorBindingSignature;
+      pass.guardianBindingSignature = guardianBindingSignature;
       pass.approvedAt = nowIso;
       pass.status = 'pending';
 

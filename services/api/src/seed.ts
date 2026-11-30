@@ -342,6 +342,8 @@ export interface CollectorPassRecord {
   guardianActorId: string;
   guardianKeyHex?: string | undefined;
   guardianSignatureHex?: string | undefined;
+  collectorBindingSignature?: string | undefined;
+  guardianBindingSignature?: string | undefined;
   status: PassLifecycleStatus;
   tagHex?: string | undefined;
   proofHash?: string | undefined;

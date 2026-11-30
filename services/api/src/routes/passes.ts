@@ -21,7 +21,7 @@ interface CreateInviteBody {
   location?: PassLocation;
   stopId?: string;
   collectorName?: string;
-  collectorActorId?: string;
+  collectorActorId?: unknown;
   expiresInMs?: number;
 }
 
@@ -31,6 +31,7 @@ interface ClaimInviteBody {
   passCommitmentHex?: string;
   claimedAt?: number;
   signatureHex?: string;
+  collectorBindingSignature?: string;
 }
 
 interface ApprovePassBody {
@@ -58,6 +59,12 @@ export function registerPassRoutes(
     if (!auth.ok) return sendAuthError(reply, auth);
 
     const body = req.body ?? {};
+    if (body.collectorActorId !== undefined) {
+      return reply.code(400).send({
+        error: 'collector_id_not_allowed',
+        message: 'Collector account IDs are generated per invite by the coordinator and cannot be specified by callers',
+      });
+    }
     if (
       typeof body.tripId !== 'string' ||
       !Array.isArray(body.riderIds) ||
@@ -77,7 +84,6 @@ export function registerPassRoutes(
       location: body.location,
       stopId: body.stopId,
       collectorName: body.collectorName,
-      ...(body.collectorActorId !== undefined ? { collectorActorId: body.collectorActorId } : {}),
       ...(body.expiresInMs !== undefined ? { expiresInMs: body.expiresInMs } : {}),
     });
 
@@ -111,6 +117,9 @@ export function registerPassRoutes(
         passCommitmentHex: body.passCommitmentHex,
         claimedAt: body.claimedAt,
         signatureHex: body.signatureHex,
+        ...(typeof body.collectorBindingSignature === 'string'
+          ? { collectorBindingSignature: body.collectorBindingSignature }
+          : {}),
       });
 
       if (!res.ok) {
@@ -130,12 +139,17 @@ export function registerPassRoutes(
       if (
         typeof body.expectedVersion !== 'number' ||
         typeof body.guardianKeyHex !== 'string' ||
-        typeof body.approvedAt !== 'number' ||
-        typeof body.guardianSignatureHex !== 'string'
+        typeof body.approvedAt !== 'number'
       ) {
         return reply.code(400).send({
           error: 'malformed_request',
-          message: 'expectedVersion, guardianKeyHex, approvedAt and guardianSignatureHex are required',
+          message: 'expectedVersion, guardianKeyHex and approvedAt are required',
+        });
+      }
+      if (typeof body.guardianBindingSignature !== 'string' || body.guardianBindingSignature.length === 0) {
+        return reply.code(400).send({
+          error: 'missing_binding_signatures',
+          message: 'Both collectorBindingSignature and guardianBindingSignature are required to register the pass with the proof service',
         });
       }
 
@@ -144,13 +158,11 @@ export function registerPassRoutes(
         expectedVersion: body.expectedVersion,
         guardianKeyHex: body.guardianKeyHex,
         approvedAt: body.approvedAt,
-        guardianSignatureHex: body.guardianSignatureHex,
+        ...(typeof body.guardianSignatureHex === 'string' ? { guardianSignatureHex: body.guardianSignatureHex } : {}),
         ...(typeof body.collectorBindingSignature === 'string'
           ? { collectorBindingSignature: body.collectorBindingSignature }
           : {}),
-        ...(typeof body.guardianBindingSignature === 'string'
-          ? { guardianBindingSignature: body.guardianBindingSignature }
-          : {}),
+        guardianBindingSignature: body.guardianBindingSignature,
       });
 
       if (!res.ok) {
