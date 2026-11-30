@@ -13,6 +13,9 @@ import { keepWitness, markWitness } from '../witness/witnessStore.js';
 //
 // Before sending, this phone keeps its own copy of the signed batch (see
 // witness/witnessStore.ts), so the evidence survives a failed send.
+//
+// The time a batch was committed comes from the coordinator's own record
+// (GET /api/trips/:tripId/gate-claims), never from this phone's clock.
 
 export interface GateClaimResult {
   claimId: string;
@@ -25,6 +28,19 @@ export interface GateClaimResult {
   mismatchCaseId: string | null;
   caseIds: string[];
   idempotentReplay: boolean;
+}
+
+/** The coordinator's own commit time for a gate batch, or null if it cannot be read. */
+async function coordinatorCommitTime(actor: Actor, tripId: string, receipt: string): Promise<string | null> {
+  try {
+    const { gateClaims } = await request<{ gateClaims: { receipt: string; committedAt: string }[] }>(
+      `/api/trips/${encodeURIComponent(tripId)}/gate-claims`,
+      { headers: actorHeaders(actor) },
+    );
+    return gateClaims.find((g) => g.receipt === receipt)?.committedAt ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function submitGateClaim(actor: Actor, evidence: GateEvidence): Promise<GateClaimResult> {
@@ -47,7 +63,10 @@ export async function submitGateClaim(actor: Actor, evidence: GateEvidence): Pro
       headers: { 'content-type': 'application/json', ...actorHeaders(actor) },
       body: JSON.stringify({ evidence }),
     });
-    if (id) await markWitness(id, { committedAt: new Date().toISOString() }).catch(() => undefined);
+    if (id) {
+      const committedAt = await coordinatorCommitTime(actor, evidence.offer.scope.tripId, result.receipt);
+      await markWitness(id, { committedAt }).catch(() => undefined);
+    }
     return result;
   } catch (e) {
     if (id) await markWitness(id, { error: explainGateError(e) }).catch(() => undefined);
