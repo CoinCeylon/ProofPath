@@ -19,6 +19,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //     shows a signed return.
 //   - H2 school arrival and H3 afternoon boarding: the gate checklist for
 //     each school, signed as a batch with the gate staff.
+// While any handover is still open, the page holds its data (useTripPlans),
+// so a refresh never removes a code the other phone still has to scan.
 
 function holderPill(c: ChildPlan) {
   return <span className={`holder-pill holder-${c.currentHolder}`}>Holder: {c.currentHolder}</span>;
@@ -38,7 +40,7 @@ function samePlan(kids: ChildPlan[]): ChildPlan[] {
 export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
   const signer = useActiveSigner();
   const duty = useDuty();
-  const { state, reload } = useTripPlans(actor);
+  const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
   if (state.status === 'loading') return <section className="card">Loading today&apos;s route…</section>;
@@ -74,7 +76,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            Refresh
+            {held ? 'Refresh (after the open handover)' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -137,6 +139,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                     setNotice(`H1 recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
                     void reload();
                   }}
+                  onHold={(on) => hold(`h1-${guardianId}`, on)}
                 />
               )}
               {signer && h4.length > 0 && (
@@ -151,6 +154,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                     setNotice(`H4 recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
                     void reload();
                   }}
+                  onHold={(on) => hold(`h4-${guardianId}`, on)}
                 />
               )}
             </div>
@@ -172,6 +176,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                 setNotice(describeGateResult(r, riderName));
                 void reload();
               }}
+              onHold={hold}
             />
           ))}
       </div>
