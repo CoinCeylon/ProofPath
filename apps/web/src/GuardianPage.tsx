@@ -1,0 +1,158 @@
+import { useState } from 'react';
+import type { Actor } from './api.js';
+import { fingerprint, useActiveSigner } from './device/session.js';
+import type { ChildPlan, WitnessAccount } from './handover/coordinator.js';
+import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
+import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
+import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
+import { useTripPlans } from './handover/useTripPlans.js';
+
+// The guardian's view of today: each child's current holder and a timeline of
+// every confirmed handover, as the coordinator records it.
+//   - H1 morning boarding: the guardian GIVES, so scans the driver's offer QR
+//     and shows a signed return.
+//   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
+//     driver, then scans the driver's return.
+// While a handover is still open, the page holds its data (useTripPlans),
+// so a refresh never removes a code the other phone still has to scan.
+
+const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
+const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+
+function samePlan(kids: ChildPlan[]): ChildPlan[] {
+  const v = kids[0]?.planVersion;
+  return kids.filter((k) => k.planVersion === v);
+}
+
+function who(role: string, actorId: string | null, key: string): string {
+  return `${actorId ?? role} (${fingerprint(key)})`;
+}
+
+function Timeline({ accounts }: { accounts: WitnessAccount[] }) {
+  if (accounts.length === 0) return <p className="muted">No handovers confirmed yet today.</p>;
+  const sorted = [...accounts].sort((a, b) => a.committedAt.localeCompare(b.committedAt));
+  return (
+    <ol className="phase-list">
+      {sorted.map((w) => (
+        <li key={`${w.kind}-${w.receiptHash}`}>
+          <strong>{w.event}</strong> {new Date(w.capturedAt).toLocaleTimeString()} ·{' '}
+          {who(w.giverRole, w.giverActorId, w.giverKey)} → {who(w.receiverRole, w.receiverActorId, w.receiverKey)} ·
+          receipt <code>{w.receiptHash.slice(0, 10)}…</code>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const signer = useActiveSigner();
+  const { state, reload, hold, held } = useTripPlans(actor);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  if (state.status === 'loading') return <section className="card">Loading your children&apos;s day…</section>;
+  if (state.status === 'empty') return <section className="card">{state.reason}</section>;
+  if (state.status === 'error') {
+    return (
+      <section className="card">
+        <p className="state-box state-error">Could not load today&apos;s plan: {state.message}</p>
+        <button type="button" onClick={() => void reload()}>
+          Retry
+        </button>
+      </section>
+    );
+  }
+
+  const { trip, schools, plans } = state.data;
+  const schoolName = new Map(schools.map((s) => [s.id, s.name]));
+  const h1 = samePlan(plans.filter(needsH1));
+  const h4 = samePlan(plans.filter(needsH4));
+  const firstH4 = h4[0];
+
+  return (
+    <section className="card">
+      <div className="trip-header">
+        <div>
+          <h2>Today · {trip.vanLabel}</h2>
+          <p className="muted">
+            Trip <code>{trip.id}</code> · {trip.date}
+          </p>
+        </div>
+        <div className="trip-actions">
+          <button type="button" onClick={() => void reload()}>
+            {held ? 'Refresh (after the open handover)' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      <div className="check-list">
+        {!signer && (h1.length > 0 || h4.length > 0) && (
+          <div className="check-row">
+            <p className="state-box">This phone&apos;s key is locked. Unlock it to confirm a handover.</p>
+            <button type="button" onClick={onOpenSetup}>
+              Open Device Setup
+            </button>
+          </div>
+        )}
+
+        {notice && <p className="state-box">{notice}</p>}
+
+        {signer && h1.length > 0 && (
+          <ScanOfferPanel
+            key={`h1-${h1.map((k) => k.riderId).join()}`}
+            actor={actor}
+            signer={signer}
+            title="H1 · Morning boarding: scan the driver's offer"
+            expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
+            childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
+            onCommitted={(r) => {
+              setNotice(`Handed over: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              void reload();
+            }}
+            onHold={(on) => hold('h1', on)}
+          />
+        )}
+
+        {signer && firstH4 && (
+          <ShowOfferPanel
+            key={`h4-${h4.map((k) => k.riderId).join()}`}
+            actor={actor}
+            signer={signer}
+            title="H4 · Home stop: show this to the driver"
+            makeOffer={(s) =>
+              makeStopOffer(s, {
+                event: 'H4',
+                tripId: trip.id,
+                stopId: homeStopId(firstH4.guardianIds[0] ?? actor.id),
+                planVersion: firstH4.planVersion,
+                giverRole: 'driver',
+                receiverRole: 'guardian',
+                children: childLinks('H4', h4),
+              })
+            }
+            childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
+            onCommitted={(r) => {
+              setNotice(`Received: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              void reload();
+            }}
+            onHold={(on) => hold('h4', on)}
+          />
+        )}
+
+        {plans.map((c) => (
+          <div key={c.riderId} className="check-row">
+            <div className="check-top">
+              <strong>
+                {c.displayName} <span className="muted">({c.grade}, {schoolName.get(c.schoolId) ?? c.schoolId})</span>
+              </strong>
+              <span className={`holder-pill holder-${c.currentHolder}`}>With: {c.lastHolderActorId ?? c.currentHolder}</span>
+            </div>
+            <p className="muted">
+              Plan v{c.planVersion} · today: {c.expectedStages.join(' → ')}
+            </p>
+            <Timeline accounts={c.witnessAccounts} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
