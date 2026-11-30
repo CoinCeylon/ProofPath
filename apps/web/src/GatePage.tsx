@@ -9,11 +9,13 @@ import { useTripPlans } from './handover/useTripPlans.js';
 
 // The gate staff's page for their own school: start duty, then the gate
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
+// While a batch is still open, the page holds its data (useTripPlans), so a
+// refresh never removes a code the other phone still has to scan.
 
 export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
   const signer = useActiveSigner();
   const duty = useDuty();
-  const { state, reload } = useTripPlans(actor);
+  const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
   if (!actor.schoolId) return <section className="card">This gate staff account has no school.</section>;
@@ -46,7 +48,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            Refresh
+            {held ? 'Refresh (after the open handover)' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -89,6 +91,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
               setNotice(describeGateResult(r, riderName));
               void reload();
             }}
+            onHold={hold}
           />
         )}
       </div>
