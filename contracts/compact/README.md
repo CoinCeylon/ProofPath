@@ -56,6 +56,16 @@ Tag `0f5ab7c3…b705` was unused while the pass was ready and is now on the ledg
 
 **Coordinator routes** (`buildApp({ passProofs })`): `POST /api/passes/:passId/witness` takes `{ auth: { bindingDigest, issuedAt, nonce, signature }, secret }`. It has log level `silent` and a 4 KB body limit, and it refuses plain HTTP except from localhost. `GET /api/passes/:passId/proof` returns where a pass stands. Without a service attached, both answer 503.
 
+**On the running coordinator** (`npm run start -w @proofpath/api`), `services/api/src/pass-proofs.ts` loads `src/coordinator-proofs.ts` at start-up and runs the confirmation worker every `PASS_PROOF_WORKER_MS` (default 20 seconds). `PASS_PROOF_CHAIN` picks the chain:
+
+| Value | Chain |
+|---|---|
+| `local` (default) | The compiled contract in memory, mined on every worker run; every answer says `local_adapter` |
+| `live` | Midnight Preprod with the `.env` and proof server above. The routes answer 503 until the wallet has synced (about an hour) |
+| `off` | No proof service |
+
+Without the compiled contract the server starts without the proof service and says so in its log.
+
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 
 At pickup, `collect(trip, version)` proves the collector's pass is in the current version's set without revealing which one, then publishes and records the *one-time tag* `oneTimeTag(secret, trip, version)`:

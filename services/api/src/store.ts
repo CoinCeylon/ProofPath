@@ -2436,4 +2436,29 @@ export class TripStore {
   listGateClaimsForTrip(tripId: string): CommittedGateRecord[] {
     return structuredClone((this.state.gateClaims ?? []).filter((g) => g.tripId === tripId));
   }
+
+  /**
+   * True if `publicKeyHex` is an active key of a guardian of every child in
+   * `childRefs` (salted refs, so each belongs to one trip). The pass proof
+   * service uses it to accept a guardian's approval of a collector pass.
+   */
+  isGuardianKeyForChildren(publicKeyHex: string, childRefs: readonly string[]): boolean {
+    const now = this.now();
+    const riders = this.state.trips.flatMap((t) => t.riders);
+    const activeFor = (actorId: string): boolean => {
+      const rec = (this.state.enrolledKeys ?? []).find(
+        (k) => k.actorId === actorId && k.role === 'guardian' && k.publicKeyHex === publicKeyHex,
+      );
+      if (rec) return rec.status === 'active' && (rec.expiresAtMs === undefined || now < rec.expiresAtMs);
+      const actor = this.state.actors.find((a) => a.id === actorId && a.role === 'guardian');
+      return actor?.publicKeyHex === publicKeyHex && !this.isKeyDisabledOrRevoked(publicKeyHex);
+    };
+    return (
+      childRefs.length > 0 &&
+      childRefs.every((ref) => {
+        const rider = riders.find((r) => r.saltedRef === ref);
+        return rider !== undefined && rider.guardianIds.some(activeFor);
+      })
+    );
+  }
 }
