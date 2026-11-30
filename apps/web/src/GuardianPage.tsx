@@ -13,6 +13,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //     and shows a signed return.
 //   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
 //     driver, then scans the driver's return.
+// While a handover is still open, the page holds its data (useTripPlans),
+// so a refresh never removes a code the other phone still has to scan.
 
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
 const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
@@ -44,7 +46,7 @@ function Timeline({ accounts }: { accounts: WitnessAccount[] }) {
 
 export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
   const signer = useActiveSigner();
-  const { state, reload } = useTripPlans(actor);
+  const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
   if (state.status === 'loading') return <section className="card">Loading your children&apos;s day…</section>;
@@ -77,7 +79,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            Refresh
+            {held ? 'Refresh (after the open handover)' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -106,6 +108,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
               setNotice(`Handed over: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
               void reload();
             }}
+            onHold={(on) => hold('h1', on)}
           />
         )}
 
@@ -131,6 +134,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
               setNotice(`Received: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
               void reload();
             }}
+            onHold={(on) => hold('h4', on)}
           />
         )}
 
