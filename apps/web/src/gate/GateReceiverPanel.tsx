@@ -4,6 +4,7 @@ import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
 import { useSecondsUntil } from '../enrol/KeySteps.js';
 import { DevCopyCode, DevPasteCode } from '../handover/DevCodeTools.js';
+import { useHold } from '../handover/useHold.js';
 import { QrCode } from '../qr/QrCode.js';
 import { QrScanner } from '../qr/QrScanner.js';
 import { describeGateResult, explainGateError, submitGateClaim, type GateClaimResult } from './gateApi.js';
@@ -16,6 +17,8 @@ import { RiderTicks, type TickRider } from './RiderTicks.js';
 //    a gate offer (live for 30 seconds), shown as an offer code and a list code;
 // 2. scan the giver's return code and list code, and check them;
 // 3. send the whole batch to the coordinator.
+// While an offer is open the page does not refresh, so this panel cannot
+// vanish before this phone has scanned the giver's codes and kept the batch.
 
 type Shown = { signed: SignedGateOffer; observed: Hex[] };
 type GiverList = Extract<GateList, { kind: 'giver' }>;
@@ -38,6 +41,7 @@ export function GateReceiverPanel({
   defaultTicked,
   riderName,
   onDone,
+  onHold,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -51,6 +55,8 @@ export function GateReceiverPanel({
   defaultTicked: Hex[];
   riderName: (riderId: string) => string;
   onDone: (result: GateClaimResult) => void;
+  /** Called with true while an offer is open here, and false once it is done or closed. */
+  onHold?: (on: boolean) => void;
 }) {
   const roster = riders.map((r) => r.ref);
   const [ticked, setTicked] = useState<Set<Hex>>(() => new Set(defaultTicked));
@@ -61,6 +67,7 @@ export function GateReceiverPanel({
   const [note, setNote] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const secondsLeft = useSecondsUntil(shown && status.kind === 'idle' ? shown.signed.offer.expiresAt : 0);
+  useHold(onHold, shown !== null && status.kind !== 'done');
 
   function showOffer() {
     setNote(null);
