@@ -1,0 +1,48 @@
+import type { Hex } from '@proofpath/protocol';
+
+// The headcount list: one tick box per child in the batch. A child this phone
+// cannot hand over (no parent receipt held) is shown but cannot be ticked.
+
+export interface TickRider {
+  ref: Hex;
+  name: string;
+  note?: string;
+  disabled?: boolean;
+}
+
+export function RiderTicks({
+  title,
+  riders,
+  ticked,
+  onChange,
+}: {
+  title: string;
+  riders: TickRider[];
+  ticked: Set<Hex>;
+  onChange: (next: Set<Hex>) => void;
+}) {
+  return (
+    <fieldset className="rider-checklist">
+      <legend>
+        {title} ({ticked.size} of {riders.length})
+      </legend>
+      {riders.map((r) => (
+        <label key={r.ref}>
+          <input
+            type="checkbox"
+            disabled={r.disabled === true}
+            checked={ticked.has(r.ref)}
+            onChange={(e) => {
+              const next = new Set(ticked);
+              if (e.target.checked) next.add(r.ref);
+              else next.delete(r.ref);
+              onChange(next);
+            }}
+          />{' '}
+          {r.name}
+          {r.note && <span className="muted"> · {r.note}</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
+}

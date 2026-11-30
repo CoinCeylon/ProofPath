@@ -18,6 +18,44 @@ The collector proves: "I know the secret for a credential committed in the autho
 | M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
 | M4 | Deploy to Preprod, publish the address in the API fixtures | Done 28 Nov: deployed with a plan and one real pickup (see below); the address is in the API fixtures (`CHAIN_DEPLOYMENTS`, served at `GET /api/contracts`) |
 
+### Pass proof service (27 Nov)
+
+| Step | What | Status |
+|---|---|---|
+| P1 | Collector key binding: `packages/protocol/src/collector-pass.ts` | Done (8 tests) |
+| P2 | Confirmation worker, proof preparation and ready pass: `src/pass-service.ts` on the local chain | Done (6 tests) |
+| P3 | Preprod chain: `src/midnight-chain.ts` | Done 1 Dec: one pass end to end on Preprod (see below) |
+| P4 | Witness route on the coordinator: `services/api/src/routes/pass-proof.ts` | Done (4 tests); the service is passed in as `passProofs` |
+
+**Collector key binding.** The collector's phone makes a device-only Ed25519 key and a pass (`newPass()`), and shares only the public key and the pass commitment. A *binding* ties them to one trip, signed plan version, pickup stop (`gate:<school>` or `home:<family>`) and exact set of children. The collector signs the binding with the device key. The guardian checks the collector, compares `collectorFingerprint(key, commitment)` on both phones (four groups of four hex characters, covering the key and the commitment together), and signs the same binding. The pass id is `collectorBindingDigest(binding)`.
+
+**One plan per child set.** The coordinator versions each child's plan separately, but the contract keeps one current version per key. With one key per trip, every new version would make every other family's ready pass stale. So each on-chain plan is keyed by `planScope(tripId, childRefs)`: the trip plus the exact children. A new version for those children replaces their older pass, and other families' passes are unaffected.
+
+**The service** (`PassProofService`, given a `CollectorChain`):
+
+| Call | Does |
+|---|---|
+| `registerPass` | Checks both signatures and, through `isGuardianOf`, that the approving key belongs to a guardian of every child. A newer version for the same children makes older passes stale. A pass for an older version is refused, and so is a pass for a version already sent to the chain. |
+| `runConfirmations` | The worker; run it on a timer. Publishes each plan version with its pass commitments and keeps its passes `pending` until the ledger holds that exact plan: same version, plan commitment and collector root. Each submission's transaction id is kept. A refused, failed or overdue (10 minutes) submission is sent again with the same plan, and the ledger, not one transaction, decides when the plan is confirmed. It confirms spends the same way. |
+| `acceptWitness` | Proof preparation. The upload must be signed by the bound collector key, at most 2 minutes old, with a nonce not seen before, and the secret must match the approved commitment. The service checks the tag is still unused, proves `collect`, then wipes the secret, whatever happened. |
+| ready pass | The proven pickup is cached in memory by trip, version, stop, child set, tag and collector key. The pass becomes `ready` while the tag stays unused on chain. `onReady` gets `{ passId, tagHex, proofHash, preparedSpendPayload }`, the shape of the coordinator's `markPassReady`. |
+| `submitSpend` | After a signed pickup only: the pickup must match the cache key exactly. Submits the cached proof. A repeat call with the same pickup receipt returns the same spend, and a different receipt is refused. |
+
+Statuses are `pending`, `ready`, `stale` and `used`, with a finer `stage` for the pickup page. Proven pickups live in memory only, so after a restart the collector sends the witness again.
+
+**Chains.** `LocalCollectorChain` runs the compiled contract in memory and keeps each transaction `pending` until `mine()`, so the tests cover the waiting and retries. It is labelled `local_adapter` in every result. With no proofs, it keeps a copy of the witness until the pickup is submitted; only the local adapter does that. `MidnightCollectorChain.connect()` uses the contract in `preprod-run.json`. `proveCollect` builds `collect` with the witness, proves it with the proof server and drops the witness. `submitCollect` balances the proven transaction with the coordinator's wallet and submits it. Like `--deploy`, it syncs the wallet from scratch on start.
+
+**On Preprod.** `npm run preprod:pass -w @proofpath/collector` runs one pass through the service on the deployed contract, using the same `.env` and proof server as `npm run preprod`. It binds a fresh test collector to child-3 at school B's gate, with a test guardian approving. The worker publishes plan v1 for that child's scope and waits for it on chain. The run then proves the pickup with the local proof server, checks that the tag is still unused while the pass is ready, and sends the same witness again, which is refused. Finally it submits the spend after a stand-in pickup receipt (there's no coordinator in this run) and waits until the tag is used on chain. It writes `passService` into `preprod-run.json`. The 1 Dec run, after the usual wallet sync:
+
+| Step | Transaction hash |
+|---|---|
+| `publishPlan` v1, scope `trip-demo-1/a70ef872…` | `00752505b3a58bcb7549dda7b9ed7ff268fcf53ab4b5da37e18f164851adce1056` |
+| `collect` (proved 6 s after the witness, submitted after the pickup) | `009be2fa1c431d9fc390dddffce9cfde9a7bfa797391a3757a530a306d501f7216` |
+
+Tag `0f5ab7c3…b705` was unused while the pass was ready and is now on the ledger.
+
+**Coordinator routes** (`buildApp({ passProofs })`): `POST /api/passes/:passId/witness` takes `{ auth: { bindingDigest, issuedAt, nonce, signature }, secret }`. It has log level `silent` and a 4 KB body limit, and it refuses plain HTTP except from localhost. `GET /api/passes/:passId/proof` returns where a pass stands. Without a service attached, both answer 503.
+
 **How it works.** A guardian names a collector by giving them a *pass*: a random 32-byte secret. Only the *pass commitment* `passCommitment(secret)` goes into the plan's collector set. For each trip the coordinator publishes, with `publishPlan`, the current plan version, a *plan commitment* to the plan's contents (kept off chain) and the Merkle root of the collector set. Only the coordinator can publish (`coordinator` holds the hash of its secret), and a trip's version only goes up.
 
 At pickup, `collect(trip, version)` proves the collector's pass is in the current version's set without revealing which one, then publishes and records the *one-time tag* `oneTimeTag(secret, trip, version)`:

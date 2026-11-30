@@ -40,7 +40,7 @@ import { Contract, ledger, pureCircuits } from '../managed/collector/contract/in
 const ROOT = resolve(import.meta.dirname, '../../..');
 const PROJECT = resolve(import.meta.dirname, '..');
 export const RUN_FILE = resolve(PROJECT, 'preprod-run.json');
-const MANAGED = resolve(PROJECT, 'managed/collector');
+export const MANAGED = resolve(PROJECT, 'managed/collector');
 const TRIP = 'trip-demo-1';
 const CHILD_3 = '770ce3962cf7d52e5e057bd9461a6bda5ccb8ab2147e8bf19f5b2b118ee935f3';
 
@@ -50,12 +50,12 @@ const fmt = (amount: bigint, unit: bigint) => (Number(amount) / Number(unit)).to
 
 // ---------------------------------------------------------------- configuration
 
-interface Settings {
+export interface Settings {
   env: EnvironmentConfiguration;
   mnemonic: string;
 }
 
-function settings(): Settings {
+export function settings(): Settings {
   const envFile = resolve(ROOT, '.env');
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   const projectId = process.env.MIDNIGHT_BLOCKFROST_PREPROD_PROJECT_ID;
@@ -157,7 +157,7 @@ interface WalletReport {
  * variant where preprod's dust timeline reaches v9 (see dust-timeline.ts), instead of replaying the ledger-v8 dust
  * history first. This wallet first generated tDUST after the v9 fork, so there is nothing for it in that history.
  */
-async function buildWallet(s: Settings): Promise<MidnightWalletProvider> {
+export async function buildWallet(s: Settings): Promise<MidnightWalletProvider> {
   const config = {
     forks: DefaultForkSchedule,
     dustTimelineStartProbe: () => findDustTimelineStart(s.env.indexerWS, DefaultForkSchedule.v9),
@@ -179,7 +179,7 @@ async function buildWallet(s: Settings): Promise<MidnightWalletProvider> {
   return MidnightWalletProvider.withWallet(quietLogger, s.env, wallet, seeds, keystore);
 }
 
-async function openWallet(s: Settings): Promise<{ provider: MidnightWalletProvider; report: WalletReport }> {
+export async function openWallet(s: Settings): Promise<{ provider: MidnightWalletProvider; report: WalletReport }> {
   // testkit's own logger prints every sync update (dozens a second); keep only warnings.
   testkitLogger.level = 'warn';
   const provider = await buildWallet(s);
@@ -250,7 +250,7 @@ async function registerDust(s: Settings, submit: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- deploy and demo pickup
 
-interface RunRecord {
+export interface RunRecord {
   network: 'preprod';
   contractAddress?: string;
   deployTxId?: string;
@@ -259,13 +259,13 @@ interface RunRecord {
   ranAt?: string;
 }
 
-const readRecord = (): RunRecord => (existsSync(RUN_FILE) ? (JSON.parse(readFileSync(RUN_FILE, 'utf8')) as RunRecord) : { network: 'preprod' });
+export const readRecord = (): RunRecord => (existsSync(RUN_FILE) ? (JSON.parse(readFileSync(RUN_FILE, 'utf8')) as RunRecord) : { network: 'preprod' });
 const saveRecord = (r: RunRecord) => writeFileSync(RUN_FILE, `${JSON.stringify({ ...r, ranAt: new Date().toISOString() }, null, 2)}\n`, 'utf8');
 
 /** The coordinator's secret, derived from the wallet seed so there is nothing extra to store. */
-const coordinatorSecret = (mnemonic: string) => hash(utf8(`proofpath/midnight-coordinator/v1\n${WalletSeeds.fromMnemonic(mnemonic).masterSeed}`));
+export const coordinatorSecret = (mnemonic: string) => hash(utf8(`proofpath/midnight-coordinator/v1\n${WalletSeeds.fromMnemonic(mnemonic).masterSeed}`));
 
-const compiled = CompiledContract.make('proofpath-collector', Contract).pipe(
+export const compiled = CompiledContract.make('proofpath-collector', Contract).pipe(
   CompiledContract.withWitnesses(witnesses),
   CompiledContract.withCompiledFileAssets(MANAGED),
 );

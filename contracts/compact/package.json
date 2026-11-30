@@ -6,7 +6,8 @@
   "scripts": {
     "compile": "node scripts/compile.mjs",
     "check": "node scripts/compile.mjs --skip-zk && tsc -p . && vitest run --root ../.. contracts/compact",
-    "preprod": "tsx src/preprod.ts"
+    "preprod": "tsx src/preprod.ts",
+    "preprod:pass": "tsx src/preprod-pass.ts"
   },
   "dependencies": {
     "@midnight-ntwrk/compact-runtime": "0.21.0",
