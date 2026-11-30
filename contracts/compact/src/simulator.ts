@@ -86,4 +86,10 @@ export class CollectorSimulator {
     this.keep(r.context);
     return r.result;
   }
+
+  /** Runs `collect` against the current ledger without keeping the result: what proving checks. */
+  async dryRunCollect(as: PrivateState, trip: Uint8Array, version: bigint): Promise<Uint8Array> {
+    const r = await this.contract.impureCircuits.collect(this.context('collect', as), trip, version);
+    return r.result;
+  }
 }

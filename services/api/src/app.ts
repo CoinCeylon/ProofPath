@@ -1,9 +1,10 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyServerOptions } from 'fastify';
 import { PHASE_RULES, PROTOCOL_VERSION } from '@proofpath/protocol';
 import { loadStagingConfig, type StagingConfig } from './config.js';
 import { registerContractRoutes } from './routes/contracts.js';
 import { registerCustodyRoutes } from './routes/custody.js';
 import { registerEnrolmentRoutes } from './routes/enrolment.js';
+import { registerPassProofRoutes, type PassProofPort } from './routes/pass-proof.js';
 import { registerPlanAndCaseRoutes } from './routes/plans-cases.js';
 import { registerRosterRoutes } from './routes/roster.js';
 import { registerStagingRoutes } from './routes/staging.js';
@@ -11,7 +12,7 @@ import { loadRegistryDataset, loadSeedDataset } from './seed.js';
 import { TripStore } from './store.js';
 
 export interface BuildAppOptions {
-  logger?: boolean | undefined;
+  logger?: FastifyServerOptions['logger'] | undefined;
   store?: TripStore | undefined;
   storeFilePath?: string | undefined;
   storeSecret?: string | undefined;
@@ -19,6 +20,8 @@ export interface BuildAppOptions {
   registryFixturePath?: string | undefined;
   stagingConfig?: StagingConfig | undefined;
   clock?: (() => number) | undefined;
+  /** The pass proof service (contracts/compact). Without it the pass proof routes answer 503. */
+  passProofs?: PassProofPort | undefined;
 }
 
 // The coordinator API. Routes are added per the implementation plan:
@@ -57,6 +60,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
   registerEnrolmentRoutes(app, store);
   registerCustodyRoutes(app, store);
   registerPlanAndCaseRoutes(app, store);
+  registerPassProofRoutes(app, opts.passProofs);
   registerContractRoutes(app);
   registerStagingRoutes(app, store, stagingConfig);
 

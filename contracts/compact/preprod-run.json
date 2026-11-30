@@ -12,5 +12,22 @@
     "txId": "00487b6f8f7d85722baf247944636af6d8b2cae95a86e5eefdc0adab2b83f0e4d9",
     "secondUseRefused": true
   },
-  "ranAt": "2026-11-28T09:07:46.415Z"
+  "ranAt": "2026-11-28T09:07:46.415Z",
+  "passService": {
+    "trip": "trip-demo-1",
+    "scope": "trip-demo-1/a70ef872092296eb4a4a90fd5fb9dd69",
+    "version": 1,
+    "passId": "f1fc2e493da30882d16b4cb306a722dfa5382da0dd7908741357dacdc8a9ff02",
+    "planTxIds": [
+      "00752505b3a58bcb7549dda7b9ed7ff268fcf53ab4b5da37e18f164851adce1056"
+    ],
+    "tag": "0f5ab7c33641459722b079568e27e6f11d5c5b5987d6b309f46a916814f7b705",
+    "proofDigest": "816473da2d13800c2ba63da07507c252c3570a59d26e92f1e9fa98293223abc5",
+    "spendTxIds": [
+      "009be2fa1c431d9fc390dddffce9cfde9a7bfa797391a3757a530a306d501f7216"
+    ],
+    "unusedWhenReady": true,
+    "replayRefused": true,
+    "ranAt": "2026-11-30T21:40:20.549Z"
+  }
 }

@@ -12,3 +12,4 @@ export * from './registry.js';
 export * from './registry-actions.js';
 export * from './registry-adapter.js';
 export * from './handover-keys.js';
+export * from './collector-pass.js';
