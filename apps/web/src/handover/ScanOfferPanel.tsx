@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { checkOfferWindow, decodeHandoverQr, QrError, type Role, type StopOffer } from '@proofpath/protocol';
+import {
+  checkOfferWindow,
+  checkStopPair,
+  decodeHandoverQr,
+  DOMAINS,
+  encodeStopOffer,
+  fromHex,
+  QrError,
+  verify,
+  type Role,
+  type StopOffer,
+} from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
 import { fingerprint } from '../device/session.js';
@@ -9,15 +20,28 @@ import { QrScanner } from '../qr/QrScanner.js';
 import { commitStopHandover, explainCommitError, type CommitResult } from './coordinator.js';
 import { DevCopyCode, DevPasteCode } from './DevCodeTools.js';
 import { makeStopReturn, type SignedReturn, type StopEvent } from './stopSigning.js';
+import { useHold } from './useHold.js';
 
 // The GIVER's side of a stop handover (guardian at H1, driver at H4):
-// 1. scan the receiver's signed offer QR and check it is the expected
-//    handover, still live, and only for children this phone knows;
-// 2. after the giver checks the children and taps Confirm, sign a return;
+// 1. scan the receiver's signed offer QR and check its signature, that it is
+//    the expected handover, still live, and only for children this phone knows;
+// 2. after the giver checks the children and taps Confirm, sign a return and
+//    check the whole pair on this phone; if it fails, no return is shown;
 // 3. show the return as a QR for the receiver to scan, and send the pair to
 //    the coordinator (the same pair sent by both phones gives one receipt).
+//    The return stays on screen, and the page does not refresh, until the
+//    giver taps Finish, so the receiver can always scan it and keep the pair.
 
 type Scanned = { offer: StopOffer; signature: string };
+
+/** True if the offer really was signed by the receiver key written in it. */
+function offerSignatureOk(offer: StopOffer, signature: string): boolean {
+  try {
+    return verify(DOMAINS.stopOffer, encodeStopOffer(offer), fromHex(signature), fromHex(offer.receiverKey));
+  } catch {
+    return false;
+  }
+}
 
 type Status =
   | { kind: 'idle' }
@@ -32,6 +56,7 @@ export function ScanOfferPanel({
   expect,
   childName,
   onCommitted,
+  onHold,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -41,6 +66,8 @@ export function ScanOfferPanel({
   /** The child's name if this phone may hand that child over, otherwise null. */
   childName: (childRef: string) => string | null;
   onCommitted: (result: CommitResult) => void;
+  /** Called with true while the return is on screen, and false when it is finished. */
+  onHold?: (on: boolean) => void;
 }) {
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
@@ -48,6 +75,7 @@ export function ScanOfferPanel({
   const [ret, setRet] = useState<SignedReturn | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const secondsLeft = useSecondsUntil(scanned && !ret ? scanned.offer.expiresAt : 0);
+  useHold(onHold, ret !== null);
 
   function reset() {
     setScanned(null);
@@ -55,6 +83,15 @@ export function ScanOfferPanel({
     setStatus({ kind: 'idle' });
     setScanNote(null);
     setScanning(true);
+  }
+
+  /** The other phone has scanned the return: close it and let the page refresh. */
+  function finish() {
+    setScanned(null);
+    setRet(null);
+    setStatus({ kind: 'idle' });
+    setScanNote(null);
+    setScanning(false);
   }
 
   function onScan(text: string): boolean {
@@ -76,6 +113,10 @@ export function ScanOfferPanel({
     }
     if (o.receiverKey === signer.publicKey) {
       setScanNote('That offer was made by this phone. Scan the other phone.');
+      return false;
+    }
+    if (!offerSignatureOk(o, qr.signature)) {
+      setScanNote("That offer's signature does not check out. Do not hand over; ask for a new offer.");
       return false;
     }
     const windowError = checkOfferWindow(o, Date.now());
@@ -100,6 +141,15 @@ export function ScanOfferPanel({
       return;
     }
     const signed = makeStopReturn(signer, scanned.offer);
+    // Check the whole signed pair on this phone BEFORE showing the return.
+    const verdict = checkStopPair(scanned.offer, scanned.signature, signed.ret, signed.signature);
+    if (!verdict.ok) {
+      setStatus({
+        kind: 'error',
+        message: `The handover did not check out on this phone (${verdict.errors.join(', ')}), so no return was made. Ask for a new offer.`,
+      });
+      return;
+    }
     setRet(signed);
     setStatus({ kind: 'committing' });
     try {
@@ -174,7 +224,9 @@ export function ScanOfferPanel({
 
       {ret && (
         <>
-          <p className="muted">Show this return to the other phone. It does not expire.</p>
+          <p className="muted">
+            Show this return to the other phone. It does not expire, and it stays here until you tap Finish.
+          </p>
           <QrCode text={ret.qr} label="Signed handover return" />
           <DevCopyCode text={ret.qr} />
         </>
@@ -190,10 +242,17 @@ export function ScanOfferPanel({
       {status.kind === 'error' && (
         <>
           <p className="state-box state-error">{status.message}</p>
-          <button type="button" onClick={reset}>
-            Scan a new offer
-          </button>
+          {!ret && (
+            <button type="button" onClick={reset}>
+              Scan a new offer
+            </button>
+          )}
         </>
+      )}
+      {ret && status.kind !== 'committing' && (
+        <button type="button" onClick={finish}>
+          Finish: the other phone has scanned the return
+        </button>
       )}
     </div>
   );
