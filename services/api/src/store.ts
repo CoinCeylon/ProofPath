@@ -33,33 +33,61 @@ import {
   DEFAULT_REGISTRY,
   loadRegistryDataset,
   type Actor,
+  type AlertAckTokenRecord,
+  type AlertDeliveryRecord,
+  type CaseResolutionRecord,
   type CollectorAuthorization,
+  type CollectorInvite,
+  type CollectorPassRecord,
   type CommittedGateRecord,
   type CommittedStopRecord,
+  type CustodyAlert,
   type CustodyCase,
   type EnrolledDeviceKey,
   type LoadedRegistryFixture,
+  type PassLifecycleStatus,
+  type PassLocation,
   type PendingGateParent,
+  type PlanChangeKind,
+  type PlanEditRecord,
+  type PreparedSpendJob,
+  type PushSubscriptionRecord,
   type Rider,
   type School,
+  type SelfReleasePermission,
   type StoreState,
   type Trip,
   type Van,
+  type WatchdogWindow,
 } from './seed.js';
 
 export type {
   Actor,
+  AlertAckTokenRecord,
+  AlertDeliveryRecord,
+  CaseResolutionRecord,
   CollectorAuthorization,
+  CollectorInvite,
+  CollectorPassRecord,
   CommittedGateRecord,
   CommittedStopRecord,
+  CustodyAlert,
   CustodyCase,
   EnrolledDeviceKey,
+  PassLifecycleStatus,
+  PassLocation,
   PendingGateParent,
+  PlanChangeKind,
+  PlanEditRecord,
+  PreparedSpendJob,
+  PushSubscriptionRecord,
   Rider,
   School,
+  SelfReleasePermission,
   StoreState,
   Trip,
   Van,
+  WatchdogWindow,
 } from './seed.js';
 
 export interface PublicTripMeta {
@@ -122,11 +150,35 @@ export interface ChildPlanRead {
     targetHolder: Holder;
   }[];
   openCases: CustodyCase[];
+  resolvedCases: CustodyCase[];
+  resolutions: CaseResolutionRecord[];
+}
+
+export interface CustodyEventHook {
+  onStopCommitted?(event: {
+    tripId: string;
+    event: EventKind;
+    riderIds: string[];
+    givingActorId: string | null;
+    receivingActorId: string | null;
+  }): void;
+  onGateClaimCommitted?(event: {
+    tripId: string;
+    schoolId: string;
+    phase: 'H2' | 'H3';
+    matchedRiderIds: string[];
+    mismatchRiderIds: string[];
+    conflictRiderIds: string[];
+    givingActorId: string | null;
+    receivingActorId: string | null;
+    caseIds: string[];
+  }): void;
+  onHookError?(err: unknown): void;
 }
 
 export interface StoreErrorResult {
   ok: false;
-  statusCode: 400 | 401 | 403 | 404 | 409;
+  statusCode: 400 | 401 | 403 | 404 | 409 | 410 | 503;
   error: string;
   message: string;
   details?: Record<string, unknown> | undefined;
@@ -234,6 +286,15 @@ const EMPTY_STATE: StoreState = {
   gateClaims: [],
   pendingGateParents: [],
   cases: [],
+  caseResolutions: [],
+  planEdits: [],
+  pushSubscriptions: [],
+  alerts: [],
+  watchdogWindows: [],
+  collectorInvites: [],
+  collectorPasses: [],
+  usedPassTags: [],
+  preparedSpends: [],
   usedNonces: [],
 };
 
@@ -266,6 +327,7 @@ export class TripStore {
   private readonly filePath: string | undefined;
   private readonly secret: string;
   private clock: () => number;
+  private eventHook: CustodyEventHook | undefined;
 
   constructor(
     opts: {
@@ -278,6 +340,40 @@ export class TripStore {
     this.secret = opts.secret ?? process.env.STORE_SECRET ?? 'dev-only-local-secret-change-me';
     this.clock = opts.clock ?? Date.now;
     this.state = this.ensureCollections(this.load());
+  }
+
+  /** Registers an observer (e.g. AlertService) notified after custody commits persist. */
+  setEventHook(hook: CustodyEventHook | undefined): void {
+    this.eventHook = hook;
+  }
+
+  /** Returns a defensive snapshot of the encrypted coordinator state for read-only service queries. */
+  readState(): StoreState {
+    return structuredClone(this.state);
+  }
+
+  /** Runs an atomic state mutation and persists the encrypted store on disk. */
+  transact<T>(fn: (state: StoreState) => T): T {
+    const result = fn(this.state);
+    this.save();
+    return result;
+  }
+
+  /** Verifies that `publicKeyHex` is currently active (not disabled, revoked, or expired) for `(actorId, role)`. */
+  isActiveActorKey(actorId: string, role: Role, publicKeyHex: string): boolean {
+    if (!isValidPublicKeyHex(publicKeyHex)) return false;
+    const now = this.now();
+    const enrolled = this.state.enrolledKeys ?? [];
+    const matching = enrolled.find(
+      (k) => k.actorId === actorId && k.role === role && k.publicKeyHex === publicKeyHex,
+    );
+    if (matching) {
+      if (matching.status !== 'active') return false;
+      if (matching.expiresAtMs !== undefined && now >= matching.expiresAtMs) return false;
+      return true;
+    }
+    const actor = this.state.actors.find((a) => a.id === actorId && a.role === role);
+    return actor?.publicKeyHex === publicKeyHex && !this.isKeyDisabledOrRevoked(publicKeyHex);
   }
 
   /** Allows tests to advance the coordinator clock deterministically. */
@@ -298,6 +394,15 @@ export class TripStore {
     s.gateClaims ??= [];
     s.pendingGateParents ??= [];
     s.cases ??= [];
+    s.caseResolutions ??= [];
+    s.planEdits ??= [];
+    s.pushSubscriptions ??= [];
+    s.alerts ??= [];
+    s.watchdogWindows ??= [];
+    s.collectorInvites ??= [];
+    s.collectorPasses ??= [];
+    s.usedPassTags ??= [];
+    s.preparedSpends ??= [];
     s.usedNonces ??= [];
     return s;
   }
@@ -1056,7 +1161,10 @@ export class TripStore {
    */
   commitStopHandover(
     evidence: StopEvidence,
-    opts: { allowOfflineWindow?: boolean | undefined } = {},
+    opts: {
+      allowOfflineWindow?: boolean | undefined;
+      allowCollectorCommit?: boolean | undefined;
+    } = {},
   ):
     | {
         ok: true;
@@ -1076,6 +1184,19 @@ export class TripStore {
         idempotentReplay: boolean;
       }
     | StoreErrorResult {
+    if (
+      (evidence.offer.receiverRole === 'collector' || evidence.offer.giverRole === 'collector') &&
+      !opts.allowCollectorCommit
+    ) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'collector_redemption_required',
+        message:
+          'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
+      };
+    }
+
     const verdict = verifyStopEvidence(evidence);
     if (!verdict.ok || !verdict.receipt) {
       const isSigErr =
@@ -1321,6 +1442,17 @@ export class TripStore {
     (this.state.usedNonces ??= []).push(nonceKey);
 
     this.save();
+    try {
+      this.eventHook?.onStopCommitted?.({
+        tripId: trip.id,
+        event: offer.event,
+        riderIds: updatedRiders.map((r) => r.riderId),
+        givingActorId,
+        receivingActorId,
+      });
+    } catch (err) {
+      this.eventHook?.onHookError?.(err);
+    }
     return {
       ok: true,
       receiptHash: verdict.receipt,
@@ -1590,6 +1722,7 @@ export class TripStore {
       const exactParentCommitted =
         rider.lastReceiptHash === claimedParent &&
         rider.planVersion === scope.planVersion &&
+        rider.expectedStages.includes(scope.phase) &&
         (rider.lastEventKind === undefined || allowedParentKinds.includes(rider.lastEventKind));
 
       if (exactParentCommitted) {
@@ -1726,6 +1859,21 @@ export class TripStore {
     (this.state.usedNonces ??= []).push(nonceKey);
 
     this.save();
+    try {
+      this.eventHook?.onGateClaimCommitted?.({
+        tripId: trip.id,
+        schoolId: scope.schoolId,
+        phase: scope.phase,
+        matchedRiderIds: [...matchedRiderIds],
+        mismatchRiderIds: [...mismatchRiderIds],
+        conflictRiderIds: [...conflictRiderIds],
+        givingActorId,
+        receivingActorId,
+        caseIds: [...createdCaseIds],
+      });
+    } catch (err) {
+      this.eventHook?.onHookError?.(err);
+    }
     return {
       ok: true,
       claimId,
@@ -1847,6 +1995,8 @@ export class TripStore {
     const gateClaims = (this.state.gateClaims ?? []).filter((g) => g.tripId === tripId);
     const pendingGate = (this.state.pendingGateParents ?? []).filter((p) => p.tripId === tripId);
     const openCases = (this.state.cases ?? []).filter((c) => c.tripId === tripId && c.status === 'open');
+    const resolvedCases = (this.state.cases ?? []).filter((c) => c.tripId === tripId && c.status === 'resolved');
+    const allResolutions = (this.state.caseResolutions ?? []).filter((r) => r.tripId === tripId);
 
     const plans: ChildPlanRead[] = scopedRiders.map((rider) => {
       const witnessAccounts: WitnessAccountEntry[] = [];
@@ -1906,6 +2056,12 @@ export class TripStore {
       const riderCases = openCases.filter(
         (c) => c.riderId === rider.id || (c.riderId === null && c.schoolId === rider.schoolId),
       );
+      const riderResolvedCases = resolvedCases.filter(
+        (c) => c.riderId === rider.id || (c.riderId === null && c.schoolId === rider.schoolId),
+      );
+      const riderResolutions = allResolutions.filter(
+        (res) => res.riderId === rider.id || (res.riderId === null && res.schoolId === rider.schoolId),
+      );
 
       return {
         riderId: rider.id,
@@ -1924,6 +2080,8 @@ export class TripStore {
         witnessAccounts,
         pendingGateBatches: riderPending,
         openCases: structuredClone(riderCases),
+        resolvedCases: structuredClone(riderResolvedCases),
+        resolutions: structuredClone(riderResolutions),
       };
     });
 

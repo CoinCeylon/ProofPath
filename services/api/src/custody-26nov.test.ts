@@ -1,25 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  collectorBindingDigest,
   fromHex,
   generateKeyPair,
   newNonce,
   offerWindow,
+  signCollectorApproval,
+  signCollectorBinding,
   signRegistryAction,
   signStopOffer,
   signStopReturn,
   stopReturnFor,
   toHex,
+  type CollectorBinding,
   type GateEvidence,
   type StopEvidence,
   type StopOffer,
 } from '@proofpath/protocol';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
+import type { CoordinatorPassProofPort, VerifiedPassProofView } from './passes.js';
 import { loadRegistryDataset, loadSeedDataset } from './seed.js';
+import { signInviteClaim, signPassApproval } from './signed-actions.js';
 import {
   TripStore,
   type ChildPlanRead,
+  type CollectorPassRecord,
   type CommittedGateRecord,
   type CustodyCase,
   type RegistrySnapshotView,
@@ -436,8 +443,19 @@ describe('Enrolment & Credential Registry Endpoints', () => {
 describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
   it('executes the entire signed fixture chain (H1, H2, parent conflict, H3, collector gate pickup, H4) with exact receipts and idempotent retries', async () => {
     let now = 1795654800000;
+    const readyProofs = new Map<string, VerifiedPassProofView>();
+    const passProofs: CoordinatorPassProofPort = {
+      mode: 'local_adapter',
+      acceptWitness: async () => ({ ok: false, statusCode: 400, error: 'not_used', message: 'not used in fixture chain test' }),
+      status: (passId) => readyProofs.get(passId) ?? null,
+      registerPass: ({ binding }) => ({
+        ok: true,
+        pass: { passId: collectorBindingDigest(binding), status: 'pending' },
+      }),
+      submitSpend: async (pickup) => ({ ok: true, pass: { passId: pickup.tag, status: 'used', spendTxIds: ['tx-demo-spend-1'] }, idempotencyKey: pickup.tag }),
+    };
     const store = new TripStore({ clock: () => now });
-    const app = buildApp({ store, clock: () => now });
+    const app = buildApp({ store, clock: () => now, passProofs, watchdogIntervalMs: false });
 
     // 1. Live H1 for Family 1 (child-1, child-2) + idempotent retry check
     const exH1Fam1 = getExample('h1-family-1');
@@ -554,34 +572,127 @@ describe('Live Handover Commit, Gate Claim Intake & Full Fixture Chain', () => {
       riderReceipts: exH3A.expected.gate?.riderReceipts,
     });
 
-    // 6. Guardian-2 designates collector-1 on plan v2 for child-3 at `gate:school-b`, then commits `gate-pickup-school-b`
+    // 6. Guardian-2 issues & approves a collector pass for collector-1 on plan v2 for child-3 at `gate:school-b`,
+    //    verifies direct `POST /api/handovers` refuses collector pickups (403), then redeems `gate-pickup-school-b` via `/api/passes/redeem`
     const collector = getActorKeys('collector-1');
-    const authPlanRes = await app.inject({
-      method: 'POST',
-      url: '/api/trips/trip-demo-1/plans/collector',
-      headers: { 'x-actor-id': 'guardian-2', 'x-role': 'guardian' },
-      payload: {
-        riderIds: ['child-3'],
-        collectorActorId: 'collector-1',
-        collectorKeyHex: collector.publicKeyHex,
-        stopId: 'gate:school-b',
-        expectedVersion: 1,
-      },
-    });
-    expect(authPlanRes.statusCode).toBe(200);
-
+    const guardian2 = getActorKeys('guardian-2');
     const exGatePickup = getExample('gate-pickup-school-b');
     now = exGatePickup.submittedAt;
-    const resGatePickup = await app.inject({
+
+    const inviteRes = await app.inject({
+      method: 'POST',
+      url: '/api/passes/invites',
+      headers: { 'x-actor-id': 'guardian-2', 'x-role': 'guardian' },
+      payload: {
+        tripId: 'trip-demo-1',
+        riderIds: ['child-3'],
+        location: 'school_gate',
+        stopId: 'gate:school-b',
+        collectorName: 'Collector 1',
+      },
+    });
+    expect(inviteRes.statusCode).toBe(201);
+    const createdInvite = (inviteRes.json() as { invite: { token: string; collectorActorId: string } }).invite;
+    const inviteToken = createdInvite.token;
+
+    const commitmentHex = '11'.repeat(32);
+    const claimPayload = {
+      inviteToken,
+      tripId: 'trip-demo-1',
+      collectorActorId: createdInvite.collectorActorId,
+      collectorKeyHex: collector.publicKeyHex,
+      passCommitmentHex: commitmentHex,
+      claimedAt: now,
+    };
+    const claimRes = await app.inject({
+      method: 'POST',
+      url: `/api/passes/invites/${inviteToken}/claim`,
+      payload: {
+        ...claimPayload,
+        signatureHex: signInviteClaim(claimPayload, fromHex(collector.secretKeyHex)),
+      },
+    });
+    expect(claimRes.statusCode).toBe(201);
+    const claimedPass = (claimRes.json() as { pass: CollectorPassRecord }).pass;
+
+    const binding: CollectorBinding = {
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'gate:school-b',
+      childRefs: [EXAMPLES_DATA.children['child-3']!],
+      collectorKey: collector.publicKeyHex,
+      passCommitment: commitmentHex,
+    };
+    const approvalPayload = {
+      passId: claimedPass.passId,
+      tripId: 'trip-demo-1',
+      riderIds: ['child-3'],
+      location: 'school_gate' as const,
+      stopId: 'gate:school-b',
+      expectedVersion: 1,
+      collectorActorId: createdInvite.collectorActorId,
+      collectorKeyHex: collector.publicKeyHex,
+      passCommitmentHex: commitmentHex,
+      approvedByActorId: 'guardian-2',
+      approvedAt: now,
+    };
+    const approveRes = await app.inject({
+      method: 'POST',
+      url: `/api/passes/${claimedPass.passId}/approve`,
+      headers: { 'x-actor-id': 'guardian-2', 'x-role': 'guardian' },
+      payload: {
+        expectedVersion: 1,
+        guardianKeyHex: guardian2.publicKeyHex,
+        approvedAt: now,
+        guardianSignatureHex: signPassApproval(approvalPayload, fromHex(guardian2.secretKeyHex)),
+        collectorBindingSignature: signCollectorBinding(binding, fromHex(collector.secretKeyHex)),
+        guardianBindingSignature: signCollectorApproval(binding, fromHex(guardian2.secretKeyHex)),
+      },
+    });
+    expect(approveRes.statusCode).toBe(200);
+    const approvedPass = (approveRes.json() as { pass: CollectorPassRecord }).pass;
+
+    // Direct handover route MUST refuse collector pickups so the one-time credential tag cannot be bypassed
+    const bypassRes = await app.inject({
       method: 'POST',
       url: '/api/handovers',
       headers: { 'x-actor-id': 'gate-b', 'x-role': 'gate_staff' },
       payload: exGatePickup.evidence,
     });
+    expect(bypassRes.statusCode).toBe(403);
+    expect(bypassRes.json()).toMatchObject({ error: 'collector_redemption_required' });
+
+    // Authoritative Midnight proof becomes ready -> redeem via POST /api/passes/redeem
+    const gateTagHex = '22'.repeat(32);
+    const proofKey = approvedPass.proofPassId ?? approvedPass.passId;
+    readyProofs.set(proofKey, {
+      passId: proofKey,
+      status: 'ready',
+      mode: 'local_adapter',
+      tripId: 'trip-demo-1',
+      planVersion: 2,
+      stopId: 'gate:school-b',
+      childRefs: [EXAMPLES_DATA.children['child-3']!],
+      collectorKey: collector.publicKeyHex,
+      tag: gateTagHex,
+      proofDigest: '33'.repeat(32),
+    });
+
+    const resGatePickup = await app.inject({
+      method: 'POST',
+      url: '/api/passes/redeem',
+      headers: { 'x-actor-id': 'gate-b', 'x-role': 'gate_staff' },
+      payload: {
+        passId: approvedPass.passId,
+        tagHex: gateTagHex,
+        evidence: exGatePickup.evidence,
+      },
+    });
     expect(resGatePickup.statusCode).toBe(200);
     expect(resGatePickup.json()).toMatchObject({
       receiptHash: exGatePickup.expected.receipt,
-      receivingActorId: 'collector-1',
+      status: 'used',
+      midnightSpendQueued: true,
     });
 
     // 7. H4 Home Pickup for Family 1 (`h4-family-1`): child-1 & child-2 return to guardian

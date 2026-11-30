@@ -4,7 +4,7 @@ import type { TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
 // Live handover commit & gate claim intake routes:
-//   - POST /api/handovers                 (commit live two-witness stop handover, idempotent on retry)
+//   - POST /api/handovers                 (commit live two-witness stop handover; refuses collector pickups -> use /api/passes/redeem)
 //   - GET  /api/trips/:tripId/handovers   (read role-scoped committed stop handovers on a trip)
 //   - POST /api/gate-claims               (verify dual gate roots & parent map, move intersection, open cases)
 //   - GET  /api/trips/:tripId/gate-claims (read role-scoped committed gate batches on a trip)
@@ -52,7 +52,8 @@ function extractGateEvidence(body: unknown): GateEvidence | null {
 }
 
 export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): void {
-  // Live two-witness stop handover commit (H1, H4, direct_dropoff, gate_pickup, driver_transfer)
+  // Live two-witness stop handover commit (H1, guardian H4, direct_dropoff, driver_transfer).
+  // Collector pickups MUST go through POST /api/passes/redeem so the Midnight proof is checked and the one-time tag is spent.
   app.post('/api/handovers', async (req, reply) => {
     const auth = authenticateActor(req, store);
     if (!auth.ok) return sendAuthError(reply, auth);
@@ -62,6 +63,13 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
       return reply.code(400).send({
         error: 'malformed_request',
         message: 'Expected StopEvidence ({ offer, receiverSignature, ret, giverSignature })',
+      });
+    }
+
+    if (evidence.offer.receiverRole === 'collector' || evidence.offer.giverRole === 'collector') {
+      return reply.code(403).send({
+        error: 'collector_redemption_required',
+        message: 'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
       });
     }
 
