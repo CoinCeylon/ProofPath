@@ -9,12 +9,15 @@ import { QrScanner } from '../qr/QrScanner.js';
 import { commitStopHandover, explainCommitError, type CommitResult } from './coordinator.js';
 import { DevCopyCode, DevPasteCode } from './DevCodeTools.js';
 import type { SignedOffer } from './stopSigning.js';
+import { useHold } from './useHold.js';
 
 // The RECEIVER's side of a stop handover (driver at H1, guardian at H4):
 // 1. show a signed offer QR, live for 30 seconds;
 // 2. scan the giver's signed return QR and check the pair;
 // 3. send the pair to the coordinator, which moves custody.
 // If nobody answers in time the offer simply expires and custody does not move.
+// While an offer is open the page does not refresh, so this panel (and the
+// way to scan the giver's return) cannot vanish before the pair is complete.
 
 type Status =
   | { kind: 'idle' }
@@ -29,6 +32,7 @@ export function ShowOfferPanel({
   makeOffer,
   childName,
   onCommitted,
+  onHold,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -36,12 +40,22 @@ export function ShowOfferPanel({
   makeOffer: (signer: DeviceSigner) => SignedOffer;
   childName: (childRef: string) => string;
   onCommitted: (result: CommitResult) => void;
+  /** Called with true while an offer is open here, and false once it is done or closed. */
+  onHold?: (on: boolean) => void;
 }) {
   const [shown, setShown] = useState<SignedOffer | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const secondsLeft = useSecondsUntil(shown && status.kind === 'idle' ? shown.offer.expiresAt : 0);
+  useHold(onHold, shown !== null && status.kind !== 'done');
+
+  function close() {
+    setShown(null);
+    setScanning(false);
+    setScanNote(null);
+    setStatus({ kind: 'idle' });
+  }
 
   function newOffer() {
     setScanNote(null);
@@ -140,6 +154,9 @@ export function ShowOfferPanel({
             <button type="button" onClick={newOffer}>
               New offer
             </button>
+            <button type="button" onClick={close}>
+              Close
+            </button>
           </div>
           {scanning && (
             <QrScanner
@@ -164,9 +181,14 @@ export function ShowOfferPanel({
       {status.kind === 'error' && (
         <>
           <p className="state-box state-error">{status.message}</p>
-          <button type="button" onClick={newOffer}>
-            Show a new offer
-          </button>
+          <div className="trip-actions">
+            <button type="button" onClick={newOffer}>
+              Show a new offer
+            </button>
+            <button type="button" onClick={close}>
+              Close
+            </button>
+          </div>
         </>
       )}
     </div>
