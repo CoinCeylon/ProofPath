@@ -9,6 +9,7 @@ import {
   QrError,
   verify,
   type Role,
+  type StopEvidence,
   type StopOffer,
 } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -31,8 +32,18 @@ import { useHold } from './useHold.js';
 //    the coordinator (the same pair sent by both phones gives one receipt).
 //    The return stays on screen, and the page does not refresh, until the
 //    giver taps Finish, so the receiver can always scan it and keep the pair.
+// A pickup by a collector needs a live pass check first: such a panel passes
+// `prepare`, which checks the pass before anything is signed and says how to
+// send the pair (as a pass redemption). Without it, a collector's code is refused.
 
 type Scanned = { offer: StopOffer; signature: string };
+
+/** How to send a pair, decided by a live check before signing. */
+export interface Prepared {
+  commit: (actor: Actor, evidence: StopEvidence) => Promise<CommitResult>;
+  /** Shown to the giver with the return, e.g. what the live pass check found. */
+  note: string;
+}
 
 /** True if the offer really was signed by the receiver key written in it. */
 function offerSignatureOk(offer: StopOffer, signature: string): boolean {
@@ -45,6 +56,7 @@ function offerSignatureOk(offer: StopOffer, signature: string): boolean {
 
 type Status =
   | { kind: 'idle' }
+  | { kind: 'checking' }
   | { kind: 'committing' }
   | { kind: 'done'; result: CommitResult }
   | { kind: 'error'; message: string };
@@ -57,6 +69,8 @@ export function ScanOfferPanel({
   childName,
   onCommitted,
   onHold,
+  prepare,
+  explainError = explainCommitError,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -68,12 +82,16 @@ export function ScanOfferPanel({
   onCommitted: (result: CommitResult) => void;
   /** Called with true while the return is on screen, and false when it is finished. */
   onHold?: (on: boolean) => void;
+  /** A live check before signing (collector pickups). Throws to refuse the handover. */
+  prepare?: (offer: StopOffer) => Promise<Prepared>;
+  explainError?: (e: unknown) => string;
 }) {
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [ret, setRet] = useState<SignedReturn | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
+  const [prepNote, setPrepNote] = useState<string | null>(null);
   const secondsLeft = useSecondsUntil(scanned && !ret ? scanned.offer.expiresAt : 0);
   useHold(onHold, ret !== null);
 
@@ -82,6 +100,7 @@ export function ScanOfferPanel({
     setRet(null);
     setStatus({ kind: 'idle' });
     setScanNote(null);
+    setPrepNote(null);
     setScanning(true);
   }
 
@@ -91,6 +110,7 @@ export function ScanOfferPanel({
     setRet(null);
     setStatus({ kind: 'idle' });
     setScanNote(null);
+    setPrepNote(null);
     setScanning(false);
   }
 
@@ -109,6 +129,10 @@ export function ScanOfferPanel({
     const o = qr.offer;
     if (o.event !== expect.event || o.tripId !== expect.tripId || o.giverRole !== expect.giverRole) {
       setScanNote(`That offer is for ${o.event} on ${o.tripId} with a ${o.giverRole} giving; this step is ${expect.event}.`);
+      return false;
+    }
+    if (o.receiverRole === 'collector' && !prepare) {
+      setScanNote("That is a collector's pickup code. Use the collector pickup box, which checks the pass first.");
       return false;
     }
     if (o.receiverKey === signer.publicKey) {
@@ -140,6 +164,22 @@ export function ScanOfferPanel({
       setStatus({ kind: 'error', message: 'The offer expired before you confirmed. Scan a new offer.' });
       return;
     }
+    let send: Prepared['commit'] = commitStopHandover;
+    if (prepare) {
+      setStatus({ kind: 'checking' });
+      try {
+        const prepared = await prepare(scanned.offer);
+        send = prepared.commit;
+        setPrepNote(prepared.note);
+      } catch (e) {
+        setStatus({ kind: 'error', message: explainError(e) });
+        return;
+      }
+      if (checkOfferWindow(scanned.offer, Date.now())) {
+        setStatus({ kind: 'error', message: 'The offer expired during the check. Scan a new offer.' });
+        return;
+      }
+    }
     const signed = makeStopReturn(signer, scanned.offer);
     // Check the whole signed pair on this phone BEFORE showing the return.
     const verdict = checkStopPair(scanned.offer, scanned.signature, signed.ret, signed.signature);
@@ -153,7 +193,7 @@ export function ScanOfferPanel({
     setRet(signed);
     setStatus({ kind: 'committing' });
     try {
-      const result = await commitStopHandover(actor, {
+      const result = await send(actor, {
         offer: scanned.offer,
         receiverSignature: scanned.signature,
         ret: signed.ret,
@@ -162,7 +202,7 @@ export function ScanOfferPanel({
       setStatus({ kind: 'done', result });
       onCommitted(result);
     } catch (e) {
-      setStatus({ kind: 'error', message: explainCommitError(e) });
+      setStatus({ kind: 'error', message: explainError(e) });
     }
   }
 
@@ -212,7 +252,11 @@ export function ScanOfferPanel({
             <p className="muted">Check these are exactly the children you are handing over, then confirm.</p>
           )}
           <div className="trip-actions">
-            <button type="button" onClick={() => void confirm()} disabled={secondsLeft === 0 || unknown.length > 0}>
+            <button
+              type="button"
+              onClick={() => void confirm()}
+              disabled={secondsLeft === 0 || unknown.length > 0 || status.kind === 'checking'}
+            >
               Confirm handover and sign
             </button>
             <button type="button" onClick={reset}>
@@ -232,6 +276,8 @@ export function ScanOfferPanel({
         </>
       )}
 
+      {status.kind === 'checking' && <p className="state-box">Checking the pass live with the coordinator…</p>}
+      {prepNote && ret && <p className="state-box">{prepNote}</p>}
       {status.kind === 'committing' && <p className="state-box">Sending the signed pair to the coordinator…</p>}
       {status.kind === 'done' && (
         <p className="state-box">
