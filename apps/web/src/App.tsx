@@ -15,6 +15,8 @@ import {
   type RosterResponse,
   type ScopedTripSummary,
 } from './api.js';
+import { isInviteHash } from './collector/passApi.js';
+import { CollectorPage } from './CollectorPage.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
@@ -44,6 +46,8 @@ const ROLE_LABELS: Readonly<Record<Role, string>> = {
 const STORAGE_ACTOR_KEY = 'proofpath.actorId';
 
 function parseRoute(hash: string): RouteKey {
+  // A collector invite link (#invite=...) opens the collector page.
+  if (isInviteHash(hash)) return 'collector';
   const clean = hash.replace(/^#\/?/, '').trim();
   if (clean === 'checks') return 'checks';
   if (clean === 'handover') return 'handover';
@@ -74,6 +78,9 @@ type RosterState =
 export function App() {
   const [online, setOnline] = useState<boolean>(() => navigator.onLine);
   const [route, setRoute] = useState<RouteKey>(() => parseRoute(window.location.hash));
+  const [inviteHash, setInviteHash] = useState<string | null>(() =>
+    isInviteHash(window.location.hash) ? window.location.hash : null,
+  );
   const [health, setHealth] = useState<ApiHealthState>({ status: 'loading' });
   const [actorsState, setActorsState] = useState<ActorsState>({ status: 'loading' });
   const [actorId, setActorId] = useState<string | null>(() =>
@@ -102,7 +109,10 @@ export function App() {
 
   // Track hash route changes (#/guardian, #/driver, ..., #/checks)
   useEffect(() => {
-    const onHash = () => setRoute(parseRoute(window.location.hash));
+    const onHash = () => {
+      setRoute(parseRoute(window.location.hash));
+      if (isInviteHash(window.location.hash)) setInviteHash(window.location.hash);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -187,8 +197,8 @@ export function App() {
   }, [currentActor, selectedTripId]);
 
   useEffect(() => {
-    // Guardian, driver and gate staff pages load their own trip plans.
-    if (currentActor && currentActor.role === route && !['guardian', 'driver', 'gate_staff'].includes(route)) {
+    // Guardian, driver, gate staff and collector pages load their own data.
+    if (currentActor && currentActor.role === route && !['guardian', 'driver', 'gate_staff', 'collector'].includes(route)) {
       void loadRoleRoster();
     }
   }, [route, currentActor, loadRoleRoster]);
@@ -300,6 +310,8 @@ export function App() {
           ) : (
             <section className="card">The QR handover test page is only available in development builds.</section>
           )
+        ) : route === 'collector' ? (
+          <CollectorPage inviteHash={inviteHash} />
         ) : route === 'records' ? (
           <RecordsPage actor={currentActor} />
         ) : route === 'issuer' ? (
