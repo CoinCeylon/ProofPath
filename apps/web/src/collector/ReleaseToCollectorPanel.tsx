@@ -1,4 +1,4 @@
-import type { StopOffer } from '@proofpath/protocol';
+import { collectorFingerprint, type StopOffer } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
 import type { ChildPlan, CommitResult } from '../handover/coordinator.js';
@@ -55,7 +55,8 @@ export function ReleaseToCollectorPanel({
     const tag = live.pass.tagHex;
     return {
       commit: (a, evidence) => redeemPickup(a, pass.passId, tag, evidence),
-      note: `Live pass check: READY · ${pass.collectorName} · fingerprint ${pass.collectorKeyFingerprint}`,
+      // Worked out here from the key that signed the offer, not taken from the coordinator.
+      note: `Live pass check: READY · ${pass.collectorName} · fingerprint ${collectorFingerprint(offer.receiverKey, pass.passCommitmentHex)}`,
     };
   }
 
