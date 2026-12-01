@@ -6,6 +6,7 @@ import {
   ROLES,
   type Role,
 } from '@proofpath/protocol';
+import { AckPage, isAckPath } from './AckPage.js';
 import {
   fetchDemoActors,
   fetchHealth,
@@ -22,9 +23,11 @@ import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
 import { GatePage } from './GatePage.js';
 import { GuardianPage } from './GuardianPage.js';
+import { AlertsCard } from './incidents/AlertsCard.js';
 import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
 import { RecordsPage } from './RecordsPage.js';
+import { ReviewerPage } from './ReviewerPage.js';
 
 // The QR handover test page signs with the fixture TEST keys, so it is only
 // built into development builds. In a production build this is null and the
@@ -78,6 +81,8 @@ type RosterState =
 export function App() {
   const [online, setOnline] = useState<boolean>(() => navigator.onLine);
   const [route, setRoute] = useState<RouteKey>(() => parseRoute(window.location.hash));
+  // An alert SMS link (/ack?alertId=...&token=...) opens only the confirm page.
+  const [ackLink] = useState<boolean>(() => isAckPath());
   const [inviteHash, setInviteHash] = useState<string | null>(() =>
     isInviteHash(window.location.hash) ? window.location.hash : null,
   );
@@ -118,6 +123,11 @@ export function App() {
   }, []);
 
   function navigate(next: RouteKey) {
+    // Leaving the SMS confirm page (/ack) goes back to the app itself.
+    if (isAckPath()) {
+      window.location.assign(`/#/${next}`);
+      return;
+    }
     window.location.hash = `#/${next}`;
     setRoute(next);
   }
@@ -197,8 +207,8 @@ export function App() {
   }, [currentActor, selectedTripId]);
 
   useEffect(() => {
-    // Guardian, driver, gate staff and collector pages load their own data.
-    if (currentActor && currentActor.role === route && !['guardian', 'driver', 'gate_staff', 'collector'].includes(route)) {
+    // Every role page now loads its own data.
+    if (currentActor && currentActor.role === route && !['guardian', 'driver', 'gate_staff', 'collector', 'reviewer'].includes(route)) {
       void loadRoleRoster();
     }
   }, [route, currentActor, loadRoleRoster]);
@@ -299,8 +309,12 @@ export function App() {
         </div>
       )}
 
+      {currentActor && !ackLink && <AlertsCard key={currentActor.id} actor={currentActor} />}
+
       <main>
-        {route === 'checks' ? (
+        {ackLink ? (
+          <AckPage />
+        ) : route === 'checks' ? (
           <PhoneChecks />
         ) : route === 'handover' ? (
           HandoverTest ? (
@@ -364,6 +378,8 @@ export function App() {
           <DriverPage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
         ) : route === 'gate_staff' ? (
           <GatePage key={currentActor.id} actor={currentActor} onOpenSetup={() => navigate('enrol')} />
+        ) : route === 'reviewer' ? (
+          <ReviewerPage key={currentActor.id} actor={currentActor} />
         ) : (
           <RoleRosterView
             role={route}
