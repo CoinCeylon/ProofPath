@@ -55,10 +55,26 @@ export interface CollectorPass {
   usedAt?: string;
 }
 
+/** Where a pass stands in the proof service (contracts/compact pass-service.ts). */
+export type PassStage =
+  | 'plan_queued'
+  | 'plan_submitted'
+  | 'awaiting_witness'
+  | 'proving'
+  | 'ready'
+  | 'spend_queued'
+  | 'spend_submitted'
+  | 'used'
+  | 'stale';
+
 export interface ProofView {
   passId: string;
   status: 'pending' | 'ready' | 'stale' | 'used';
+  /** pending covers plan_queued, plan_submitted, awaiting_witness and proving; only awaiting_witness takes the secret. */
+  stage?: PassStage;
   mode?: 'live' | 'local_adapter';
+  /** The proof service's fingerprint of the bound collector key and commitment. */
+  fingerprint?: string;
   tag?: string | null;
 }
 
@@ -284,7 +300,7 @@ export function explainPassError(e: unknown): string {
     case 'https_required':
       return 'The pass secret can only be sent over HTTPS.';
     case 'pass_pending':
-      return 'The plan for this pass is not confirmed yet. It will be sent again shortly.';
+      return 'The plan for this pass is not confirmed on chain yet.';
     case 'pass_stale':
       return "This pass is stale: the children's plan has changed since it was approved.";
     case 'pass_used':
