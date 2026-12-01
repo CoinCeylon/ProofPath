@@ -11,6 +11,7 @@ import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
+import { SweepCard } from './incidents/SweepCard.js';
 
 // The driver's route for today's trip.
 //   - Start duty keeps the screen awake and turns on alarm sound.
@@ -21,6 +22,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //     the home stop goes to that collector instead, after a live pass check.
 //   - H2 school arrival and H3 afternoon boarding: the gate checklist for
 //     each school, signed as a batch with the gate staff.
+//   - End of route: the sweep lists any child still on the van; the driver
+//     signs the route close, which the coordinator refuses while one is.
 // While any handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
@@ -200,6 +203,17 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
               onHold={hold}
             />
           ))}
+
+        <SweepCard
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          refreshKey={`${trip.status}|${plans.map((p) => `${p.riderId}:${p.currentHolder}`).join()}`}
+          onClosed={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
       </div>
     </section>
   );
