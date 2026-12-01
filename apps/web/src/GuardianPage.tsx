@@ -8,15 +8,20 @@ import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
+import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 
 // The guardian's view of today: each child's current holder and a timeline of
 // every confirmed handover, as the coordinator records it.
 //   - H1 morning boarding: the guardian GIVES, so scans the driver's offer QR
 //     and shows a signed return.
 //   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
-//     driver, then scans the driver's return.
+//     driver, then scans the driver's return. Not for a child an approved
+//     collector is collecting instead.
 //   - Collector passes: invite someone else to collect a child, then approve
 //     their pass after checking them and the fingerprint in person.
+//   - Change today's plan: signed direct drop-off, self-release or absence.
+//   - Each child's timeline also shows open cases and the reviewer's signed
+//     resolution of each case.
 // While a handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
@@ -30,6 +35,26 @@ function samePlan(kids: ChildPlan[]): ChildPlan[] {
 
 function who(role: string, actorId: string | null, key: string): string {
   return `${actorId ?? role} (${fingerprint(key)})`;
+}
+
+function CaseNotes({ child }: { child: ChildPlan }) {
+  if (child.openCases.length === 0 && child.resolutions.length === 0) return null;
+  return (
+    <ul className="phase-list">
+      {child.openCases.map((c) => (
+        <li key={c.id}>
+          <span className="badge badge-running">OPEN CASE</span> {c.summary}
+        </li>
+      ))}
+      {child.resolutions.map((r) => (
+        <li key={r.resolutionId}>
+          <span className="badge badge-pass">RESOLVED</span> {new Date(r.resolvedAt).toLocaleString()} · reviewer{' '}
+          {r.reviewerActorId} (<code>{fingerprint(r.reviewerKeyHex)}</code>), signed · now with{' '}
+          <strong>{r.resolvedHolder}</strong> · {r.resolutionSummary}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function Timeline({ accounts }: { accounts: WitnessAccount[] }) {
@@ -69,7 +94,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
   const { trip, schools, plans } = state.data;
   const schoolName = new Map(schools.map((s) => [s.id, s.name]));
   const h1 = samePlan(plans.filter(needsH1));
-  const h4 = samePlan(plans.filter(needsH4));
+  const h4 = samePlan(plans.filter((c) => needsH4(c) && !c.authorizedCollector));
   const firstH4 = h4[0];
 
   return (
@@ -144,6 +169,16 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
 
         <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
         <ApprovePassPanel actor={actor} signer={signer} tripId={trip.id} kids={plans} onApproved={() => void reload()} />
+        <PlanEditorPanel
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          kids={plans}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
 
         {plans.map((c) => (
           <div key={c.riderId} className="check-row">
@@ -154,9 +189,12 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
               <span className={`holder-pill holder-${c.currentHolder}`}>With: {c.lastHolderActorId ?? c.currentHolder}</span>
             </div>
             <p className="muted">
-              Plan v{c.planVersion} · today: {c.expectedStages.join(' → ')}
+              Plan v{c.planVersion} · today: {c.expectedStages.join(' → ') || 'no travel'}
+              {c.authorizedCollector &&
+                ` · collector approved at ${c.authorizedCollector.stopId.startsWith('gate:') ? 'the school gate' : 'the home stop'}`}
             </p>
             <Timeline accounts={c.witnessAccounts} />
+            <CaseNotes child={c} />
           </div>
         ))}
       </div>
