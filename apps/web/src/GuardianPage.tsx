@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
+import { ApprovePassPanel } from './collector/ApprovePassPanel.js';
+import { InviteCollectorPanel } from './collector/InviteCollectorPanel.js';
 import { fingerprint, useActiveSigner } from './device/session.js';
 import type { ChildPlan, WitnessAccount } from './handover/coordinator.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
@@ -13,6 +15,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //     and shows a signed return.
 //   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
 //     driver, then scans the driver's return.
+//   - Collector passes: invite someone else to collect a child, then approve
+//     their pass after checking them and the fingerprint in person.
 // While a handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
@@ -137,6 +141,9 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             onHold={(on) => hold('h4', on)}
           />
         )}
+
+        <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
+        <ApprovePassPanel actor={actor} signer={signer} tripId={trip.id} kids={plans} onApproved={() => void reload()} />
 
         {plans.map((c) => (
           <div key={c.riderId} className="check-row">
