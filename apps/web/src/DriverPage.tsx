@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
+import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
 import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
@@ -16,7 +17,8 @@ import { useTripPlans } from './handover/useTripPlans.js';
 //   - H1 morning boarding: the driver RECEIVES, so shows a signed offer QR to
 //     the guardian, then scans the guardian's return.
 //   - H4 home stop: the driver GIVES, so scans the guardian's offer QR and
-//     shows a signed return.
+//     shows a signed return. A child whose guardian approved a collector at
+//     the home stop goes to that collector instead, after a live pass check.
 //   - H2 school arrival and H3 afternoon boarding: the gate checklist for
 //     each school, signed as a batch with the gate staff.
 // While any handover is still open, the page holds its data (useTripPlans),
@@ -30,6 +32,9 @@ function holderPill(c: ChildPlan) {
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
 /** Children back on the van after afternoon boarding, waiting for H4. */
 const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+
+/** The guardian approved a collector to receive this child at the home stop. */
+const toHomeCollector = (c: ChildPlan) => c.authorizedCollector?.stopId.startsWith('home:') === true;
 
 /** One offer covers one family on one plan version. */
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
@@ -97,7 +102,8 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
 
         {[...families.entries()].map(([guardianId, kids]) => {
           const h1 = samePlan(kids.filter(needsH1));
-          const h4 = samePlan(kids.filter(needsH4));
+          const h4 = samePlan(kids.filter((k) => needsH4(k) && !toHomeCollector(k)));
+          const h4Collector = kids.filter((k) => needsH4(k) && toHomeCollector(k));
           const first = h1[0] ?? h4[0];
           return (
             <div key={guardianId} className="check-row">
@@ -155,6 +161,21 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                     void reload();
                   }}
                   onHold={(on) => hold(`h4-${guardianId}`, on)}
+                />
+              )}
+              {signer && h4Collector.length > 0 && (
+                <ReleaseToCollectorPanel
+                  key={`h4c-${guardianId}-${h4Collector.map((k) => k.riderId).join()}`}
+                  actor={actor}
+                  signer={signer}
+                  tripId={trip.id}
+                  event="H4"
+                  kids={h4Collector}
+                  onCommitted={(r) => {
+                    setNotice(`H4 to collector: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    void reload();
+                  }}
+                  onHold={(on) => hold(`h4c-${guardianId}`, on)}
                 />
               )}
             </div>
