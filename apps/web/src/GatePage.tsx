@@ -8,11 +8,13 @@ import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
 import { useTripPlans } from './handover/useTripPlans.js';
+import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 
 // The gate staff's page for their own school: start duty, then the gate
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
 // Children whose guardian approved a collector at this gate are released to
 // that collector (gate pickup) after a live pass check, instead of boarding.
+// School staff may also sign authorised schedule edits and confirmed absences.
 // While a batch is still open, the page holds its data (useTripPlans), so a
 // refresh never removes a code the other phone still has to scan.
 
@@ -119,6 +121,17 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
             onHold={(on) => hold('gate-pickup', on)}
           />
         )}
+
+        <PlanEditorPanel
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          kids={plans}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
       </div>
     </section>
   );
