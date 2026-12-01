@@ -15,12 +15,13 @@ import {
 import type { DeviceSigner } from '../device/deviceKey.js';
 import type { ChildPlan } from './coordinator.js';
 
-// Builds and signs stop handover messages (H1 morning boarding, H4 home stop)
-// with THIS phone's unlocked device key. The receiver signs an offer for one
-// family and shows it as a QR; the giver scans it, signs a return and shows
-// that as a QR. Signing uses exactly the protocol's byte layout and domains.
+// Builds and signs stop handover messages (H1 morning boarding, H4 home stop,
+// and a collector's gate pickup) with THIS phone's unlocked device key. The
+// receiver signs an offer for one family and shows it as a QR; the giver
+// scans it, signs a return and shows that as a QR. Signing uses exactly the
+// protocol's byte layout and domains.
 
-export type StopEvent = 'H1' | 'H4';
+export type StopEvent = 'H1' | 'H4' | 'gate_pickup';
 
 /** The home stop of a family, named after its first listed guardian. */
 export function homeStopId(guardianId: string): string {
