@@ -158,7 +158,14 @@ export async function sealVan(ctx: SealContext, prepared: PreparedVan, datums?: 
   const built = await tx.complete();
   const signed = await built.sign.withWallet().sign.withPrivateKey(privateKeyFromSeed(ctx.coordinatorSecretHex)).complete();
   const txHash = await signed.submit();
-  await ctx.lucid.awaitTx(txHash);
+  try {
+    await ctx.lucid.awaitTx(txHash);
+  } catch (e) {
+    // Lucid 0.8.9 can't decode some Koios transaction replies (asset_list as the string "[]") and throws
+    // after the transaction has already landed. The submit succeeded, so report it; callers confirm the
+    // seals by reading the seal address (seal-run.ts, confirmSeals).
+    console.warn(`awaitTx failed for ${txHash}, confirming from the seal address instead: ${e instanceof Error ? e.message.split('\n')[0] : e}`);
+  }
 
   for (const t of toSeal) {
     trips.push({ tripRef: t.build.redeemer.tripRef, unit: t.unit, outcome: t.datum.outcome, txHash, alreadySealed: false });
