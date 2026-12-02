@@ -6,7 +6,9 @@
   "scripts": {
     "plan": "tsx src/plan.ts",
     "typecheck": "tsc -p .",
-    "run": "tsx src/run.ts"
+    "run": "tsx src/run.ts",
+    "check": "tsx src/check.ts",
+    "seal": "tsx src/seal-run.ts"
   },
   "dependencies": {
     "@lucid-evolution/lucid": "^0.8.9",
