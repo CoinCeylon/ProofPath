@@ -89,5 +89,10 @@
       "publicKeyHex": "9f7858660680e8527a6f12be271eb5c5c76c7da3bdcdc3d62660260bee3de65e",
       "secretKeyHex": "b33365ffe2a20ffc572c4c65f7946c06750db2cf5994d7f6761c5424f8e5dc28"
     }
-  ]
+  ],
+  "coordinator": {
+    "coordinatorId": "coordinator-1",
+    "publicKeyHex": "e721bbadcb364a6cb0cec41ffc4599eb95bbea9cf653f566b6c5b5eae13b8226",
+    "secretKeyHex": "5e5d3352ddab37fa699b65a1a47722e6b3c8d988a3433915d4a62144261e4188"
+  }
 }

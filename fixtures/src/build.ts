@@ -144,6 +144,8 @@ export function buildKeys() {
     })),
     issuers: ISSUERS.map((i) => ({ issuerId: i.id, kind: i.kind, ...entry(i.id) })),
     devices: REGISTRY_DEVICES.map((d) => ({ deviceId: d.id, role: d.role, ...entry(d.id) })),
+    /** Signs the day manifest and, as a Cardano key, the seal transaction (the trip-seal validator's `coordinator`). */
+    coordinator: { coordinatorId: 'coordinator-1', ...entry('coordinator-1') },
   };
 }
 
