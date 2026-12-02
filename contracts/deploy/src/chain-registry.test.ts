@@ -1,20 +1,13 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkKey, type Registry } from '@proofpath/protocol';
 import { aikenBinary, build } from './aiken.js';
 import { readChainRegistry } from './chain-registry.js';
+import { fixtureHolders, runRegistryChecks } from './check.js';
 import { dryRun, emulatorContext } from './run.js';
 
 // After the registry plan runs, reading it back from chain must give the
 // fixture registry's answers: the revoked phone and the unapproved operator's
-// driver are refused, the others are valid.
-
-const fixture = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../fixtures/registry.json'), 'utf8')) as {
-  registry: Registry;
-  holders: Record<string, string>;
-};
-const keyOf = (holder: string) => Object.keys(fixture.holders).find((k) => fixture.holders[k] === holder) ?? '';
+// driver are refused, the others are valid. `npm run deploy:check` runs the
+// same checks against the live Preprod registry.
 
 describe.skipIf(!aikenBinary())('registry read back from chain', () => {
   it('answers key checks the same way as the fixture registry', async () => {
@@ -26,15 +19,9 @@ describe.skipIf(!aikenBinary())('registry read back from chain', () => {
     expect(registry.credentials).toHaveLength(5);
     expect(registry.approvals).toHaveLength(2);
 
-    const at = ctx.now();
-    const check = (holder: string, role: 'driver' | 'gate_staff', schoolIds: string[]) =>
-      checkKey(registry, { publicKey: keyOf(holder), role, at, schoolIds });
-    expect(check('driver-1', 'driver', ['school-a']).ok).toBe(true);
-    expect(check('gate-a', 'gate_staff', ['school-a']).ok).toBe(true);
-    expect(check('gate-b', 'gate_staff', ['school-b']).ok).toBe(true);
-    expect(check('gate-a-old', 'gate_staff', ['school-a'])).toEqual({ ok: false, error: 'not_registered' });
-    expect(check('driver-x', 'driver', ['school-a'])).toEqual({ ok: false, error: 'operator_not_approved' });
-    expect(check('gate-b', 'gate_staff', ['school-a'])).toEqual({ ok: false, error: 'wrong_school' });
-    expect(check('driver-1', 'gate_staff', ['school-a'])).toEqual({ ok: false, error: 'wrong_role' });
+    const rows = runRegistryChecks(registry, fixtureHolders(), ctx.now());
+    expect(rows.filter((r) => !r.pass)).toEqual([]);
+    expect(rows.map((r) => r.got)).toContain('not_registered');
+    expect(rows.map((r) => r.got)).toContain('operator_not_approved');
   }, 240_000);
 });

@@ -99,20 +99,30 @@ export async function dryRun(log: (line: string) => void = () => {}, ctx?: StepC
   return execute(ctx ?? (await emulatorContext()), 'emulator', log);
 }
 
-async function preprod(submit: boolean): Promise<void> {
+/**
+ * Lucid on Preprod with the fee wallet selected, from the repo's .env. Without
+ * a wallet seed it reads only: `wallet` is then false and nothing can be signed.
+ */
+export async function preprodLucid(o: { needWallet: boolean }): Promise<{ lucid: LucidEvolution; wallet: boolean; lovelace: bigint }> {
   const envFile = resolve(ROOT, '.env');
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   const projectId = process.env.BLOCKFROST_PREPROD_PROJECT_ID;
   const seed = process.env.PREPROD_WALLET_SEED;
-  if (!seed) throw new Error('Set PREPROD_WALLET_SEED in .env (see contracts/deploy/README.md)');
+  if (!seed && o.needWallet) throw new Error('Set PREPROD_WALLET_SEED in .env (see contracts/deploy/README.md)');
   const provider: Provider = projectId ? new Blockfrost(BLOCKFROST_PREPROD, projectId) : new Koios(KOIOS_PREPROD);
   console.log(`provider: ${projectId ? 'Blockfrost' : 'Koios (public, no key)'}`);
 
   const lucid = await Lucid(provider, 'Preprod');
+  if (!seed) return { lucid, wallet: false, lovelace: 0n };
   lucid.selectWallet.fromSeed(seed);
   const address = await lucid.wallet().address();
   const lovelace = (await lucid.wallet().getUtxos()).reduce((sum, u) => sum + (u.assets.lovelace ?? 0n), 0n);
   console.log(`fee wallet ${address}: ${Number(lovelace) / 1e6} tADA`);
+  return { lucid, wallet: true, lovelace };
+}
+
+async function preprod(submit: boolean): Promise<void> {
+  const { lucid, lovelace } = await preprodLucid({ needWallet: true });
   if (lovelace < MIN_WALLET_LOVELACE) throw new Error(`fee wallet needs at least ${Number(MIN_WALLET_LOVELACE) / 1e6} tADA from the Preprod faucet`);
 
   if (!submit) {
