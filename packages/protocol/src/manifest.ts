@@ -115,3 +115,55 @@ export function dayManifestSigned(s: SignedDayManifest): boolean {
 export function sortStops(stops: readonly StopStage[]): StopStage[] {
   return [...stops].sort((a, b) => compareBytes(fromHex(a.childRef), fromHex(b.childRef)) || EVENT_RULES[a.kind].code - EVENT_RULES[b.kind].code);
 }
+
+// ---------------------------------------------------------------- checking after the cutoff
+
+/** A trip day is at most 24 hours, the same limit as the trip-seal validator. */
+export const MANIFEST_DAY_MAX_MS = 24 * 60 * 60 * 1000;
+
+export type ManifestError =
+  | 'malformed'
+  | 'wrong_coordinator'
+  | 'signature_invalid'
+  | 'day_too_long'
+  | 'signed_before_cutoff'
+  | 'before_cutoff'
+  | 'no_trips'
+  | 'duplicate_trip'
+  | 'duplicate_school'
+  | 'duplicate_stage'
+  | 'stage_for_unknown_school';
+
+/**
+ * What the relayer checks before it seals a van's day: the manifest is the
+ * expected coordinator's, correctly signed, signed after the cutoff (so no
+ * plan edit made later in the day is missing), the cutoff has passed, and each
+ * trip's stages are unique and name only the trip's own schools.
+ */
+export function checkDayManifest(s: SignedDayManifest, o: { coordinatorKey: Hex; now: number }): ManifestError[] {
+  const m = s.manifest;
+  try {
+    encodeDayManifest(m);
+  } catch {
+    return ['malformed'];
+  }
+  const errors: ManifestError[] = [];
+  if (m.coordinatorKey !== o.coordinatorKey) errors.push('wrong_coordinator');
+  if (!dayManifestSigned(s)) errors.push('signature_invalid');
+  if (!(m.cutoff > m.dayStart) || m.cutoff - m.dayStart > MANIFEST_DAY_MAX_MS) errors.push('day_too_long');
+  if (m.issuedAt < m.cutoff) errors.push('signed_before_cutoff');
+  if (o.now < m.cutoff) errors.push('before_cutoff');
+  if (m.trips.length === 0) errors.push('no_trips');
+
+  const unique = (keys: string[]) => new Set(keys).size === keys.length;
+  if (!unique(m.trips.map((t) => t.tripRef)) || !unique(m.trips.map((t) => t.tripId))) errors.push('duplicate_trip');
+  for (const t of m.trips) {
+    const schools = t.schools.map((x) => x.schoolId);
+    if (!unique(schools)) errors.push('duplicate_school');
+    if (!unique(t.gates.map((g) => `${g.schoolId}/${g.phase}`)) || !unique(t.stops.map((x) => `${x.childRef}/${x.kind}`))) {
+      errors.push('duplicate_stage');
+    }
+    if (t.gates.some((g) => !schools.includes(g.schoolId))) errors.push('stage_for_unknown_school');
+  }
+  return [...new Set(errors)];
+}
