@@ -1,6 +1,6 @@
 # Preprod deployment (credential registry)
 
-Tools that put the Aiken credential registry on Cardano Preprod. Owner: Janitha. Plan: queue on 26 Nov, deploy on 28 Nov.
+Tools that put the Aiken credential registry on Cardano Preprod and seal each van's day with the trip-seal validator. Owner: Janitha. Plan: registry queued 26 Nov, deployed 27 Nov; relayer and seals 28 Nov.
 
 | Step | What | Status |
 |---|---|---|
@@ -56,3 +56,46 @@ The wallet only pays fees and the minimum ada locked with each token; the fixtur
 The fixture registry is live on Preprod at `addr_test1wq59970h87k63h3akwra82xs8htuf9nq2dct2uuf8xdgwrsa84q4n`, holding 7 tokens: both schools' approvals of `operator-1`, and the credentials for `driver-1`, `gate-a`, `gate-b`, `driver-x` and `driver-sub-1`. Gate A's old phone was minted and then burned. `preprod-run.json` lists the transaction behind each step; look any of them up on a Preprod explorer.
 
 It took three runs, because Blockfrost confirms a transaction before its address indexes catch up. The script now waits for the wallet and the registry address to show each transaction before the next one, and a rerun skips anything already on chain (steps marked `skipped` in the record were submitted by an earlier run; their hash is that original transaction).
+
+To check the live registry at any time (read only, no wallet needed):
+
+```sh
+npm run deploy:check
+```
+
+It reads every registry output from Preprod and checks the keys the seal depends on: `driver-1`, `gate-a` and `gate-b` are valid, gate A's burned old phone is `not_registered`, `driver-x` (whose operator no school approved) is `operator_not_approved`, school B's gate phone at school A is `wrong_school`, and the driver signing as gate staff is `wrong_role`. On 2 Dec all seven checks passed.
+
+# Relayer (trip seals)
+
+Once a day per van, after the cutoff, the relayer seals every trip of that van in one transaction with `trip_seal(registry, coordinator)` (see `contracts/aiken/README.md`).
+
+| Step | What | File |
+|---|---|---|
+| Day manifest | The coordinator signs, after the cutoff, each trip's required gate and stop stages, its school policies, its final plan version and a root over its verified plan edits | `packages/protocol/src/manifest.ts` |
+| Manifest check | Right coordinator key, valid signature, signed after the cutoff, cutoff passed, day ≤ 24 hours, no repeated trips or stages, gates only at the trip's schools | `checkDayManifest` |
+| Seal builder | Runs the validator's checks on each batch off chain: a batch the validator would refuse fails the whole van's transaction, so it is left out and sent to review. Then counts missing stages and mismatches with the same rule and gives the only datum the validator accepts | `packages/protocol/src/trip-seal.ts` |
+| Registry read | Reads the registry from chain, so each key is checked against exactly what the seal transaction's reference inputs show | `src/chain-registry.ts` |
+| Seal transaction | Skips trips already sealed, then mints one token per trip, each locked at the seal address with its datum; reference inputs are the registry outputs; signed by the coordinator key; valid from the cutoff | `src/seal-tx.ts` |
+| Receipts root | Merkle root over each trip's receipts in byte order; `receiptInclusion` gives a family its path to the sealed root | `receiptsRoot`, `receiptInclusion` |
+
+The applied script is in `preprod-plan.json` under `seal`: policy `05feef96…a19f`, address `addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq`. Its `coordinator` is the fixture coordinator key in `fixtures/keys.json` (TEST DATA ONLY); the same key signs the day manifest.
+
+## Running the relayer
+
+```sh
+npm run seal:run                        # dry run on Lucid's emulator: registry plan, then the seal
+npm run seal:run -- --preprod           # check the manifest and every batch against the live registry; submit nothing
+npm run seal:run -- --preprod --yes     # submit the seal transaction to Preprod
+```
+
+A seal can only be made within a day of its cutoff, so the runs seal a **rehearsal day** (`src/rehearsal.ts`) signed fresh by the fixture devices, with the cutoff two minutes before the run. It has three trips for van-1, one per outcome:
+
+| Trip | Evidence | Outcome |
+|---|---|---|
+| 1 | H2 and H3 at school A, both sides see both children | `Complete` |
+| 2 | H2 at school A, gate staff miss a child, so the roots differ | `Discrepancy` |
+| 3 | H2 at school B matched, but one child's H4 never happened | `Incomplete` |
+
+The emulator tests (`src/seal-tx.test.ts`) run the real validator: all three trips seal in one transaction with exactly the computed datums, a second run seals nothing twice, a relayer claiming `Complete` for all three is refused by the script, and a manifest before its cutoff is refused.
+
+A submitted run waits until every seal shows on Preprod with its datum, then writes `preprod-seal-run.json`: the transaction hash, each trip's reference, outcome and receipts root, the manifest digest, and the Midnight pass issue and spend transaction ids copied from `contracts/compact/preprod-run.json`, so one record names both networks' receipts. Each seal locks about 2 tADA with its token, for good.

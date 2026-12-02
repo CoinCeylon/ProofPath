@@ -1,4 +1,4 @@
-// The trip-seal validator. DRAFT (27 Nov): deployed on 28 Nov.
+// The trip-seal validator. Applied in contracts/deploy/preprod-plan.json (`seal`).
 //
 // One script is both the seal's minting policy and its address. Once a day per
 // van, the relayer mints one seal token per trip, named by the trip's salted
