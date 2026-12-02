@@ -3,14 +3,24 @@ import type { Actor } from './api.js';
 import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
+import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
+import type { ChildPlan } from './handover/coordinator.js';
 import { useTripPlans } from './handover/useTripPlans.js';
+import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 
 // The gate staff's page for their own school: start duty, then the gate
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
+// Children whose guardian approved a collector at this gate are released to
+// that collector (gate pickup) after a live pass check, instead of boarding.
+// School staff may also sign authorised schedule edits and confirmed absences.
 // While a batch is still open, the page holds its data (useTripPlans), so a
 // refresh never removes a code the other phone still has to scan.
+
+/** At school, waiting for an approved collector at this school's gate. */
+const awaitsGatePickup = (c: ChildPlan, schoolId: string) =>
+  c.currentHolder === 'school' && c.authorizedCollector?.stopId === `gate:${schoolId}`;
 
 export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
   const signer = useActiveSigner();
@@ -36,6 +46,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
   const schoolId = actor.schoolId;
   const schoolName = schools.find((s) => s.id === schoolId)?.name ?? schoolId;
   const riderName = (id: string) => plans.find((p) => p.riderId === id)?.displayName ?? id;
+  const pickups = plans.filter((k) => awaitsGatePickup(k, schoolId));
 
   return (
     <section className="card">
@@ -94,6 +105,33 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
             onHold={hold}
           />
         )}
+
+        {signer && pickups.length > 0 && (
+          <ReleaseToCollectorPanel
+            key={`gate-pickup-${pickups.map((k) => k.riderId).join()}`}
+            actor={actor}
+            signer={signer}
+            tripId={trip.id}
+            event="gate_pickup"
+            kids={pickups}
+            onCommitted={(r) => {
+              setNotice(`Released to collector: ${r.updatedRiders.map((u) => `${riderName(u.riderId)} → ${u.currentHolder}`).join(', ')}`);
+              void reload();
+            }}
+            onHold={(on) => hold('gate-pickup', on)}
+          />
+        )}
+
+        <PlanEditorPanel
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          kids={plans}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
       </div>
     </section>
   );

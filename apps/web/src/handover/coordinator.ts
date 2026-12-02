@@ -1,5 +1,6 @@
 import { verifyStopEvidence, type EventKind, type Holder, type Phase, type Role, type StopEvidence } from '@proofpath/protocol';
 import type { Actor, School } from '../api.js';
+import type { CaseResolution, CustodyCase } from '../incidents/incidentApi.js';
 import { actorHeaders } from '../device/enrolment.js';
 import { CoordinatorError } from '../registryApi.js';
 import { keepWitness, markWitness } from '../witness/witnessStore.js';
@@ -28,6 +29,15 @@ export interface WitnessAccount {
   attestation: string;
 }
 
+/** A collector the guardian approved for this child on the current plan version. */
+export interface AuthorizedCollector {
+  collectorActorId: string;
+  collectorKeyHex: string;
+  stopId: string;
+  authorizedByActorId: string;
+  authorizedAt: string;
+}
+
 export interface ChildPlan {
   riderId: string;
   saltedRef: string;
@@ -41,7 +51,12 @@ export interface ChildPlan {
   lastReceiptHash: string | null;
   lastEventKind: EventKind | null;
   lastHolderActorId: string | null;
+  authorizedCollector: AuthorizedCollector | null;
   witnessAccounts: WitnessAccount[];
+  openCases: CustodyCase[];
+  resolvedCases: CustodyCase[];
+  /** Reviewer-signed resolutions of this child's cases, shown on the guardian's timeline. */
+  resolutions: CaseResolution[];
 }
 
 export interface PlansResponse {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { checkStopPair, decodeHandoverQr, QrError, type StopReturn } from '@proofpath/protocol';
+import { checkStopPair, decodeHandoverQr, QrError, type StopEvidence, type StopReturn } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
 import { fingerprint } from '../device/session.js';
@@ -16,6 +16,8 @@ import { useHold } from './useHold.js';
 // 2. scan the giver's signed return QR and check the pair;
 // 3. send the pair to the coordinator, which moves custody.
 // If nobody answers in time the offer simply expires and custody does not move.
+// A collector's pickup passes its own `commit` (the pass redemption) instead
+// of the normal handover commit.
 // While an offer is open the page does not refresh, so this panel (and the
 // way to scan the giver's return) cannot vanish before the pair is complete.
 
@@ -33,6 +35,8 @@ export function ShowOfferPanel({
   childName,
   onCommitted,
   onHold,
+  commit: commitPair = commitStopHandover,
+  explainError = explainCommitError,
 }: {
   actor: Actor;
   signer: DeviceSigner;
@@ -42,6 +46,9 @@ export function ShowOfferPanel({
   onCommitted: (result: CommitResult) => void;
   /** Called with true while an offer is open here, and false once it is done or closed. */
   onHold?: (on: boolean) => void;
+  /** Sends the completed pair. Defaults to the normal handover commit. */
+  commit?: (actor: Actor, evidence: StopEvidence) => Promise<CommitResult>;
+  explainError?: (e: unknown) => string;
 }) {
   const [shown, setShown] = useState<SignedOffer | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -71,7 +78,7 @@ export function ShowOfferPanel({
   async function commit(offerSig: SignedOffer, ret: StopReturn, giverSignature: string) {
     setStatus({ kind: 'committing' });
     try {
-      const result = await commitStopHandover(actor, {
+      const result = await commitPair(actor, {
         offer: offerSig.offer,
         receiverSignature: offerSig.signature,
         ret,
@@ -80,7 +87,7 @@ export function ShowOfferPanel({
       setStatus({ kind: 'done', result });
       onCommitted(result);
     } catch (e) {
-      setStatus({ kind: 'error', message: explainCommitError(e) });
+      setStatus({ kind: 'error', message: explainError(e) });
     }
   }
 
