@@ -98,5 +98,11 @@
       "holder": "gate-a-old",
       "tokenName": "9f7858660680e8527a6f12be271eb5c5c76c7da3bdcdc3d62660260bee3de65e"
     }
-  ]
+  ],
+  "seal": {
+    "coordinatorKeyHex": "e721bbadcb364a6cb0cec41ffc4599eb95bbea9cf653f566b6c5b5eae13b8226",
+    "coordinatorKeyHash": "540a0b9a06658399a9fc904e5ab3c6a0112ffcc8ee5ae4927b654c54",
+    "policyId": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19f",
+    "address": "addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq"
+  }
 }

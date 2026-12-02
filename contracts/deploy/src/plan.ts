@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IssuerKind, Registry, RegistryRole } from '@proofpath/protocol';
 import { aikenVersion, build, policyId, scriptHash, testnetAddress, withApplied, type Validator } from './aiken.js';
-import { credentialParams, keyHash } from './params.js';
+import { cborBytes, credentialParams, keyHash } from './params.js';
 
 // Step 6a: the Preprod plan for the credential registry, computed offline.
 // Applies the `credential` policy to each fixture issuer, finds the registry
@@ -15,6 +15,7 @@ export const PLAN_FILE = resolve(import.meta.dirname, '../preprod-plan.json');
 
 export const CREDENTIAL: Validator = { module: 'credential', validator: 'credential' };
 export const REGISTRY_ADDRESS: Validator = { module: 'registry', validator: 'registry_address' };
+export const TRIP_SEAL: Validator = { module: 'trip_seal', validator: 'trip_seal' };
 
 /** How long the substitute driver's day credential lasts from the moment it is minted on Preprod. */
 export const DAY_CREDENTIAL_HOURS = 12;
@@ -33,6 +34,8 @@ export interface PreprodPlan {
   registry: { scriptHash: string; address: string };
   issuers: { id: string; kind: IssuerKind; publicKeyHex: string; keyHash: string; policyId: string }[];
   steps: PlanStep[];
+  /** trip_seal(registry, coordinator): one script is the seal policy and the address seals stay at forever. */
+  seal: { coordinatorKeyHex: string; coordinatorKeyHash: string; policyId: string; address: string };
 }
 
 export function buildPlan(): PreprodPlan {
@@ -60,6 +63,18 @@ export function buildPlan(): PreprodPlan {
     return p;
   };
 
+  // The coordinator signs each day manifest and, as a Cardano key, every seal transaction.
+  const { coordinator } = readFixture<{ coordinator: { publicKeyHex: string } }>('keys.json');
+  const coordinatorKeyHash = keyHash(coordinator.publicKeyHex);
+  const seal = {
+    coordinatorKeyHex: coordinator.publicKeyHex,
+    coordinatorKeyHash,
+    ...withApplied(TRIP_SEAL, [cborBytes(registryHash), cborBytes(coordinatorKeyHash)], (bp) => ({
+      policyId: policyId(TRIP_SEAL, bp),
+      address: testnetAddress(TRIP_SEAL, bp),
+    })),
+  };
+
   const steps: PlanStep[] = [
     ...registry.approvals.map((a): PlanStep => ({ action: 'approve', issuer: a.schoolId, operator: a.operatorId, tokenName: policyOf(a.operatorId) })),
     ...registry.credentials.map(
@@ -85,6 +100,7 @@ export function buildPlan(): PreprodPlan {
     registry: { scriptHash: registryHash, address: registryAddr },
     issuers,
     steps,
+    seal,
   };
 }
 

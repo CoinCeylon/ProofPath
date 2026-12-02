@@ -60,6 +60,16 @@ describe('Preprod plan', () => {
     expect(plan.steps.findIndex((s) => s.action === 'approve')).toBeLessThan(plan.steps.findIndex((s) => s.action === 'mint'));
   });
 
+  it('applies the trip-seal validator to the registry and the fixture coordinator', () => {
+    const keys = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../fixtures/keys.json'), 'utf8')) as {
+      coordinator: { publicKeyHex: string };
+    };
+    expect(plan.seal.coordinatorKeyHex).toBe(keys.coordinator.publicKeyHex);
+    expect(plan.seal.coordinatorKeyHash).toBe(keyHash(keys.coordinator.publicKeyHex));
+    expect(plan.seal.policyId).toMatch(/^[0-9a-f]{56}$/);
+    expect(plan.seal.address).toMatch(/^addr_test1w/);
+  });
+
   it.skipIf(!aikenBinary())(
     'matches a fresh build with the pinned Aiken (run `npm run deploy:plan` after changing the contracts)',
     () => {
