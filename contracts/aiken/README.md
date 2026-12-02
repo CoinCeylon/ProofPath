@@ -36,7 +36,7 @@ Two rules are kept off chain, by the coordinator and the registry adapter, becau
 | Seals built from the signed fixtures | `lib/proofpath/seal_fixture.ak` | Generated (17 tests) |
 | Minting policy and permanent address | `validators/trip_seal.ak` | Done (15 tests) |
 | Applied for the Preprod registry and the fixture coordinator | `contracts/deploy/preprod-plan.json` (`seal`) | Done |
-| Relayer: signed day manifest, seal builder, seal transaction | `contracts/deploy` (see its README) | Done on the emulator; Preprod check passes |
+| Relayer: signed day manifest, seal builder, seal transaction | `contracts/deploy` (see its README) | Done: one van day sealed on Preprod 2 Dec (`contracts/deploy/preprod-seal-run.json`) |
 
 Once a day per van, the relayer mints one seal token per trip with `trip_seal(registry, coordinator)`. The token is named by the trip's salted reference (`tripRef` in `@proofpath/protocol`) and locked at the same script's address. That address has no spending path, so a seal can never be changed. Only the coordinator can seal, the transaction must be valid from the cutoff and end within a day of it, and the day can be at most 24 hours long.
 

@@ -1,0 +1,55 @@
+{
+  "_note": "Written by contracts/deploy/src/seal-run.ts (`npm run seal:run -- --preprod --yes`). TEST DATA ONLY: a rehearsal day signed by the public fixture keys.",
+  "network": "preprod",
+  "seal": {
+    "policyId": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19f",
+    "address": "addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq"
+  },
+  "manifestDigest": "e3e345b53e6ce83aee0767e49ad98f0125def4a8e7f6a38bab229a475e9b3578",
+  "dayStart": 1796153978000,
+  "cutoff": 1796197178000,
+  "txHash": "56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004ff",
+  "trips": [
+    {
+      "tripId": "rehearsal-20261202T0739-1",
+      "tripRef": "d3c2b4f40feca113342dfb9353d7862340e62f61a0e1a01b809ab12fb1add06c",
+      "unit": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19fd3c2b4f40feca113342dfb9353d7862340e62f61a0e1a01b809ab12fb1add06c",
+      "outcome": "Complete",
+      "faults": [],
+      "batches": 2,
+      "receiptsRoot": "5fa2054c74159d19fb9e062ca3161c379dc77ac9d06e8ff01e935340d0cd4384"
+    },
+    {
+      "tripId": "rehearsal-20261202T0739-2",
+      "tripRef": "d3c80c3e9039a6662e7cd4841336d2cc22f7cd161394428080afacd885c02138",
+      "unit": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19fd3c80c3e9039a6662e7cd4841336d2cc22f7cd161394428080afacd885c02138",
+      "outcome": "Discrepancy",
+      "faults": [
+        "mismatch"
+      ],
+      "batches": 1,
+      "receiptsRoot": "5d80e937428b27257153f1e3d2802ea4e52c8850f21564311f08d2ce64ed820d"
+    },
+    {
+      "tripId": "rehearsal-20261202T0739-3",
+      "tripRef": "f0bf465a2f676059f7bd9a75e64fa949106df68bfba82896a1f54284d1db6011",
+      "unit": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19ff0bf465a2f676059f7bd9a75e64fa949106df68bfba82896a1f54284d1db6011",
+      "outcome": "Incomplete",
+      "faults": [
+        "missing_required"
+      ],
+      "batches": 1,
+      "receiptsRoot": "87b3d3cba45855edf26af520fe8251e46acd9798ded481443a2729bb42208d41"
+    }
+  ],
+  "midnight": {
+    "contractAddress": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+    "issueTxIds": [
+      "00752505b3a58bcb7549dda7b9ed7ff268fcf53ab4b5da37e18f164851adce1056"
+    ],
+    "spendTxIds": [
+      "009be2fa1c431d9fc390dddffce9cfde9a7bfa797391a3757a530a306d501f7216"
+    ]
+  },
+  "ranAt": "2026-12-02T07:43:12.232Z"
+}

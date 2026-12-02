@@ -99,3 +99,23 @@ A seal can only be made within a day of its cutoff, so the runs seal a **rehears
 The emulator tests (`src/seal-tx.test.ts`) run the real validator: all three trips seal in one transaction with exactly the computed datums, a second run seals nothing twice, a relayer claiming `Complete` for all three is refused by the script, and a manifest before its cutoff is refused.
 
 A submitted run waits until every seal shows on Preprod with its datum, then writes `preprod-seal-run.json`: the transaction hash, each trip's reference, outcome and receipts root, the manifest digest, and the Midnight pass issue and spend transaction ids copied from `contracts/compact/preprod-run.json`, so one record names both networks' receipts. Each seal locks about 2 tADA with its token, for good.
+
+If a submitted run stops before writing the record (it happened once: Lucid 0.8.9 can't decode Koios's reply while waiting for the transaction, after it has already landed), rebuild the record from the chain:
+
+```sh
+npm run seal:run -- --recover <txHash>
+```
+
+It reads the day start from the on-chain datum, rebuilds the same rehearsal day, and writes the record only if every seal came from that transaction with exactly the rebuilt datum.
+
+## The Preprod seals (2 Dec 2026)
+
+One transaction, `56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004ff`, sealed van-1's rehearsal day (cutoff 07:39:38 UTC) at `addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq`. It ran the trip-seal validator on Preprod against the live registry through reference inputs.
+
+| Trip | Outcome | Faults | Seal token (after policy `05feef96…a19f`) |
+|---|---|---|---|
+| `rehearsal-20261202T0739-1` | `Complete` | none | `d3c2b4f4…d06c` |
+| `rehearsal-20261202T0739-2` | `Discrepancy` | mismatch | `d3c80c3e…2138` |
+| `rehearsal-20261202T0739-3` | `Incomplete` | missing required | `f0bf465a…6011` |
+
+`preprod-seal-run.json` holds the full trip references, receipts roots, the manifest digest and the Midnight pass issue and spend transaction ids. The run used about 7.3 tADA, about 6 of it locked with the three seals for good. The Midnight ids are copied from the Midnight run, not looked up again on Midnight's indexer.
