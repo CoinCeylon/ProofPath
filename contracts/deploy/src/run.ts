@@ -95,8 +95,8 @@ export async function emulatorContext(): Promise<StepContext> {
 }
 
 /** Runs every planned transaction on Lucid's emulator, which applies the real ledger and script rules. */
-export async function dryRun(log: (line: string) => void = () => {}): Promise<RunReport> {
-  return execute(await emulatorContext(), 'emulator', log);
+export async function dryRun(log: (line: string) => void = () => {}, ctx?: StepContext): Promise<RunReport> {
+  return execute(ctx ?? (await emulatorContext()), 'emulator', log);
 }
 
 async function preprod(submit: boolean): Promise<void> {
