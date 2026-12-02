@@ -39,6 +39,9 @@ import type { PreprodPlan } from './plan.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 
+/** A rehearsal day starts this long before its cutoff. */
+export const REHEARSAL_DAY_MS = 12 * 3_600_000;
+
 interface KeyFile {
   actors: { actorId: string; publicKeyHex: string; secretKeyHex: string }[];
   coordinator: { publicKeyHex: string; secretKeyHex: string };
@@ -72,7 +75,7 @@ export function rehearsalDay(plan: PreprodPlan, o: { cutoff: number; label: stri
   const gateA = actor('gate-a');
   const gateB = actor('gate-b');
   const policyOf = (id: string) => plan.issuers.find((i) => i.id === id)?.policyId ?? '';
-  const dayStart = o.cutoff - 12 * 3_600_000;
+  const dayStart = o.cutoff - REHEARSAL_DAY_MS;
   let clock = o.cutoff - 3_600_000;
 
   function batch(

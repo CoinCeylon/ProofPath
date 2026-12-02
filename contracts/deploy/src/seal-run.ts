@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { Constr, Data } from '@lucid-evolution/lucid';
 import { build } from './aiken.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
-import { coordinatorSecretHex, rehearsalDay, type RehearsalDay } from './rehearsal.js';
+import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, type RehearsalDay } from './rehearsal.js';
 import { dryRun, emulatorContext, preprodLucid } from './run.js';
 import { sealDatum } from './seal-data.js';
 import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealContext, type VanSealReport } from './seal-tx.js';
@@ -12,6 +13,7 @@ import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealCon
 //   npm run seal:run                      dry run on Lucid's emulator: registry plan, then the seal
 //   npm run seal:run -- --preprod         check the manifest and every batch against the live registry; submit nothing
 //   npm run seal:run -- --preprod --yes   submit the seal transaction to Preprod and write preprod-seal-run.json
+//   npm run seal:run -- --recover <tx>    rewrite preprod-seal-run.json for a seal transaction already on Preprod
 //
 // Preprod needs PREPROD_WALLET_SEED in the repo's .env, like deploy:run. The
 // wallet pays the fee and the min-ada locked with each seal (about 2 tADA a
@@ -41,17 +43,18 @@ function checkOutcomes(prepared: PreparedVan, day: RehearsalDay): void {
 }
 
 /** Waits until the provider shows every seal with exactly its datum. */
-async function confirmSeals(ctx: SealContext, prepared: PreparedVan, report: VanSealReport): Promise<void> {
+async function confirmSeals(ctx: SealContext, prepared: PreparedVan, txHash: string): Promise<void> {
   const deadline = Date.now() + INDEX_TIMEOUT_MS;
   for (const b of prepared.builds) {
     const unit = ctx.seal.policyId + b.redeemer.tripRef;
     for (;;) {
       const held = await ctx.lucid.utxosAtWithUnit(ctx.seal.address, unit);
       if (held.length === 1) {
+        if (held[0]?.txHash !== txHash) throw new Error(`seal ${unit} was made by ${held[0]?.txHash}, not ${txHash}`);
         if (held[0]?.datum !== sealDatum(b.datum)) throw new Error(`seal ${unit} holds a different datum`);
         break;
       }
-      if (Date.now() > deadline) throw new Error(`timed out waiting for seal ${unit} in ${report.txHash}`);
+      if (Date.now() > deadline) throw new Error(`timed out waiting for seal ${unit} in ${txHash}`);
       await new Promise((r) => setTimeout(r, INDEX_POLL_MS));
     }
   }
@@ -91,9 +94,36 @@ async function preprodSeal(submit: boolean): Promise<void> {
   const report = await sealVan(ctx, prepared);
   if (!report.txHash) throw new Error('nothing was sealed');
   console.log(`submitted ${report.txHash}; waiting for the seals to show`);
-  await confirmSeals(ctx, prepared, report);
-  console.log('every seal is on chain with the datum the evidence gives');
+  await confirmSeals(ctx, prepared, report.txHash);
+  writeRecord(ctx, prepared, day, report.txHash);
+}
 
+/**
+ * Rewrites preprod-seal-run.json for a seal transaction already on Preprod,
+ * for when a run submitted but stopped before writing it. Rebuilds the
+ * rehearsal day from the day start in the on-chain datum (the cutoff is 12
+ * hours later) and refuses unless every seal holds exactly the rebuilt datum.
+ */
+async function recoverRecord(txHash: string): Promise<void> {
+  const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
+  const { lucid } = await preprodLucid({ needWallet: false });
+  const ctx: SealContext = { lucid, plan, seal: loadSealScript(plan, 'Preprod'), coordinatorSecretHex: coordinatorSecretHex(), now: () => Date.now() };
+  const outputs = (await lucid.utxosAt(ctx.seal.address)).filter((u) => u.txHash === txHash);
+  const first = outputs[0]?.datum;
+  if (!first) throw new Error(`no seal from ${txHash} at ${ctx.seal.address}`);
+  const dayStart = Number((Data.from(first) as Constr<Data>).fields[1] as bigint);
+  const cutoff = dayStart + REHEARSAL_DAY_MS;
+  const label = new Date(cutoff).toISOString().slice(0, 16).replace(/[-:]/g, '');
+  const day = rehearsalDay(plan, { cutoff, label });
+  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
+  describe(prepared, day, console.log);
+  if (outputs.length !== prepared.builds.length) throw new Error(`${txHash} holds ${outputs.length} seals, the rebuilt day has ${prepared.builds.length}`);
+  await confirmSeals(ctx, prepared, txHash);
+  writeRecord(ctx, prepared, day, txHash);
+}
+
+function writeRecord(ctx: SealContext, prepared: PreparedVan, day: RehearsalDay, txHash: string): void {
+  console.log('every seal is on chain with the datum the evidence gives');
   const midnight = JSON.parse(readFileSync(resolve(ROOT, 'contracts/compact/preprod-run.json'), 'utf8')) as {
     contractAddress: string;
     passService?: { planTxIds: string[]; spendTxIds: string[] };
@@ -102,13 +132,14 @@ async function preprodSeal(submit: boolean): Promise<void> {
     _note: 'Written by contracts/deploy/src/seal-run.ts (`npm run seal:run -- --preprod --yes`). TEST DATA ONLY: a rehearsal day signed by the public fixture keys.',
     network: 'preprod',
     seal: { policyId: ctx.seal.policyId, address: ctx.seal.address },
-    manifestDigest: report.manifestDigest,
+    manifestDigest: prepared.manifestDigest,
     dayStart: prepared.dayStart,
     cutoff: prepared.cutoff,
-    txHash: report.txHash,
+    txHash,
     trips: prepared.builds.map((b, i) => ({
       tripId: day.signed.manifest.trips[i]?.tripId,
       tripRef: b.redeemer.tripRef,
+      unit: ctx.seal.policyId + b.redeemer.tripRef,
       outcome: b.datum.outcome,
       faults: b.datum.faults,
       batches: b.redeemer.batches.length,
@@ -122,14 +153,21 @@ async function preprodSeal(submit: boolean): Promise<void> {
     },
     ranAt: new Date().toISOString(),
   };
-  writeFileSync(SEAL_RUN_FILE, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  writeFileSync(SEAL_RUN_FILE, `${JSON.stringify(record, null, 2)}
+`, 'utf8');
   console.log('wrote contracts/deploy/preprod-seal-run.json');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   const args = new Set(process.argv.slice(2));
   build();
-  const run = args.has('--preprod') ? preprodSeal(args.has('--yes')) : emulatorSeal(console.log).then(() => console.log('dry run passed'));
+  const argv = process.argv.slice(2);
+  const recover = argv[argv.indexOf('--recover') + 1];
+  const run = args.has('--recover')
+    ? recoverRecord(recover ?? '')
+    : args.has('--preprod')
+      ? preprodSeal(args.has('--yes'))
+      : emulatorSeal(console.log).then(() => console.log('dry run passed'));
   run.catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
