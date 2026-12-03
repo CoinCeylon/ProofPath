@@ -40,6 +40,7 @@ import {
   type CollectorInvite,
   type CollectorPassRecord,
   type CommittedGateRecord,
+  type CommittedReleaseRecord,
   type CommittedStopRecord,
   type CustodyAlert,
   type CustodyCase,
@@ -48,6 +49,8 @@ import {
   type PassLifecycleStatus,
   type PassLocation,
   type PendingGateParent,
+  type PendingReleaseParent,
+  type PendingStopParent,
   type PlanChangeKind,
   type PlanEditRecord,
   type PreparedSpendJob,
@@ -55,6 +58,9 @@ import {
   type Rider,
   type School,
   type SelfReleasePermission,
+  type SmsOtpChallengeRecord,
+  type StoredDayManifest,
+  type StoredTripSealRecord,
   type StoreState,
   type Trip,
   type Van,
@@ -70,6 +76,7 @@ export type {
   CollectorInvite,
   CollectorPassRecord,
   CommittedGateRecord,
+  CommittedReleaseRecord,
   CommittedStopRecord,
   CustodyAlert,
   CustodyCase,
@@ -77,6 +84,8 @@ export type {
   PassLifecycleStatus,
   PassLocation,
   PendingGateParent,
+  PendingReleaseParent,
+  PendingStopParent,
   PlanChangeKind,
   PlanEditRecord,
   PreparedSpendJob,
@@ -84,6 +93,9 @@ export type {
   Rider,
   School,
   SelfReleasePermission,
+  SmsOtpChallengeRecord,
+  StoredDayManifest,
+  StoredTripSealRecord,
   StoreState,
   Trip,
   Van,
@@ -123,6 +135,9 @@ export interface WitnessAccountEntry {
   receiverRole: Role | null;
   receiverKey: string | null;
   receiverActorId: string | null;
+  capturedAt: string;
+  committedAt: string;
+  attestation: string;
 }
 
 /** Per-child plan, custody state, witness accounts and active exceptions. */
@@ -142,7 +157,13 @@ export interface ChildPlanRead {
   authorizedCollector: CollectorAuthorization | null;
   witnessAccounts: WitnessAccountEntry[];
   pendingGateBatches: {
-id: string;
+    batchId: string;
+    phase: 'H2' | 'H3';
+    requiredParentReceipt: string;
+    targetHolder: Holder;
+  }[];
+  pendingStopHandovers?: {
+    id: string;
     event: EventKind;
     stopId: string;
     requiredParentReceipt: string;
@@ -386,14 +407,20 @@ export class TripStore {
     return this.clock();
   }
 
-  private ensureCollections(s: StoreState): StoreState {
+private ensureCollections(s: StoreState): StoreState {
     s.registry ??= structuredClone(DEFAULT_REGISTRY);
     s.registryHolders ??= {};
     s.registryHistory ??= [];
     s.enrolledKeys ??= [];
     s.stopEvents ??= [];
+    s.releaseEvents ??= [];
     s.gateClaims ??= [];
     s.pendingGateParents ??= [];
+    s.pendingStopParents ??= [];
+    s.pendingReleaseParents ??= [];
+    s.smsOtpChallenges ??= [];
+    s.dayManifests ??= [];
+    s.tripSeals ??= [];
     s.cases ??= [];
     s.caseResolutions ??= [];
     s.planEdits ??= [];
@@ -405,15 +432,6 @@ export class TripStore {
     s.usedPassTags ??= [];
     s.preparedSpends ??= [];
     s.usedNonces ??= [];
-    s.stopEvents ??= [];
-    s.releaseEvents ??= [];
-    s.gateClaims ??= [];
-    s.pendingGateParents ??= [];
-    s.pendingStopParents ??= [];
-    s.pendingReleaseParents ??= [];
-    s.smsOtpChallenges ??= [];
-    s.dayManifests ??= [];
-    s.tripSeals ??= [];
     return s;
   }
 
