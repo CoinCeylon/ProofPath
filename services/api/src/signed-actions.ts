@@ -329,3 +329,82 @@ export function verifyPassApproval(
     return false;
   }
 }
+// ---------------------------------------------------------------- SMS OTP fallback handover (28 Nov)
+
+export interface SmsFallbackRequestPayload {
+  tripId: string;
+  event: 'H1' | 'H4';
+  stopId: string;
+  planVersion: number;
+  riderIds: string[];
+  driverActorId: string;
+  driverKeyHex: string;
+  requestedAt: number;
+}
+
+export function encodeSmsFallbackRequest(p: SmsFallbackRequestPayload): Uint8Array {
+  const sortedRiders = [...p.riderIds].sort();
+  if (sortedRiders.length === 0) throw new Error('riderIds must not be empty');
+  return new ByteWriter()
+    .text(p.tripId, 'tripId')
+    .u8(p.event === 'H1' ? 1 : 4)
+    .text(p.stopId, 'stopId')
+    .u32(p.planVersion)
+    .list(sortedRiders, (w2, id) => w2.text(id, 'riderId'), 'riderIds')
+    .text(p.driverActorId, 'driverActorId')
+    .fixed(fromHex(p.driverKeyHex, KEY_LEN), KEY_LEN, 'driverKeyHex')
+    .u64(p.requestedAt)
+    .finish();
+}
+
+export function signSmsFallbackRequest(p: SmsFallbackRequestPayload, secretKey: Uint8Array): string {
+  return toHex(sign(ACTION_DOMAINS.smsFallbackRequest, encodeSmsFallbackRequest(p), secretKey));
+}
+
+export function verifySmsFallbackRequest(p: SmsFallbackRequestPayload, signatureHex: string): boolean {
+  try {
+    return verifyHexSig(
+      ACTION_DOMAINS.smsFallbackRequest,
+      encodeSmsFallbackRequest(p),
+      signatureHex,
+      p.driverKeyHex,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export interface SmsFallbackConfirmPayload {
+  challengeId: string;
+  otpCode: string;
+  driverActorId: string;
+  driverKeyHex: string;
+  confirmedAt: number;
+}
+
+export function encodeSmsFallbackConfirm(p: SmsFallbackConfirmPayload): Uint8Array {
+  return new ByteWriter()
+    .text(p.challengeId, 'challengeId')
+    .text(p.otpCode.trim(), 'otpCode')
+    .text(p.driverActorId, 'driverActorId')
+    .fixed(fromHex(p.driverKeyHex, KEY_LEN), KEY_LEN, 'driverKeyHex')
+    .u64(p.confirmedAt)
+    .finish();
+}
+
+export function signSmsFallbackConfirm(p: SmsFallbackConfirmPayload, secretKey: Uint8Array): string {
+  return toHex(sign(ACTION_DOMAINS.smsFallbackConfirm, encodeSmsFallbackConfirm(p), secretKey));
+}
+
+export function verifySmsFallbackConfirm(p: SmsFallbackConfirmPayload, signatureHex: string): boolean {
+  try {
+    return verifyHexSig(
+      ACTION_DOMAINS.smsFallbackConfirm,
+      encodeSmsFallbackConfirm(p),
+      signatureHex,
+      p.driverKeyHex,
+    );
+  } catch {
+    return false;
+  }
+}

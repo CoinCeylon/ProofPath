@@ -551,6 +551,147 @@ export class AlertService {
   }
 
   /**
+   * Substitute-driver alert emitted after a verified `driver_transfer` handover (e.g. van breakdown).
+   * Notifies affected guardians, school gate staff, and both drivers via recorded Web Push deliveries.
+   */
+  notifySubstituteDriver(params: {
+    tripId: string;
+    riderIds: string[];
+    fromDriverId: string | null;
+    toDriverId: string;
+    summary: string;
+  }): CustodyAlert {
+    const now = this.store.now();
+    const nowIso = new Date(now).toISOString();
+    const jobs: { deliveryId: string; sub: PushSubscriptionRecord }[] = [];
+
+    const alert = this.store.transact((state) => {
+      const trip = state.trips.find((t) => t.id === params.tripId);
+      const riders = trip ? trip.riders.filter((r) => params.riderIds.includes(r.id)) : [];
+      const guardianIds = [...new Set(riders.flatMap((r) => r.guardianIds))];
+      const schoolIds = [...new Set(riders.map((r) => r.schoolId))];
+      const gateStaffIds = state.actors
+        .filter((a) => a.role === 'gate_staff' && a.schoolId !== undefined && schoolIds.includes(a.schoolId))
+        .map((a) => a.id);
+      const targetActorIds = [
+        ...new Set([
+          ...guardianIds,
+          ...gateStaffIds,
+          ...(params.fromDriverId ? [params.fromDriverId] : []),
+          params.toDriverId,
+        ]),
+      ];
+
+      const subs = state.pushSubscriptions ?? [];
+      const alerts = (state.alerts ??= []);
+      const alertId = `alert-${String(alerts.length + 1).padStart(4, '0')}`;
+      const deliveries: AlertDeliveryRecord[] = [];
+      let seq = 0;
+
+      for (const actorId of targetActorIds) {
+        const actorSubs = subs.filter((s) => s.actorId === actorId);
+        if (actorSubs.length === 0) {
+          deliveries.push({
+            id: `${alertId}-d${++seq}`,
+            channel: 'web_push',
+            recipientActorId: actorId,
+            urgency: 'high',
+            ttlSeconds: ROUTINE_PUSH_TTL_S,
+            status: 'skipped',
+            mode: 'mock',
+            sentAt: nowIso,
+            error: 'no_push_subscription',
+          });
+        } else {
+          for (const sub of actorSubs) {
+            const deliveryId = `${alertId}-d${++seq}`;
+            deliveries.push({
+              id: deliveryId,
+              channel: 'web_push',
+              recipientActorId: actorId,
+              destination: sub.endpoint,
+              urgency: 'high',
+              ttlSeconds: ROUTINE_PUSH_TTL_S,
+              status: 'pending',
+              mode: 'live',
+              sentAt: nowIso,
+            });
+            jobs.push({ deliveryId, sub: structuredClone(sub) });
+          }
+        }
+      }
+
+      const created: CustodyAlert = {
+        id: alertId,
+        tripId: params.tripId,
+        schoolIds,
+        riderIds: [...params.riderIds],
+        tier: 1,
+        kind: 'substitute_driver',
+        event: 'driver_transfer',
+        status: 'delivered',
+        dutyAlarm: false,
+        summary: params.summary,
+        targetActorIds,
+        holderActorIds: [params.toDriverId],
+        guardianActorIds: guardianIds,
+        deliveries,
+        createdAt: nowIso,
+      };
+      alerts.push(created);
+      return sanitizeAlertForRead(created);
+    });
+
+    for (const job of jobs) {
+      this.trackDelivery(alert.id, job.deliveryId, () =>
+        this.pushDispatcher(
+          job.sub,
+          { alertId: alert.id, tier: 1, kind: 'substitute_driver', summary: params.summary },
+          { ttlSeconds: ROUTINE_PUSH_TTL_S, urgency: 'high' },
+        ),
+      );
+    }
+
+    return alert;
+  }
+
+  /**
+   * Sends a single-use guardian OTP strictly through the outbound SMS dispatcher
+   * (never persisted in plaintext and never exposed in HTTP API responses).
+   */
+  async sendGuardianOtpSms(params: {
+    guardianActorId: string;
+    message: string;
+  }): Promise<{ outcome: OutboundDeliveryOutcome; maskedPhone: string | null }> {
+    const snap = this.store.readState();
+    const guardian = snap.actors.find((a) => a.id === params.guardianActorId);
+    const phone = guardian?.phone ?? this.stagingConfig.smsTestRecipient ?? null;
+    if (!phone) {
+      return {
+        outcome: {
+          status: 'skipped',
+          mode: 'mock',
+          error: 'no_phone_number',
+        },
+        maskedPhone: null,
+      };
+    }
+    try {
+      const outcome = await this.smsDispatcher(phone, params.message);
+      return { outcome, maskedPhone: `***${phone.slice(-4)}` };
+    } catch (err) {
+      return {
+        outcome: {
+          status: 'failed',
+          mode: 'live',
+          error: err instanceof Error ? err.message : String(err),
+        },
+        maskedPhone: `***${phone.slice(-4)}`,
+      };
+    }
+  }
+
+  /**
    * Tier 2 (Critical): missed window, gate list mismatch, parent conflict, or end-of-route sweep failure.
    * - Routes duty alarm (status `pending` until acked), real Web Push, and per-recipient SMS.
    * - Generates a separate scoped single-use ack token per recipient, stores ONLY its SHA-256 hash,
@@ -1065,7 +1206,7 @@ export class AlertService {
 
       const trip = snap.trips.find((t) => t.id === a.tripId);
       if (!trip) return false;
-      if (actor.role === 'driver') return trip.driverId === actor.id;
+      if (actor.role === 'driver') return this.store.isTripDriver(trip, actor.id);
       if (actor.role === 'gate_staff') return actor.schoolId !== undefined && a.schoolIds.includes(actor.schoolId);
       if (actor.role === 'guardian') return a.guardianActorIds.includes(actor.id);
       return false;

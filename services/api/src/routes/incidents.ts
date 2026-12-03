@@ -1,16 +1,19 @@
 import type { FastifyInstance } from 'fastify';
-import type { Holder } from '@proofpath/protocol';
+import { PHASES, type Holder, type Phase } from '@proofpath/protocol';
 import type { IncidentService } from '../incidents.js';
+import type { BulkScheduleEntry } from '../signed-actions.js';
 import type { PlanChangeKind, TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 27 Nov Plan & claim + Case & close endpoints:
-//   - POST /api/plans                     (signed, role-authorised plan edit & version bump)
-//   - POST /api/trips/:tripId/plans       (trip-scoped alias for signed plan edit)
-//   - GET  /api/trips/:tripId/sweep       (list riders still held by driver)
-//   - POST /api/trips/:tripId/close       (end-of-route sweep enforcement & signed trip close)
-//   - POST /api/cases/:caseId/resolve     (append-only reviewer-signed case resolution)
-//   - POST /api/cases/resolve             (body-caseId alias matching API contract)
+// 27–28 Nov Plan & claim + Case & close + Bulk schedule endpoints:
+//   - POST /api/plans                       (signed, role-authorised plan edit & version bump)
+//   - POST /api/trips/:tripId/plans         (trip-scoped alias for signed plan edit)
+//   - POST /api/trips/:tripId/schedules/bulk (school-signed bulk schedule update across mixed plan versions)
+//   - POST /api/schedules/bulk              (body-tripId alias for bulk schedule update)
+//   - GET  /api/trips/:tripId/sweep         (list riders still held by driver)
+//   - POST /api/trips/:tripId/close         (end-of-route sweep enforcement & signed trip close)
+//   - POST /api/cases/:caseId/resolve       (append-only reviewer-signed case resolution)
+//   - POST /api/cases/resolve               (body-caseId alias matching API contract)
 
 interface PlanEditBody {
   tripId?: string;
@@ -21,6 +24,20 @@ interface PlanEditBody {
   collectorActorId?: string;
   collectorKeyHex?: string;
   note?: string;
+  signedByActorId?: string;
+  signerPublicKeyHex?: string;
+  signedAt?: number;
+  signatureHex?: string;
+}
+
+interface BulkScheduleEditBody {
+  tripId?: string;
+  schoolId?: string;
+  changeKind?: 'schedule_edit' | 'confirmed_absence';
+  entries?: BulkScheduleEntry[];
+  note?: string;
+  expectedStages?: Phase[];
+  watchdogWindows?: { phase?: Phase; deadlineAtMs?: number; nextContactPhone?: string }[];
   signedByActorId?: string;
   signerPublicKeyHex?: string;
   signedAt?: number;
@@ -123,6 +140,105 @@ export function registerIncidentRoutes(
   app.post<{ Params: { tripId: string }; Body: PlanEditBody }>(
     '/api/trips/:tripId/plans',
     async (req, reply) => handlePlanEdit(req.params.tripId, req.body ?? {}, req, reply),
+  );
+
+  const handleBulkScheduleEdit = async (
+    tripId: string | undefined,
+    body: BulkScheduleEditBody,
+    req: Parameters<typeof authenticateActor>[0],
+    reply: Parameters<typeof sendAuthError>[0],
+  ) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const resolvedTripId = tripId ?? body.tripId;
+    if (
+      typeof resolvedTripId !== 'string' ||
+      typeof body.schoolId !== 'string' ||
+      (body.changeKind !== 'schedule_edit' && body.changeKind !== 'confirmed_absence') ||
+      !Array.isArray(body.entries) ||
+      body.entries.length === 0 ||
+      typeof body.note !== 'string' ||
+      typeof body.signedByActorId !== 'string' ||
+      typeof body.signerPublicKeyHex !== 'string' ||
+      typeof body.signedAt !== 'number' ||
+      typeof body.signatureHex !== 'string'
+    ) {
+      return reply.code(400).send({
+        error: 'malformed_request',
+        message:
+          'tripId, schoolId, changeKind, entries, note, signedByActorId, signerPublicKeyHex, signedAt and signatureHex are required',
+      });
+    }
+
+    let validWatchdogs:
+      | { phase: Phase; deadlineAtMs: number; nextContactPhone?: string | undefined }[]
+      | undefined;
+    if (body.watchdogWindows !== undefined) {
+      if (!Array.isArray(body.watchdogWindows)) {
+        return reply.code(400).send({
+          error: 'malformed_request',
+          message: 'watchdogWindows must be an array when provided',
+        });
+      }
+      validWatchdogs = [];
+      for (const w of body.watchdogWindows) {
+        if (
+          !w ||
+          typeof w.phase !== 'string' ||
+          !(PHASES as readonly string[]).includes(w.phase) ||
+          typeof w.deadlineAtMs !== 'number'
+        ) {
+          return reply.code(400).send({
+            error: 'malformed_request',
+            message: 'Each watchdog window requires valid phase (H1-H4) and numeric deadlineAtMs',
+          });
+        }
+        validWatchdogs.push({
+          phase: w.phase as Phase,
+          deadlineAtMs: w.deadlineAtMs,
+          ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone } : {}),
+        });
+      }
+    }
+
+    const result = incidents.applyBulkScheduleEdit(auth.actor, {
+      tripId: resolvedTripId,
+      schoolId: body.schoolId,
+      changeKind: body.changeKind,
+      entries: body.entries,
+      note: body.note,
+      ...(body.expectedStages !== undefined ? { expectedStages: body.expectedStages } : {}),
+      ...(validWatchdogs !== undefined ? { watchdogWindows: validWatchdogs } : {}),
+      signedByActorId: body.signedByActorId,
+      signerPublicKeyHex: body.signerPublicKeyHex,
+      signedAt: body.signedAt,
+      signatureHex: body.signatureHex,
+    });
+
+    if (!result.ok) {
+      return reply.code(result.statusCode).send({
+        error: result.error,
+        message: result.message,
+        ...(result.details !== undefined ? { details: result.details } : {}),
+      });
+    }
+
+    return reply.code(200).send({
+      ok: true,
+      edit: result.edit,
+      updatedRiders: result.updatedRiders,
+      revokedPassIds: result.revokedPassIds,
+    });
+  };
+
+  app.post<{ Params: { tripId: string }; Body: BulkScheduleEditBody }>(
+    '/api/trips/:tripId/schedules/bulk',
+    async (req, reply) => handleBulkScheduleEdit(req.params.tripId, req.body ?? {}, req, reply),
+  );
+
+  app.post<{ Body: BulkScheduleEditBody }>('/api/schedules/bulk', async (req, reply) =>
+    handleBulkScheduleEdit(undefined, req.body ?? {}, req, reply),
   );
 
   app.get<{ Params: { tripId: string } }>('/api/trips/:tripId/sweep', async (req, reply) => {
