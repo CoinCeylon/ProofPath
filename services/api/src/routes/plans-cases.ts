@@ -40,7 +40,7 @@ export function registerPlanAndCaseRoutes(app: FastifyInstance, store: TripStore
       });
     }
 
-    if (auth.actor.role === 'driver' && view.trip.driverId !== auth.actor.id) {
+    if (auth.actor.role === 'driver' && !store.isDriverOnTrip(req.params.tripId, auth.actor.id)) {
       return reply.code(403).send({
         error: 'forbidden',
         message: 'Driver is not assigned to this trip',
@@ -115,7 +115,7 @@ export function registerPlanAndCaseRoutes(app: FastifyInstance, store: TripStore
       });
     }
 
-    if (auth.actor.role === 'driver' && roster.trip.driverId !== auth.actor.id) {
+    if (auth.actor.role === 'driver' && !store.isDriverOnTrip(req.params.tripId, auth.actor.id)) {
       return reply.code(403).send({
         error: 'forbidden',
         message: 'Driver is not assigned to this trip',
