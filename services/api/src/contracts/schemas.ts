@@ -255,6 +255,48 @@ export interface MidnightCollectorDeployment {
   circuits: readonly ('publishPlan' | 'collect')[];
 }
 
+/** The Aiken credential registry on Cardano Preprod (contracts/deploy/preprod-plan.json and preprod-run.json). */
+export interface CardanoRegistryDeployment {
+  network: 'preprod';
+  /** The `registry_address` validator's script address, where every credential and approval token is locked. */
+  address: string;
+  scriptHash: string;
+  /** Each issuer's applied `credential` policy id: a key is valid only under its own issuer's policy. */
+  issuers: readonly { issuerId: string; kind: 'operator' | 'school'; policyId: string }[];
+  deployedAt: string;
+}
+
+/** One van day sealed by the relayer in a single transaction (contracts/deploy/preprod-seal-run.json). */
+export interface CardanoSealedDay {
+  txHash: string;
+  /** Unix ms, as in the seal datum. */
+  dayStart: number;
+  cutoff: number;
+  manifestDigest: string;
+  sealedAt: string;
+  trips: readonly {
+    tripId: string;
+    tripRef: string;
+    /** Seal token unit: policy id followed by the trip reference. */
+    unit: string;
+    outcome: 'Complete' | 'Discrepancy' | 'Incomplete';
+    receiptsRoot: string;
+  }[];
+}
+
+/** The trip-seal validator applied to the registry and the coordinator key. */
+export interface CardanoTripSealDeployment {
+  network: 'preprod';
+  policyId: string;
+  /** Seals are locked here for good: the address has no spending path. */
+  address: string;
+  /** BLAKE2b-224 of the coordinator key that signs the day manifest and the seal transaction. */
+  coordinatorKeyHash: string;
+  /** TEST DATA ONLY: a rehearsal day signed by the public fixture keys, one trip per outcome. */
+  rehearsal: CardanoSealedDay;
+}
+
 export interface ChainDeployments {
   midnight: { collector: MidnightCollectorDeployment };
+  cardano: { registry: CardanoRegistryDeployment; tripSeal: CardanoTripSealDeployment };
 }

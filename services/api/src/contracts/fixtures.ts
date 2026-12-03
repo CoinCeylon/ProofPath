@@ -517,8 +517,10 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
   },
 };
 /**
- * The collector contract on Midnight Preprod (contracts/compact, deployed 28 Nov). `contractAddress` must match
- * contracts/compact/preprod-run.json, which the tests check.
+ * Live Preprod deployments. The collector contract on Midnight (contracts/compact, deployed 28 Nov) must match
+ * contracts/compact/preprod-run.json; the Cardano registry (deployed 27 Nov) and the trip-seal validator (rehearsal
+ * day sealed 2 Dec) must match contracts/deploy/preprod-plan.json, preprod-run.json and preprod-seal-run.json.
+ * The tests check all of them against those records.
  */
 export const CHAIN_DEPLOYMENTS: ChainDeployments = {
   midnight: {
@@ -529,6 +531,56 @@ export const CHAIN_DEPLOYMENTS: ChainDeployments = {
       deployBlockHeight: 3613751,
       deployedAt: '2026-11-28T09:06:42.000Z',
       circuits: ['publishPlan', 'collect'],
+    },
+  },
+  cardano: {
+    registry: {
+      network: 'preprod',
+      address: 'addr_test1wq59970h87k63h3akwra82xs8htuf9nq2dct2uuf8xdgwrsa84q4n',
+      scriptHash: '2852f9f73fada8de3db387d3a8d03dd7c496605370b57389399a870e',
+      issuers: [
+        { issuerId: 'operator-1', kind: 'operator', policyId: '4016ca4d10efac16faffabc33587b8a8b6294e64cd7ab5b5c18ef8fa' },
+        { issuerId: 'operator-2', kind: 'operator', policyId: 'dd431e1a84a4c931b44f10f5cd1e449e6df575f8d778da25993a7775' },
+        { issuerId: 'school-a', kind: 'school', policyId: 'c3817f795b45fd16165f658d370a019ad9dcd2f6f664f7e5ce26ce71' },
+        { issuerId: 'school-b', kind: 'school', policyId: 'f71a36d43f41743ad9deb38ac7c1d90bba50c3e6b9d4614e9c372004' },
+      ],
+      deployedAt: '2026-11-27T17:31:43.621Z',
+    },
+    tripSeal: {
+      network: 'preprod',
+      policyId: '05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19f',
+      address: 'addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq',
+      coordinatorKeyHash: '540a0b9a06658399a9fc904e5ab3c6a0112ffcc8ee5ae4927b654c54',
+      rehearsal: {
+        txHash: '56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004ff',
+        dayStart: 1796153978000,
+        cutoff: 1796197178000,
+        manifestDigest: 'e3e345b53e6ce83aee0767e49ad98f0125def4a8e7f6a38bab229a475e9b3578',
+        sealedAt: '2026-12-02T07:43:12.232Z',
+        trips: [
+          {
+            tripId: 'rehearsal-20261202T0739-1',
+            tripRef: 'd3c2b4f40feca113342dfb9353d7862340e62f61a0e1a01b809ab12fb1add06c',
+            unit: '05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19fd3c2b4f40feca113342dfb9353d7862340e62f61a0e1a01b809ab12fb1add06c',
+            outcome: 'Complete',
+            receiptsRoot: '5fa2054c74159d19fb9e062ca3161c379dc77ac9d06e8ff01e935340d0cd4384',
+          },
+          {
+            tripId: 'rehearsal-20261202T0739-2',
+            tripRef: 'd3c80c3e9039a6662e7cd4841336d2cc22f7cd161394428080afacd885c02138',
+            unit: '05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19fd3c80c3e9039a6662e7cd4841336d2cc22f7cd161394428080afacd885c02138',
+            outcome: 'Discrepancy',
+            receiptsRoot: '5d80e937428b27257153f1e3d2802ea4e52c8850f21564311f08d2ce64ed820d',
+          },
+          {
+            tripId: 'rehearsal-20261202T0739-3',
+            tripRef: 'f0bf465a2f676059f7bd9a75e64fa949106df68bfba82896a1f54284d1db6011',
+            unit: '05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19ff0bf465a2f676059f7bd9a75e64fa949106df68bfba82896a1f54284d1db6011',
+            outcome: 'Incomplete',
+            receiptsRoot: '87b3d3cba45855edf26af520fe8251e46acd9798ded481443a2729bb42208d41',
+          },
+        ],
+      },
     },
   },
 };

@@ -119,3 +119,5 @@ One transaction, `56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004
 | `rehearsal-20261202T0739-3` | `Incomplete` | missing required | `f0bf465a…6011` |
 
 `preprod-seal-run.json` holds the full trip references, receipts roots, the manifest digest and the Midnight pass issue and spend transaction ids. The run used about 7.3 tADA, about 6 of it locked with the three seals for good. The Midnight ids are copied from the Midnight run, not looked up again on Midnight's indexer.
+
+The API publishes the registry (address, script hash, each issuer's policy id) and the trip seal (policy, address, coordinator key hash and this rehearsal day) in `CHAIN_DEPLOYMENTS`, served at `GET /api/contracts` under `deployments.cardano`. A test checks them against `preprod-plan.json`, `preprod-run.json` and `preprod-seal-run.json`, so rerun it after any new Preprod run.

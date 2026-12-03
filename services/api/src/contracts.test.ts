@@ -73,4 +73,63 @@ describe('API contracts and fixtures (Task B)', () => {
     expect((res.json() as { deployments: ChainDeployments }).deployments.midnight.collector.contractAddress).toBe(run.contractAddress);
     await app.close();
   });
+
+  it('publishes the Cardano registry and trip seal exactly as the Preprod runs recorded them', async () => {
+    const read = <T>(name: string) =>
+      JSON.parse(readFileSync(new URL(`../../../contracts/deploy/${name}`, import.meta.url), 'utf8')) as T;
+    const plan = read<{
+      network: string;
+      registry: { scriptHash: string; address: string };
+      issuers: { id: string; kind: string; policyId: string }[];
+      seal: { coordinatorKeyHash: string; policyId: string; address: string };
+    }>('preprod-plan.json');
+    const registryRun = read<{ mode: string; registryAddress: string; ranAt: string }>('preprod-run.json');
+    const sealRun = read<{
+      network: string;
+      seal: { policyId: string; address: string };
+      manifestDigest: string;
+      dayStart: number;
+      cutoff: number;
+      txHash: string;
+      ranAt: string;
+      trips: { tripId: string; tripRef: string; unit: string; outcome: string; receiptsRoot: string }[];
+    }>('preprod-seal-run.json');
+
+    const { registry, tripSeal } = CHAIN_DEPLOYMENTS.cardano;
+    expect(registry.network).toBe(plan.network);
+    expect(registryRun.mode).toBe(plan.network);
+    expect(registry.address).toBe(plan.registry.address);
+    expect(registry.address).toBe(registryRun.registryAddress);
+    expect(registry.scriptHash).toBe(plan.registry.scriptHash);
+    expect(registry.deployedAt).toBe(registryRun.ranAt);
+    expect(registry.issuers).toEqual(plan.issuers.map((i) => ({ issuerId: i.id, kind: i.kind, policyId: i.policyId })));
+
+    expect(tripSeal.network).toBe(sealRun.network);
+    expect(tripSeal.policyId).toBe(plan.seal.policyId);
+    expect(tripSeal.address).toBe(plan.seal.address);
+    expect(sealRun.seal).toEqual({ policyId: plan.seal.policyId, address: plan.seal.address });
+    expect(tripSeal.coordinatorKeyHash).toBe(plan.seal.coordinatorKeyHash);
+    expect(tripSeal.rehearsal).toEqual({
+      txHash: sealRun.txHash,
+      dayStart: sealRun.dayStart,
+      cutoff: sealRun.cutoff,
+      manifestDigest: sealRun.manifestDigest,
+      sealedAt: sealRun.ranAt,
+      trips: sealRun.trips.map((t) => ({
+        tripId: t.tripId,
+        tripRef: t.tripRef,
+        unit: t.unit,
+        outcome: t.outcome,
+        receiptsRoot: t.receiptsRoot,
+      })),
+    });
+    expect(tripSeal.rehearsal.trips.map((t) => t.outcome)).toEqual(['Complete', 'Discrepancy', 'Incomplete']);
+
+    const app = buildApp();
+    const res = await app.inject({ method: 'GET', url: '/api/contracts' });
+    const served = (res.json() as { deployments: ChainDeployments }).deployments.cardano;
+    expect(served.registry.address).toBe(plan.registry.address);
+    expect(served.tripSeal.rehearsal.txHash).toBe(sealRun.txHash);
+    await app.close();
+  });
 });
