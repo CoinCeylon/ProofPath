@@ -151,6 +151,144 @@ function constantTimeHexEqual(a: string, b: string): boolean {
   return timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
 }
 
+const EVENT_STAGE: Readonly<Record<EventKind, number>> = {
+  H1: 1,
+  H2: 2,
+  direct_dropoff: 2,
+  H3: 3,
+  H4: 4,
+  gate_pickup: 4,
+  self_release: 4,
+  driver_transfer: 0,
+};
+
+type PendingConflictError =
+  | 'stale_plan_version'
+  | 'parent_receipt_mismatch'
+  | 'holder_mismatch'
+  | 'self_release_not_authorized';
+
+function resolveCommittedTransferStage(state: StoreState, tripId: string, receipt: string | null): number {
+  let current = receipt;
+  const visited = new Set<string>();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    const stop = (state.stopEvents ?? []).find((s) => s.tripId === tripId && s.receipt === current);
+    if (!stop) break;
+    if (stop.event !== 'driver_transfer') {
+      return EVENT_STAGE[stop.event];
+    }
+    current = stop.evidence.offer.children[0]?.priorReceipt ?? null;
+  }
+  return 0;
+}
+
+function resolveRiderEffectiveStage(state: StoreState, tripId: string, rider: Rider): number {
+  if (!rider.lastEventKind) return 0;
+  if (rider.lastEventKind === 'driver_transfer') {
+    return resolveCommittedTransferStage(state, tripId, rider.lastReceiptHash);
+  }
+  return EVENT_STAGE[rider.lastEventKind];
+}
+
+function resolveActiveDriverFromState(state: StoreState, trip: Trip, rider: Rider): string {
+  const transfer = [...(state.stopEvents ?? [])]
+    .reverse()
+    .find(
+      (s) =>
+        s.tripId === trip.id &&
+        s.event === 'driver_transfer' &&
+        s.updatedRiders.some((u) => u.riderId === rider.id),
+    );
+  if (transfer?.receivingActorId) return transfer.receivingActorId;
+  if (trip.substituteDriverIds && trip.substituteDriverIds.length > 0) {
+    return trip.substituteDriverIds[trip.substituteDriverIds.length - 1]!;
+  }
+  return trip.driverId;
+}
+
+/**
+ * Returns a conflict error when a queued stop/self-release item's expected parent can no longer
+ * commit cleanly (because a different parent already committed, the rider moved to the same or
+ * later stage, the plan changed, or self-release permission was invalidated). Returns null only
+ * when the queued item may still legitimately promote once its upstream event syncs.
+ */
+function classifyPendingParentConflict(
+  state: StoreState,
+  trip: Trip,
+  known: ReadonlySet<string>,
+  pendingEvent: EventKind,
+  pendingPlanVersion: number,
+  pendingGiverActorId: string | null,
+  req: { riderId: string; requiredParentReceipt: string },
+): PendingConflictError | null {
+  const rider = trip.riders.find((r) => r.id === req.riderId);
+  if (!rider || rider.planVersion !== pendingPlanVersion) {
+    return 'stale_plan_version';
+  }
+
+  if (pendingEvent === 'self_release') {
+    if (!rider.selfReleasePermission || rider.selfReleasePermission.planVersion !== pendingPlanVersion) {
+      return 'self_release_not_authorized';
+    }
+  } else if (pendingEvent === 'H4' && !rider.expectedStages.includes('H4')) {
+    return 'holder_mismatch';
+  }
+
+  if (rider.lastReceiptHash === req.requiredParentReceipt) {
+    return null;
+  }
+
+  // Expected parent already committed earlier and rider moved past it onto a different receipt
+  if (known.has(req.requiredParentReceipt)) {
+    return 'parent_receipt_mismatch';
+  }
+
+  // Rider already reached a terminal state without going through this queued event
+  if (
+    rider.currentHolder === 'released' ||
+    rider.lastEventKind === 'H4' ||
+    rider.lastEventKind === 'gate_pickup' ||
+    rider.lastEventKind === 'self_release'
+  ) {
+    return 'parent_receipt_mismatch';
+  }
+
+  // Rider has not had any custody handover committed yet; upstream event has not arrived
+  if (rider.lastReceiptHash === null || !rider.lastEventKind) {
+    return null;
+  }
+
+  const pendingStage = EVENT_STAGE[pendingEvent];
+  const currentStage = resolveRiderEffectiveStage(state, trip.id, rider);
+
+  // Rider is already at or beyond this fixed stage on another receipt
+  if (pendingStage > 0 && currentStage >= pendingStage) {
+    return 'parent_receipt_mismatch';
+  }
+
+  // A parent stage of this event is already committed with a different receipt
+  if (EVENT_RULES[pendingEvent].parents.includes(rider.lastEventKind)) {
+    const currentDriverId =
+      rider.lastHolderActorId ??
+      (rider.currentHolder === 'driver' ? resolveActiveDriverFromState(state, trip, rider) : undefined);
+
+    const canBeInterveningTransfer =
+      (pendingEvent === 'H2' || pendingEvent === 'H4' || pendingEvent === 'self_release') &&
+      pendingGiverActorId !== null &&
+      currentDriverId !== undefined &&
+      pendingGiverActorId !== currentDriverId &&
+      rider.lastEventKind !== 'driver_transfer' &&
+      !(pendingGiverActorId === trip.driverId && currentDriverId !== trip.driverId);
+
+    if (!canBeInterveningTransfer) {
+      return 'parent_receipt_mismatch';
+    }
+  }
+
+  return null;
+}
+
 function collectKnownReceipts(state: StoreState, tripId: string): Set<string> {
   const known = new Set<string>();
   for (const s of state.stopEvents ?? []) {
@@ -840,24 +978,28 @@ export class ReplayService {
       let canBuffer = EVENT_RULES[evidence.offer.event].parents.length > 0;
       let hasStalePlan = false;
 
+      const pendingGiverActorId = this.store.lookupRegistryHolder(
+        evidence.ret.giverKey,
+        evidence.offer.giverRole,
+      );
+
       for (const link of evidence.offer.children) {
         const rider = liveTrip.riders.find((r) => r.saltedRef === link.childRef);
         if (!rider || !link.priorReceipt) {
           canBuffer = false;
           break;
         }
-        if (rider.planVersion !== evidence.offer.planVersion) {
-          hasStalePlan = true;
-          canBuffer = false;
-          break;
-        }
-        if (
-          known.has(link.priorReceipt) ||
-          rider.currentHolder === 'released' ||
-          rider.lastEventKind === 'H4' ||
-          rider.lastEventKind === 'gate_pickup'
-        ) {
-          // Claimed parent is already known or rider reached a terminal stage -> true conflict or wrong holder
+        const conflict = classifyPendingParentConflict(
+          latestSnap,
+          liveTrip,
+          known,
+          evidence.offer.event,
+          evidence.offer.planVersion,
+          pendingGiverActorId,
+          { riderId: rider.id, requiredParentReceipt: link.priorReceipt },
+        );
+        if (conflict) {
+          if (conflict === 'stale_plan_version') hasStalePlan = true;
           canBuffer = false;
           break;
         }
@@ -1281,16 +1423,24 @@ export class ReplayService {
       const requiredParents: PendingReleaseParent['requiredParents'] = [];
       let canBuffer = true;
 
+      const pendingDriverActorId = this.store.lookupRegistryHolder(statement.driverKey, 'driver');
+
       for (const link of statement.children) {
         const rider = liveTrip.riders.find((r) => r.saltedRef === link.childRef);
-        if (
-          !rider ||
-          !link.priorReceipt ||
-          rider.planVersion !== statement.planVersion ||
-          !rider.selfReleasePermission ||
-          rider.selfReleasePermission.planVersion !== statement.planVersion ||
-          known.has(link.priorReceipt)
-        ) {
+        if (!rider || !link.priorReceipt) {
+          canBuffer = false;
+          break;
+        }
+        const conflict = classifyPendingParentConflict(
+          latestSnap,
+          liveTrip,
+          known,
+          'self_release',
+          statement.planVersion,
+          pendingDriverActorId,
+          { riderId: rider.id, requiredParentReceipt: link.priorReceipt },
+        );
+        if (conflict) {
           canBuffer = false;
           break;
         }
@@ -1388,9 +1538,38 @@ export class ReplayService {
         const trip = snap.trips.find((t) => t.id === tripId);
         if (!trip || trip.status !== 'open') break;
 
+        const known = collectKnownReceipts(snap, tripId);
+
         // 1. Check buffered stop handovers
         const pendingStops = (snap.pendingStopParents ?? []).filter((p) => p.tripId === tripId);
         for (const pending of pendingStops) {
+          const pendingGiverActorId = this.store.lookupRegistryHolder(
+            pending.evidence.ret.giverKey,
+            pending.evidence.offer.giverRole,
+          );
+          let conflictErr: PendingConflictError | null = null;
+          for (const req of pending.requiredParents) {
+            conflictErr = classifyPendingParentConflict(
+              snap,
+              trip,
+              known,
+              pending.evidence.offer.event,
+              pending.planVersion,
+              pendingGiverActorId,
+              req,
+            );
+            if (conflictErr) break;
+          }
+
+          if (conflictErr) {
+            this.store.transact((state) => {
+              state.pendingStopParents = (state.pendingStopParents ?? []).filter((p) => p.id !== pending.id);
+            });
+            this.openStopConflictCases(trip, pending.id, pending.evidence, conflictErr, this.store.now());
+            progress = true;
+            break;
+          }
+
           const allParentsMatch = pending.requiredParents.every((req) => {
             const rider = trip.riders.find((r) => r.id === req.riderId);
             return rider !== undefined && rider.lastReceiptHash === req.requiredParentReceipt;
@@ -1423,6 +1602,30 @@ export class ReplayService {
         // 2. Check buffered self-releases
         const pendingReleases = (snap.pendingReleaseParents ?? []).filter((p) => p.tripId === tripId);
         for (const pending of pendingReleases) {
+          const pendingDriverActorId = this.store.lookupRegistryHolder(pending.statement.driverKey, 'driver');
+          let conflictErr: PendingConflictError | null = null;
+          for (const req of pending.requiredParents) {
+            conflictErr = classifyPendingParentConflict(
+              snap,
+              trip,
+              known,
+              'self_release',
+              pending.planVersion,
+              pendingDriverActorId,
+              req,
+            );
+            if (conflictErr) break;
+          }
+
+          if (conflictErr) {
+            this.store.transact((state) => {
+              state.pendingReleaseParents = (state.pendingReleaseParents ?? []).filter((p) => p.id !== pending.id);
+            });
+            this.openReleaseConflictCases(trip, pending.id, pending.statement, conflictErr, this.store.now());
+            progress = true;
+            break;
+          }
+
           const allParentsMatch = pending.requiredParents.every((req) => {
             const rider = trip.riders.find((r) => r.id === req.riderId);
             return rider !== undefined && rider.lastReceiptHash === req.requiredParentReceipt;

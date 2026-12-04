@@ -498,6 +498,31 @@ export class IncidentService {
       }
     }
 
+    if (input.watchdogWindows !== undefined) {
+      if (
+        !Array.isArray(input.watchdogWindows) ||
+        input.watchdogWindows.some(
+          (w) =>
+            !w ||
+            !(PHASES as readonly string[]).includes(w.phase) ||
+            typeof w.deadlineAtMs !== 'number' ||
+            !Number.isInteger(w.deadlineAtMs) ||
+            w.deadlineAtMs < 0 ||
+            w.deadlineAtMs > Number.MAX_SAFE_INTEGER ||
+            (w.nextContactPhone !== undefined &&
+              (typeof w.nextContactPhone !== 'string' || w.nextContactPhone.trim().length === 0)),
+        )
+      ) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'malformed_request',
+          message:
+            'watchdogWindows entries require valid phase (H1-H4), non-negative integer deadlineAtMs, and non-empty nextContactPhone when provided',
+        };
+      }
+    }
+
     const now = this.store.now();
     if (!this.store.isActiveActorKey(caller.id, caller.role, input.signerPublicKeyHex)) {
       return {
@@ -528,11 +553,19 @@ export class IncidentService {
       }
     }
 
+    const normalizedWatchdogs = input.watchdogWindows?.map((w) => ({
+      phase: w.phase,
+      deadlineAtMs: w.deadlineAtMs,
+      ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone.trim() } : {}),
+    }));
+
     const payload: BulkScheduleEditPayload = {
       tripId: input.tripId,
       schoolId: input.schoolId,
       changeKind: input.changeKind,
       entries: input.entries,
+      ...(input.expectedStages !== undefined ? { expectedStages: [...input.expectedStages] } : {}),
+      ...(normalizedWatchdogs !== undefined ? { watchdogWindows: normalizedWatchdogs } : {}),
       note: input.note.trim(),
       signedByActorId: input.signedByActorId,
       signedAt: input.signedAt,

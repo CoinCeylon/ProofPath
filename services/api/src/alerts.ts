@@ -1020,6 +1020,33 @@ export class AlertService {
     });
   }
 
+  private resolveActiveDriverForRider(
+    snap: ReturnType<TripStore['readState']>,
+    trip: ReturnType<TripStore['readState']>['trips'][number],
+    rider: ReturnType<TripStore['readState']>['trips'][number]['riders'][number],
+  ): string {
+    const riderTransfer = [...(snap.stopEvents ?? [])]
+      .reverse()
+      .find(
+        (s) =>
+          s.tripId === trip.id &&
+          s.event === 'driver_transfer' &&
+          s.updatedRiders.some((u) => u.riderId === rider.id),
+      );
+    if (riderTransfer?.receivingActorId) return riderTransfer.receivingActorId;
+
+    if (trip.substituteDriverIds && trip.substituteDriverIds.length > 0) {
+      return trip.substituteDriverIds[trip.substituteDriverIds.length - 1]!;
+    }
+
+    const tripTransfer = [...(snap.stopEvents ?? [])]
+      .reverse()
+      .find((s) => s.tripId === trip.id && s.event === 'driver_transfer' && Boolean(s.receivingActorId));
+    if (tripTransfer?.receivingActorId) return tripTransfer.receivingActorId;
+
+    return trip.driverId;
+  }
+
   /**
    * Runs one server-side watchdog + Tier 3 escalation tick at `store.now()`.
    * Automatically invoked on a periodic server timer (and callable explicitly in tests/staging).
@@ -1068,14 +1095,14 @@ export class AlertService {
         } else if (r.currentHolder === 'guardian') {
           holderActorIds.push(...r.guardianIds);
         } else if (r.currentHolder === 'driver') {
-          holderActorIds.push(trip.driverId);
+          holderActorIds.push(this.resolveActiveDriverForRider(snap, trip, r));
         } else if (r.currentHolder === 'school') {
           const gateActor = snap.actors.find((a) => a.role === 'gate_staff' && a.schoolId === r.schoolId);
           if (gateActor) holderActorIds.push(gateActor.id);
         }
 
         if (wd.phase === 'H1' || wd.phase === 'H3') {
-          expectedReceiverActorIds.push(trip.driverId);
+          expectedReceiverActorIds.push(this.resolveActiveDriverForRider(snap, trip, r));
         } else if (wd.phase === 'H2') {
           const gateActor = snap.actors.find((a) => a.role === 'gate_staff' && a.schoolId === r.schoolId);
           if (gateActor) expectedReceiverActorIds.push(gateActor.id);
@@ -1206,7 +1233,10 @@ export class AlertService {
 
       const trip = snap.trips.find((t) => t.id === a.tripId);
       if (!trip) return false;
-      if (actor.role === 'driver') return this.store.isTripDriver(trip, actor.id);
+      if (actor.role === 'driver') {
+        if (a.kind === 'missed_window') return false;
+        return this.store.isTripDriver(trip, actor.id);
+      }
       if (actor.role === 'gate_staff') return actor.schoolId !== undefined && a.schoolIds.includes(actor.schoolId);
       if (actor.role === 'guardian') return a.guardianActorIds.includes(actor.id);
       return false;

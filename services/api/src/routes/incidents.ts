@@ -187,17 +187,23 @@ export function registerIncidentRoutes(
           !w ||
           typeof w.phase !== 'string' ||
           !(PHASES as readonly string[]).includes(w.phase) ||
-          typeof w.deadlineAtMs !== 'number'
+          typeof w.deadlineAtMs !== 'number' ||
+          !Number.isInteger(w.deadlineAtMs) ||
+          w.deadlineAtMs < 0 ||
+          w.deadlineAtMs > Number.MAX_SAFE_INTEGER ||
+          (w.nextContactPhone !== undefined &&
+            (typeof w.nextContactPhone !== 'string' || w.nextContactPhone.trim().length === 0))
         ) {
           return reply.code(400).send({
             error: 'malformed_request',
-            message: 'Each watchdog window requires valid phase (H1-H4) and numeric deadlineAtMs',
+            message:
+              'Each watchdog window requires valid phase (H1-H4), non-negative integer deadlineAtMs, and non-empty string nextContactPhone when provided',
           });
         }
         validWatchdogs.push({
           phase: w.phase as Phase,
           deadlineAtMs: w.deadlineAtMs,
-          ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone } : {}),
+          ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone.trim() } : {}),
         });
       }
     }

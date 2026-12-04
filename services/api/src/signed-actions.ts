@@ -10,7 +10,9 @@ import {
   toHex,
   utf8,
   verify,
+  PHASES,
   type Holder,
+  type Phase,
 } from '@proofpath/protocol';
 import type { PassLocation, PlanChangeKind } from './seed.js';
 
@@ -131,6 +133,19 @@ export function verifyPlanEdit(p: PlanEditPayload, signatureHex: string, publicK
 
 // ---------------------------------------------------------------- School-signed bulk schedule edit (28 Nov)
 
+const PHASE_CODES: Readonly<Record<Phase, number>> = {
+  H1: 1,
+  H2: 2,
+  H3: 3,
+  H4: 4,
+};
+
+export interface BulkScheduleWatchdogWindow {
+  phase: Phase;
+  deadlineAtMs: number;
+  nextContactPhone?: string | undefined;
+}
+
 export interface BulkScheduleEntry {
   riderId: string;
   expectedVersion: number;
@@ -141,6 +156,8 @@ export interface BulkScheduleEditPayload {
   schoolId: string;
   changeKind: 'schedule_edit' | 'confirmed_absence';
   entries: BulkScheduleEntry[];
+  expectedStages?: Phase[] | undefined;
+  watchdogWindows?: BulkScheduleWatchdogWindow[] | undefined;
   note: string;
   signedByActorId: string;
   signedAt: number;
@@ -149,11 +166,57 @@ export interface BulkScheduleEditPayload {
 export function encodeBulkScheduleEdit(p: BulkScheduleEditPayload): Uint8Array {
   const sorted = [...p.entries].sort((a, b) => a.riderId.localeCompare(b.riderId));
   if (sorted.length === 0) throw new Error('entries must not be empty');
-  return new ByteWriter()
+  const w = new ByteWriter()
     .text(p.tripId, 'tripId')
     .text(p.schoolId, 'schoolId')
     .u8(PLAN_CHANGE_CODES[p.changeKind])
-    .list(sorted, (w2, item) => w2.text(item.riderId, 'riderId').u32(item.expectedVersion), 'entries')
+    .list(sorted, (w2, item) => w2.text(item.riderId, 'riderId').u32(item.expectedVersion), 'entries');
+
+  if (p.expectedStages === undefined) {
+    w.u8(0);
+  } else {
+    const sortedStages = [...p.expectedStages].sort(
+      (a, b) => PHASE_CODES[a] - PHASE_CODES[b],
+    );
+    w.u8(1).list(
+      sortedStages,
+      (w2, stage) => {
+        if (!(PHASES as readonly string[]).includes(stage)) {
+          throw new Error(`Invalid expected stage: ${String(stage)}`);
+        }
+        w2.u8(PHASE_CODES[stage]);
+      },
+      'expectedStages',
+    );
+  }
+
+  if (p.watchdogWindows === undefined) {
+    w.u8(0);
+  } else {
+    const sortedWindows = [...p.watchdogWindows].sort(
+      (a, b) =>
+        (PHASE_CODES[a.phase] ?? 0) - (PHASE_CODES[b.phase] ?? 0) ||
+        a.deadlineAtMs - b.deadlineAtMs ||
+        (a.nextContactPhone?.trim() ?? '').localeCompare(b.nextContactPhone?.trim() ?? ''),
+    );
+    w.u8(1).list(
+      sortedWindows,
+      (w2, wd) => {
+        if (!(PHASES as readonly string[]).includes(wd.phase)) {
+          throw new Error(`Invalid watchdog phase: ${String(wd.phase)}`);
+        }
+        w2.u8(PHASE_CODES[wd.phase]).u64(wd.deadlineAtMs);
+        if (wd.nextContactPhone !== undefined) {
+          w2.u8(1).text(wd.nextContactPhone.trim(), 'nextContactPhone');
+        } else {
+          w2.u8(0);
+        }
+      },
+      'watchdogWindows',
+    );
+  }
+
+  return w
     .text(p.note.trim(), 'note')
     .text(p.signedByActorId, 'signedByActorId')
     .u64(p.signedAt)

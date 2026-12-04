@@ -995,6 +995,28 @@ describe('28 Nov — Exceptional routes (substitute driver, bulk schedules, dire
     expect(transferRes.statusCode).toBe(200);
     const transferReceipt = transferRes.json().receipt as string;
 
+    // Now that driver-sub-1 has taken over via driver_transfer, register push subscription + SMS phone for driver-sub-1
+    expect(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/api/alerts/contacts',
+          headers: { 'x-actor-id': 'driver-sub-1' },
+          payload: { phone: '94772220002' },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/alerts/subscribe',
+          headers: { 'x-actor-id': 'driver-sub-1' },
+          payload: { endpoint: 'https://push.example/sub/driver-sub-1', keys: { p256dh: 'p-sub', auth: 'a-sub' } },
+        })
+      ).statusCode,
+    ).toBe(201);
+
     // Substitute alert emitted to guardian-2 and gate-b!
     const g2Alerts = (
       await app.inject({
@@ -2561,6 +2583,726 @@ describe('28 Nov — Real outbound Text.lk SMS dispatch, failure recording, ack 
     });
     expect(expiredAck.statusCode).toBe(410);
     expect(expiredAck.json().error).toBe('ack_token_expired');
+
+    await app.close();
+  });
+
+  it('immediately removes queued stop and self_release items and opens parent_conflict when a different parent commits', async () => {
+    let now = BASE_TIME;
+    const app = buildApp({
+      clock: () => now,
+      watchdogIntervalMs: false,
+      fixturesPath: resolve(fixturesDir, 'seed.json'),
+      registryFixturePath: resolve(fixturesDir, 'registry.json'),
+    });
+
+    const g1 = actorKey('guardian-1');
+    const g2 = actorKey('guardian-2');
+    const d1 = actorKey('driver-1');
+    const sub = actorKey('driver-sub-1');
+    const gateA = actorKey('gate-a');
+
+    // Move school-a children (child-1, child-2) to school (H1 -> H2)
+    const h1 = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-1',
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g1.secretKey,
+      giverPublicKey: g1.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [
+        { childRef: childRefOf('child-1'), priorReceipt: null },
+        { childRef: childRefOf('child-2'), priorReceipt: null },
+      ],
+      issuedAt: now,
+      capturedAt: now + 3_000,
+      nonceByte: 0xd1,
+    });
+    const h1Receipt = (
+      await app.inject({ method: 'POST', url: '/api/handovers', headers: { 'x-actor-id': 'driver-1' }, payload: h1 })
+    ).json().receipt as string;
+
+    now += 20_000;
+    const h2 = makeGateEvidence({
+      schoolId: 'school-a',
+      phase: 'H2',
+      batchId: 'batch-conflict-h2',
+      roster: SCHOOL_A_ROSTER,
+      receiverObserved: SCHOOL_A_ROSTER,
+      giverObserved: SCHOOL_A_ROSTER,
+      parents: [
+        { childRef: childRefOf('child-1'), parentReceipt: h1Receipt },
+        { childRef: childRefOf('child-2'), parentReceipt: h1Receipt },
+      ],
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: gateA.secretKey,
+      receiverPublicKey: gateA.publicKeyHex,
+      issuedAt: now,
+      capturedAt: now + 4_000,
+      nonceByte: 0xd2,
+    });
+    const h2Res = await app.inject({
+      method: 'POST',
+      url: '/api/gate-claims',
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: h2,
+    });
+    expect(h2Res.statusCode).toBe(200);
+    const h2c1 = h2Res.json().riderReceipts['child-1'] as string;
+    const h2c2 = h2Res.json().riderReceipts['child-2'] as string;
+
+    // Authorize self_release for child-3 at school-b (guardian-2 signs v1 -> v2), then bring child-3 through H1 -> H2 (v2)
+    now += 20_000;
+    const srEdit = {
+      tripId: TRIP_ID,
+      riderIds: ['child-3'],
+      expectedVersion: 1,
+      changeKind: 'self_release' as const,
+      signedByActorId: 'guardian-2',
+      signedAt: now,
+    };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/trips/${TRIP_ID}/plans`,
+          headers: { 'x-actor-id': 'guardian-2' },
+          payload: { ...srEdit, signerPublicKeyHex: g2.publicKeyHex, signatureHex: signPlanEdit(srEdit, g2.secretKey) },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const h1c3Init = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-2',
+      planVersion: 2,
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g2.secretKey,
+      giverPublicKey: g2.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-3'), priorReceipt: null }],
+      issuedAt: now,
+      capturedAt: now + 2_000,
+      nonceByte: 0xda,
+    });
+    const h1c3Receipt = (
+      await app.inject({ method: 'POST', url: '/api/handovers', headers: { 'x-actor-id': 'driver-1' }, payload: h1c3Init })
+    ).json().receipt as string;
+
+    now += 10_000;
+    const h2bRes = await app.inject({
+      method: 'POST',
+      url: '/api/gate-claims',
+      headers: { 'x-actor-id': 'gate-b' },
+      payload: makeGateEvidence({
+        schoolId: 'school-b',
+        phase: 'H2',
+        batchId: 'batch-conflict-h2b',
+        planVersion: 2,
+        roster: SCHOOL_B_ROSTER,
+        receiverObserved: [childRefOf('child-3')],
+        giverObserved: [childRefOf('child-3')],
+        parents: [{ childRef: childRefOf('child-3'), parentReceipt: h1c3Receipt }],
+        giverSecretKey: d1.secretKey,
+        giverPublicKey: d1.publicKeyHex,
+        receiverSecretKey: actorKey('gate-b').secretKey,
+        receiverPublicKey: actorKey('gate-b').publicKeyHex,
+        issuedAt: now,
+        capturedAt: now + 3_000,
+        nonceByte: 0xdb,
+      }),
+    });
+    expect(h2bRes.statusCode).toBe(200);
+    const h2c3 = h2bRes.json().riderReceipts['child-3'] as string;
+
+    // Queue offline H4 for child-1 (v1), offline self_release for child-3 (v2), and offline leg-1 driver_transfer for child-4 (v1)
+    // with missing upstream receipts before those parents commit
+    now += 10_000;
+    const queuedH4 = makeStopEvidence({
+      event: 'H4',
+      stopId: 'stop-1',
+      planVersion: 1,
+      giverRole: 'driver',
+      receiverRole: 'guardian',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: g1.secretKey,
+      receiverPublicKey: g1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-1'), priorReceipt: 'aa'.repeat(32) }],
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xd3,
+    });
+    const queuedRelease: ReleaseStatement = {
+      tripId: TRIP_ID,
+      stopId: 'stop-2',
+      planVersion: 2,
+      driverKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-3'), priorReceipt: 'bb'.repeat(32) }],
+      capturedAt: now,
+    };
+    const queuedTransfer = makeStopEvidence({
+      event: 'driver_transfer',
+      stopId: 'breakdown:stop-2',
+      planVersion: 1,
+      giverRole: 'driver',
+      receiverRole: 'driver',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: sub.secretKey,
+      receiverPublicKey: sub.publicKeyHex,
+      children: [{ childRef: childRefOf('child-4'), priorReceipt: 'cc'.repeat(32) }],
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xd4,
+    });
+
+    const syncQueued = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        deviceClockMs: now,
+        items: [
+          { clientItemId: 'q-h4', kind: 'stop', evidence: queuedH4 },
+          {
+            clientItemId: 'q-rel',
+            kind: 'release',
+            statement: queuedRelease,
+            driverSignature: signRelease(queuedRelease, d1.secretKey),
+          },
+          { clientItemId: 'q-dt', kind: 'stop', evidence: queuedTransfer },
+        ],
+      },
+    });
+    expect(syncQueued.statusCode).toBe(200);
+    expect(syncQueued.json().results.map((r: { status: string }) => r.status)).toEqual([
+      'buffered',
+      'buffered',
+      'buffered',
+    ]);
+
+    const pendingBefore = await app.inject({
+      method: 'GET',
+      url: `/api/sync/pending?tripId=${TRIP_ID}`,
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(pendingBefore.json().pendingStopParents).toHaveLength(2);
+    expect(pendingBefore.json().pendingReleaseParents).toHaveLength(1);
+
+    // Commit DIFFERENT real parents:
+    // 1. Real H3 at school-a (v1) for child-1 & child-2 (differs from aa..)
+    now += 15_000;
+    const h3Real = makeGateEvidence({
+      schoolId: 'school-a',
+      phase: 'H3',
+      batchId: 'batch-conflict-h3',
+      planVersion: 1,
+      roster: SCHOOL_A_ROSTER,
+      receiverObserved: SCHOOL_A_ROSTER,
+      giverObserved: SCHOOL_A_ROSTER,
+      parents: [
+        { childRef: childRefOf('child-1'), parentReceipt: h2c1 },
+        { childRef: childRefOf('child-2'), parentReceipt: h2c2 },
+      ],
+      giverSecretKey: gateA.secretKey,
+      giverPublicKey: gateA.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xd5,
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/gate-claims',
+          headers: { 'x-actor-id': 'gate-a' },
+          payload: h3Real,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // 2. Real H3 at school-b (v2) for child-3 (differs from bb..)
+    const h3c3Real = makeGateEvidence({
+      schoolId: 'school-b',
+      phase: 'H3',
+      batchId: 'batch-conflict-h3b',
+      planVersion: 2,
+      roster: SCHOOL_B_ROSTER,
+      receiverObserved: [childRefOf('child-3')],
+      giverObserved: [childRefOf('child-3')],
+      parents: [{ childRef: childRefOf('child-3'), parentReceipt: h2c3 }],
+      giverSecretKey: actorKey('gate-b').secretKey,
+      giverPublicKey: actorKey('gate-b').publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xdc,
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/gate-claims',
+          headers: { 'x-actor-id': 'gate-b' },
+          payload: h3c3Real,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // 3. Real H1 for child-4 (v1, differs from cc..)
+    const h1c4Real = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-2',
+      planVersion: 1,
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g2.secretKey,
+      giverPublicKey: g2.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-4'), priorReceipt: null }],
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xd6,
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/handovers',
+          headers: { 'x-actor-id': 'driver-1' },
+          payload: h1c4Real,
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // None of the three queued items may remain stuck in pending queues!
+    const pendingAfter = await app.inject({
+      method: 'GET',
+      url: `/api/sync/pending?tripId=${TRIP_ID}`,
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(pendingAfter.json().pendingStopParents).toEqual([]);
+    expect(pendingAfter.json().pendingReleaseParents).toEqual([]);
+
+    // Safeguarding parent_conflict cases must be opened for child-1, child-3, and child-4
+    const openCasesRes = await app.inject({
+      method: 'GET',
+      url: `/api/cases?tripId=${TRIP_ID}&status=open`,
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    const openCases = openCasesRes.json().cases as CustodyCase[];
+    const conflictRiders = new Set(
+      openCases.filter((c) => c.kind === 'parent_conflict').map((c) => c.riderId),
+    );
+    expect(conflictRiders.has('child-1')).toBe(true);
+    expect(conflictRiders.has('child-3')).toBe(true);
+    expect(conflictRiders.has('child-4')).toBe(true);
+
+    // Also verify late-arriving conflicting H4 / self_release after a different H3 already committed is rejected immediately (never buffered)
+    now += 10_000;
+    const lateConflictH4 = makeStopEvidence({
+      event: 'H4',
+      stopId: 'stop-1',
+      planVersion: 1,
+      giverRole: 'driver',
+      receiverRole: 'guardian',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: g1.secretKey,
+      receiverPublicKey: g1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-1'), priorReceipt: 'dd'.repeat(32) }],
+      issuedAt: now - 5_000,
+      capturedAt: now,
+      nonceByte: 0xd7,
+    });
+    const lateConflictRel: ReleaseStatement = {
+      tripId: TRIP_ID,
+      stopId: 'stop-2',
+      planVersion: 2,
+      driverKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-3'), priorReceipt: 'ee'.repeat(32) }],
+      capturedAt: now,
+    };
+    const lateSync = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        deviceClockMs: now,
+        items: [
+          { clientItemId: 'late-h4', kind: 'stop', evidence: lateConflictH4 },
+          {
+            clientItemId: 'late-rel',
+            kind: 'release',
+            statement: lateConflictRel,
+            driverSignature: signRelease(lateConflictRel, d1.secretKey),
+          },
+        ],
+      },
+    });
+    expect(lateSync.statusCode).toBe(200);
+    for (const r of lateSync.json().results as { status: string; error?: string; reviewCaseIds: string[] }[]) {
+      expect(r.status).toBe('rejected');
+      expect(r.error).toBe('parent_receipt_mismatch');
+      expect(r.reviewCaseIds.length).toBeGreaterThan(0);
+    }
+    const pendingEnd = await app.inject({
+      method: 'GET',
+      url: `/api/sync/pending?tripId=${TRIP_ID}`,
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(pendingEnd.json().pendingStopParents).toEqual([]);
+    expect(pendingEnd.json().pendingReleaseParents).toEqual([]);
+
+    await app.close();
+  });
+
+  it('covers expectedStages, watchdogWindows deadlines and nextContactPhone under bulk schedule signatures', async () => {
+    let now = BASE_TIME;
+    const app = buildApp({
+      clock: () => now,
+      watchdogIntervalMs: false,
+      fixturesPath: resolve(fixturesDir, 'seed.json'),
+      registryFixturePath: resolve(fixturesDir, 'registry.json'),
+    });
+
+    const gateA = actorKey('gate-a');
+    const signedPayload = {
+      tripId: TRIP_ID,
+      schoolId: 'school-a',
+      changeKind: 'schedule_edit' as const,
+      entries: [
+        { riderId: 'child-1', expectedVersion: 1 },
+        { riderId: 'child-2', expectedVersion: 1 },
+      ],
+      expectedStages: ['H1', 'H2'] as ('H1' | 'H2' | 'H3' | 'H4')[],
+      watchdogWindows: [
+        { phase: 'H1' as const, deadlineAtMs: now + 45_000, nextContactPhone: '+94775551111' },
+      ],
+      note: 'Afternoon pickup cancelled; escalate to school office',
+      signedByActorId: 'gate-a',
+      signedAt: now,
+    };
+    const validSignature = signBulkScheduleEdit(signedPayload, gateA.secretKey);
+
+    // 1. Tampering expectedStages invalidates signature -> 401
+    const tamperStages = await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        ...signedPayload,
+        expectedStages: ['H1', 'H2', 'H3', 'H4'],
+        signerPublicKeyHex: gateA.publicKeyHex,
+        signatureHex: validSignature,
+      },
+    });
+    expect(tamperStages.statusCode).toBe(401);
+    expect(tamperStages.json().error).toBe('invalid_signature');
+
+    // 2. Tampering watchdog deadlineAtMs invalidates signature -> 401
+    const tamperDeadline = await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        ...signedPayload,
+        watchdogWindows: [
+          { phase: 'H1', deadlineAtMs: now + 90_000, nextContactPhone: '+94775551111' },
+        ],
+        signerPublicKeyHex: gateA.publicKeyHex,
+        signatureHex: validSignature,
+      },
+    });
+    expect(tamperDeadline.statusCode).toBe(401);
+    expect(tamperDeadline.json().error).toBe('invalid_signature');
+
+    // 3. Tampering nextContactPhone invalidates signature -> 401
+    const tamperPhone = await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        ...signedPayload,
+        watchdogWindows: [
+          { phase: 'H1', deadlineAtMs: now + 45_000, nextContactPhone: '+94779999999' },
+        ],
+        signerPublicKeyHex: gateA.publicKeyHex,
+        signatureHex: validSignature,
+      },
+    });
+    expect(tamperPhone.statusCode).toBe(401);
+    expect(tamperPhone.json().error).toBe('invalid_signature');
+
+    // 4. Negative deadline / blank phone returns clean 400 malformed_request
+    const badWatchdogInput = await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        ...signedPayload,
+        watchdogWindows: [{ phase: 'H1', deadlineAtMs: -1, nextContactPhone: '   ' }],
+        signerPublicKeyHex: gateA.publicKeyHex,
+        signatureHex: validSignature,
+      },
+    });
+    expect(badWatchdogInput.statusCode).toBe(400);
+    expect(badWatchdogInput.json().error).toBe('malformed_request');
+
+    // 5. Untampered signed bulk schedule commits cleanly with expectedStages and watchdogWindows
+    const okRes = await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        ...signedPayload,
+        signerPublicKeyHex: gateA.publicKeyHex,
+        signatureHex: validSignature,
+      },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.json().updatedRiders[0].expectedStages).toEqual(['H1', 'H2']);
+
+    now += 50_000;
+    const tickRes = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/watchdog/tick',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(tickRes.statusCode).toBe(200);
+    const missed = tickRes.json().missedWindowAlerts as CustodyAlert[];
+    expect(missed.some((a) => a.schoolIds.includes('school-a') && a.nextContactPhone === '+94775551111')).toBe(true);
+
+    await app.close();
+  });
+
+  it('routes missed H1 and H3 watchdog alarms to the substitute driver instead of the original driver after a transfer', async () => {
+    let now = BASE_TIME;
+    const sentPushes: { endpoint: string; alertId: string }[] = [];
+    const sentSms: { recipient: string; message: string }[] = [];
+
+    const app = buildApp({
+      clock: () => now,
+      watchdogIntervalMs: false,
+      fixturesPath: resolve(fixturesDir, 'seed.json'),
+      registryFixturePath: resolve(fixturesDir, 'registry.json'),
+      stagingConfig: { ...loadStagingConfig({}), smsTestRecipient: '+94770009999' },
+      pushDispatcher: async (sub, payload) => {
+        sentPushes.push({ endpoint: sub.endpoint, alertId: payload.alertId });
+        return { status: 'sent', mode: 'live', note: 'Push delivered' };
+      },
+      smsDispatcher: async (recipient, message) => {
+        sentSms.push({ recipient, message });
+        return { status: 'sent', mode: 'live', note: 'SMS delivered' };
+      },
+    });
+
+    // Configure SMS phone and Web Push subscription for original driver-1 upfront
+    expect(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/api/alerts/contacts',
+          headers: { 'x-actor-id': 'driver-1' },
+          payload: { phone: '94771110001' },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/alerts/subscribe',
+          headers: { 'x-actor-id': 'driver-1' },
+          payload: { endpoint: 'https://push.example/sub/driver-1', keys: { p256dh: 'p-d1', auth: 'a-d1' } },
+        })
+      ).statusCode,
+    ).toBe(201);
+
+    const g1 = actorKey('guardian-1');
+    const d1 = actorKey('driver-1');
+    const sub = actorKey('driver-sub-1');
+    const gateA = actorKey('gate-a');
+
+    // driver-1 boards child-1 & child-2 (H1), leaving school-b riders (child-3, child-4) waiting at guardian for H1
+    const h1A = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-1',
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g1.secretKey,
+      giverPublicKey: g1.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [
+        { childRef: childRefOf('child-1'), priorReceipt: null },
+        { childRef: childRefOf('child-2'), priorReceipt: null },
+      ],
+      issuedAt: now,
+      capturedAt: now + 2_000,
+      nonceByte: 0xe1,
+    });
+    const h1AReceipt = (
+      await app.inject({ method: 'POST', url: '/api/handovers', headers: { 'x-actor-id': 'driver-1' }, payload: h1A })
+    ).json().receipt as string;
+
+    // Breakdown transfer: driver-1 hands onboard riders (child-1, child-2) to driver-sub-1
+    now += 10_000;
+    const transfer = makeStopEvidence({
+      event: 'driver_transfer',
+      stopId: 'breakdown:junction-1',
+      giverRole: 'driver',
+      receiverRole: 'driver',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: sub.secretKey,
+      receiverPublicKey: sub.publicKeyHex,
+      children: [
+        { childRef: childRefOf('child-1'), priorReceipt: h1AReceipt },
+        { childRef: childRefOf('child-2'), priorReceipt: h1AReceipt },
+      ],
+      issuedAt: now,
+      capturedAt: now + 2_000,
+      nonceByte: 0xe3,
+    });
+    const transferRes = await app.inject({
+      method: 'POST',
+      url: '/api/handovers',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: transfer,
+    });
+    expect(transferRes.statusCode).toBe(200);
+    const transferReceipt = transferRes.json().receipt as string;
+
+    // Now that driver-sub-1 has taken over via driver_transfer, register push subscription + SMS phone for driver-sub-1
+    expect(
+      (
+        await app.inject({
+          method: 'PUT',
+          url: '/api/alerts/contacts',
+          headers: { 'x-actor-id': 'driver-sub-1' },
+          payload: { phone: '94772220002' },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/alerts/subscribe',
+          headers: { 'x-actor-id': 'driver-sub-1' },
+          payload: { endpoint: 'https://push.example/sub/driver-sub-1', keys: { p256dh: 'p-sub', auth: 'a-sub' } },
+        })
+      ).statusCode,
+    ).toBe(201);
+
+    // Substitute driver completes H2 at school-a -> child-1 & child-2 now wait at school for H3
+    now += 15_000;
+    const h2A = makeGateEvidence({
+      schoolId: 'school-a',
+      phase: 'H2',
+      batchId: 'batch-sub-h2a',
+      roster: SCHOOL_A_ROSTER,
+      receiverObserved: SCHOOL_A_ROSTER,
+      giverObserved: SCHOOL_A_ROSTER,
+      parents: [
+        { childRef: childRefOf('child-1'), parentReceipt: transferReceipt },
+        { childRef: childRefOf('child-2'), parentReceipt: transferReceipt },
+      ],
+      giverSecretKey: sub.secretKey,
+      giverPublicKey: sub.publicKeyHex,
+      receiverSecretKey: gateA.secretKey,
+      receiverPublicKey: gateA.publicKeyHex,
+      issuedAt: now,
+      capturedAt: now + 2_000,
+      nonceByte: 0xe4,
+    });
+    const h2ARes = await app.inject({
+      method: 'POST',
+      url: '/api/gate-claims',
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: h2A,
+    });
+    expect(h2ARes.statusCode).toBe(200);
+
+    // Configure overdue H1 (school-b waiting at guardian) and H3 (school-a waiting at school) watchdogs
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/watchdogs`,
+      headers: { 'x-actor-id': 'reviewer-1' },
+      payload: {
+        windows: [
+          { phase: 'H1', schoolId: 'school-b', deadlineAtMs: now + 10_000 },
+          { phase: 'H3', schoolId: 'school-a', deadlineAtMs: now + 10_000 },
+        ],
+      },
+    });
+
+    now += 20_000;
+    const tickRes = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/watchdog/tick',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(tickRes.statusCode).toBe(200);
+    await new Promise((r) => setTimeout(r, 25));
+
+    const missed = tickRes.json().missedWindowAlerts as CustodyAlert[];
+    const h1Alert = missed.find((a) => a.event === 'H1' && a.schoolIds.includes('school-b'))!;
+    const h3Alert = missed.find((a) => a.event === 'H3' && a.schoolIds.includes('school-a'))!;
+    expect(h1Alert).toBeDefined();
+    expect(h3Alert).toBeDefined();
+
+    for (const alert of [h1Alert, h3Alert]) {
+      expect(alert.expectedReceiverActorIds).toContain('driver-sub-1');
+      expect(alert.expectedReceiverActorIds).not.toContain('driver-1');
+      expect(alert.targetActorIds).toContain('driver-sub-1');
+      expect(alert.targetActorIds).not.toContain('driver-1');
+
+      const alertPushes = sentPushes.filter((p) => p.alertId === alert.id);
+      expect(alertPushes.some((p) => p.endpoint.includes('/sub/driver-sub-1'))).toBe(true);
+      expect(alertPushes.some((p) => p.endpoint.includes('/sub/driver-1'))).toBe(false);
+
+      const smsToOriginalDriver = sentSms.filter(
+        (s) => s.recipient === '94771110001' && s.message.includes(alert.id),
+      );
+      expect(smsToOriginalDriver).toEqual([]);
+      const smsToSubDriver = sentSms.filter(
+        (s) => s.recipient === '94772220002' && s.message.includes(alert.id),
+      );
+      expect(smsToSubDriver).toHaveLength(1);
+    }
+
+    // Substitute driver sees both missed-window alarms; original driver does not
+    const subAlertsRes = await app.inject({
+      method: 'GET',
+      url: `/api/alerts?tripId=${TRIP_ID}`,
+      headers: { 'x-actor-id': 'driver-sub-1' },
+    });
+    const subMissedIds = (subAlertsRes.json().alerts as CustodyAlert[])
+      .filter((a) => a.kind === 'missed_window')
+      .map((a) => a.id);
+    expect(subMissedIds).toEqual(expect.arrayContaining([h1Alert.id, h3Alert.id]));
+
+    const origAlertsRes = await app.inject({
+      method: 'GET',
+      url: `/api/alerts?tripId=${TRIP_ID}`,
+      headers: { 'x-actor-id': 'driver-1' },
+    });
+    const origMissedIds = (origAlertsRes.json().alerts as CustodyAlert[])
+      .filter((a) => a.kind === 'missed_window')
+      .map((a) => a.id);
+    expect(origMissedIds).toEqual([]);
 
     await app.close();
   });
