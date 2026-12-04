@@ -13,6 +13,7 @@ import type {
   SealOutcome,
   SignedDayManifest,
   StopEvidence,
+  TripDayEvidence,
 } from '@proofpath/protocol';
 
 // ============================================================================
@@ -274,7 +275,7 @@ export interface SmsOtpChallengeRecord {
   receiptHash?: string | undefined;
 }
 
-/** Persisted coordinator-signed day manifest exported for the Cardano relayer. */
+/** Persisted coordinator-signed day manifest and per-trip evidence exported for the Cardano relayer. */
 export interface StoredDayManifest {
   vanId: string;
   dayStart: number;
@@ -282,6 +283,7 @@ export interface StoredDayManifest {
   issuedAt: number;
   manifestDigest: string;
   signed: SignedDayManifest;
+  evidence: TripDayEvidence[];
   createdAt: string;
 }
 

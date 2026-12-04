@@ -942,8 +942,8 @@ export class ReplayService {
       };
     }
 
-    if (commitRes.error === 'stale_plan_version') {
-      const reviewCaseIds = this.openStopConflictCases(trip, verdict.receipt, evidence, 'stale_plan_version', syncNow);
+    if (commitRes.error === 'stale_plan_version' || commitRes.error === 'invalid_parent_stage') {
+      const reviewCaseIds = this.openStopConflictCases(trip, verdict.receipt, evidence, commitRes.error, syncNow);
       return {
         clientItemId,
         kind: 'stop',
@@ -969,6 +969,48 @@ export class ReplayService {
     };
   }
 
+  private openConflictCases(params: {
+    trip: Trip;
+    receipt: string;
+    phase: 'H1' | 'H4';
+    eventLabel: string;
+    planVersion: number;
+    children: readonly { childRef: string; priorReceipt: string | null }[];
+    giverKey: string;
+    giverActorId: string | null;
+    receiverKey: string;
+    receiverActorId: string | null;
+    reason: string;
+    nowMs: number;
+  }): string[] {
+    const nowIso = new Date(params.nowMs).toISOString();
+    const ids: string[] = [];
+
+    for (const link of params.children) {
+      const rider = params.trip.riders.find((r) => r.saltedRef === link.childRef);
+      if (!rider) continue;
+      const opened = this.store.openSafeguardingCase({
+        tripId: params.trip.id,
+        schoolId: rider.schoolId,
+        riderId: rider.id,
+        childRef: rider.saltedRef,
+        phase: params.phase,
+        kind: 'parent_conflict',
+        batchReceipt: params.receipt,
+        giverKey: params.giverKey,
+        giverActorId: params.giverActorId,
+        receiverKey: params.receiverKey,
+        receiverActorId: params.receiverActorId,
+        ...(link.priorReceipt !== null ? { claimedParentReceipt: link.priorReceipt } : {}),
+        currentRiderReceipt: rider.lastReceiptHash,
+        summary: `Offline ${params.eventLabel} rejected (${params.reason}) for ${rider.id}: plan v${params.planVersion} vs live v${rider.planVersion}`,
+        createdAt: nowIso,
+      });
+      ids.push(opened.id);
+    }
+    return ids;
+  }
+
   private openStopConflictCases(
     trip: Trip,
     receipt: string,
@@ -976,35 +1018,45 @@ export class ReplayService {
     reason: string,
     nowMs: number,
   ): string[] {
-    const nowIso = new Date(nowMs).toISOString();
-    const giverActorId = this.store.lookupRegistryHolder(evidence.ret.giverKey, evidence.offer.giverRole);
-    const receiverActorId = this.store.lookupRegistryHolder(evidence.offer.receiverKey, evidence.offer.receiverRole);
     const phase: 'H1' | 'H4' = evidence.offer.event === 'H1' || evidence.offer.event === 'direct_dropoff' ? 'H1' : 'H4';
-    const ids: string[] = [];
+    return this.openConflictCases({
+      trip,
+      receipt,
+      phase,
+      eventLabel: evidence.offer.event,
+      planVersion: evidence.offer.planVersion,
+      children: evidence.offer.children,
+      giverKey: evidence.ret.giverKey,
+      giverActorId: this.store.lookupRegistryHolder(evidence.ret.giverKey, evidence.offer.giverRole),
+      receiverKey: evidence.offer.receiverKey,
+      receiverActorId: this.store.lookupRegistryHolder(evidence.offer.receiverKey, evidence.offer.receiverRole),
+      reason,
+      nowMs,
+    });
+  }
 
-    for (const link of evidence.offer.children) {
-      const rider = trip.riders.find((r) => r.saltedRef === link.childRef);
-      if (!rider) continue;
-      const opened = this.store.openSafeguardingCase({
-        tripId: trip.id,
-        schoolId: rider.schoolId,
-        riderId: rider.id,
-        childRef: rider.saltedRef,
-        phase,
-        kind: 'parent_conflict',
-        batchReceipt: receipt,
-        giverKey: evidence.ret.giverKey,
-        giverActorId,
-        receiverKey: evidence.offer.receiverKey,
-        receiverActorId,
-        ...(link.priorReceipt !== null ? { claimedParentReceipt: link.priorReceipt } : {}),
-        currentRiderReceipt: rider.lastReceiptHash,
-        summary: `Offline ${evidence.offer.event} rejected (${reason}) for ${rider.id}: plan v${evidence.offer.planVersion} vs live v${rider.planVersion}`,
-        createdAt: nowIso,
-      });
-      ids.push(opened.id);
-    }
-    return ids;
+  private openReleaseConflictCases(
+    trip: Trip,
+    receipt: string,
+    statement: ReleaseStatement,
+    reason: string,
+    nowMs: number,
+  ): string[] {
+    const driverActorId = this.store.lookupRegistryHolder(statement.driverKey, 'driver');
+    return this.openConflictCases({
+      trip,
+      receipt,
+      phase: 'H4',
+      eventLabel: 'self_release',
+      planVersion: statement.planVersion,
+      children: statement.children,
+      giverKey: statement.driverKey,
+      giverActorId: driverActorId,
+      receiverKey: statement.driverKey,
+      receiverActorId: null,
+      reason,
+      nowMs,
+    });
   }
 
   private processOfflineGateItem(
@@ -1283,15 +1335,34 @@ export class ReplayService {
       }
     }
 
+    const releaseConflictErrors = new Set([
+      'parent_receipt_mismatch',
+      'stale_plan_version',
+      'holder_mismatch',
+      'invalid_parent_stage',
+      'self_release_not_authorized',
+    ]);
+    const isConflict = releaseConflictErrors.has(commitRes.error);
+    const reviewCaseIds = isConflict
+      ? this.openReleaseConflictCases(
+          this.store.readState().trips.find((t) => t.id === trip.id) ?? trip,
+          verdict.receipt,
+          statement,
+          commitRes.error,
+          syncNow,
+        )
+      : [];
+
     return {
       clientItemId,
       kind: 'release',
       status: 'rejected',
+      receipt: verdict.receipt,
       error: commitRes.error,
       message: commitRes.message,
-      flaggedForReview: commitRes.error === 'parent_receipt_mismatch' || commitRes.error === 'stale_plan_version',
+      flaggedForReview: isConflict,
       clockFlags,
-      reviewCaseIds: [],
+      reviewCaseIds,
     };
   }
 
@@ -1327,10 +1398,10 @@ export class ReplayService {
 
           if (allParentsMatch) {
             const commitRes = this.store.commitStopHandover(pending.evidence, { allowOfflineWindow: true });
+            this.store.transact((state) => {
+              state.pendingStopParents = (state.pendingStopParents ?? []).filter((p) => p.id !== pending.id);
+            });
             if (commitRes.ok) {
-              this.store.transact((state) => {
-                state.pendingStopParents = (state.pendingStopParents ?? []).filter((p) => p.id !== pending.id);
-              });
               promoted.push({
                 pendingId: pending.id,
                 kind: 'stop',
@@ -1338,13 +1409,12 @@ export class ReplayService {
                 event: commitRes.event,
                 riderIds: commitRes.updatedRiders.map((r) => r.riderId),
               });
-              progress = true;
-              break;
             } else {
-              // Exact parent committed, but stale plan or wrong holder blocked promotion -> send to review
-              const now = this.store.now();
-              this.openStopConflictCases(trip, pending.id, pending.evidence, commitRes.error, now);
+              // Exact parent committed, but stale plan or wrong holder blocked promotion -> send to review once
+              this.openStopConflictCases(trip, pending.id, pending.evidence, commitRes.error, this.store.now());
             }
+            progress = true;
+            break;
           }
         }
 
@@ -1364,10 +1434,10 @@ export class ReplayService {
               driverSignature: pending.driverSignature,
               allowOfflineWindow: true,
             });
+            this.store.transact((state) => {
+              state.pendingReleaseParents = (state.pendingReleaseParents ?? []).filter((p) => p.id !== pending.id);
+            });
             if (commitRes.ok) {
-              this.store.transact((state) => {
-                state.pendingReleaseParents = (state.pendingReleaseParents ?? []).filter((p) => p.id !== pending.id);
-              });
               promoted.push({
                 pendingId: pending.id,
                 kind: 'release',
@@ -1375,9 +1445,11 @@ export class ReplayService {
                 event: 'self_release',
                 riderIds: commitRes.updatedRiders.map((r) => r.riderId),
               });
-              progress = true;
-              break;
+            } else {
+              this.openReleaseConflictCases(trip, pending.id, pending.statement, commitRes.error, this.store.now());
             }
+            progress = true;
+            break;
           }
         }
       }

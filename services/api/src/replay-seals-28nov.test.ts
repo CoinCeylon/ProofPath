@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildTripSeal,
   checkCollectorBinding,
   checkDayManifest,
   collectorBindingDigest,
@@ -30,6 +31,7 @@ import {
   type StopEvidence,
   type StopOffer,
   type StopReturn,
+  type TripDayEvidence,
 } from '@proofpath/protocol';
 import { createDefaultSmsDispatcher } from './alerts.js';
 import { buildApp } from './app.js';
@@ -37,6 +39,7 @@ import { loadStagingConfig } from './config.js';
 import type { CoordinatorPassProofPort, PickupSpendRequest, VerifiedPassProofView } from './passes.js';
 import type { SyncOfflineQueueResult } from './replay.js';
 import type { TripSealAuditView } from './seals.js';
+import { loadRegistryDataset } from './seed.js';
 import {
   signBulkScheduleEdit,
   signInviteClaim,
@@ -1905,8 +1908,24 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
     });
     expect(manifestRes.statusCode).toBe(201);
     const signedManifest = manifestRes.json().signed as SignedDayManifest;
+    const exportedEvidence = manifestRes.json().evidence as TripDayEvidence[];
+    expect(exportedEvidence.length).toBe(signedManifest.manifest.trips.length);
+    expect(exportedEvidence[0]!.trip.tripRef).toBe(signedManifest.manifest.trips[0]!.tripRef);
+    expect(exportedEvidence[0]!.batches.length).toBe(4);
+    expect(exportedEvidence[0]!.openCases).toBe(0);
 
-    // Validate directly against Janitha's protocol validator!
+    // Day-export alias also serves both signed manifest and TripDayEvidence[]
+    const dayExportRes = await app.inject({
+      method: 'GET',
+      url: '/api/vans/van-1/day-export',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(dayExportRes.statusCode).toBe(200);
+    expect((dayExportRes.json().evidence as TripDayEvidence[])[0]!.trip.tripRef).toBe(
+      signedManifest.manifest.trips[0]!.tripRef,
+    );
+
+    // Validate directly against Janitha's protocol manifest & seal builder (same contract as relayer's prepareVanSeal)
     expect(
       checkDayManifest(signedManifest, {
         coordinatorKey: keyFixture.coordinator.publicKeyHex,
@@ -1914,6 +1933,13 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
       }),
     ).toEqual([]);
     expect(signedManifest.manifest.trips[0]!.planEditsRoot).toBe(planEditsRoot([]));
+
+    const regDataset = loadRegistryDataset(resolve(fixturesDir, 'registry.json'));
+    const rebuiltSeal = buildTripSeal(
+      { ...exportedEvidence[0]!, trip: signedManifest.manifest.trips[0]! },
+      { dayStart: signedManifest.manifest.dayStart, cutoff: signedManifest.manifest.cutoff, registry: regDataset.registry },
+    );
+    expect(rebuiltSeal.datum.outcome).toBe('Complete');
 
     // Guardian cannot read full van manifest (403)
     const g1ManifestRes = await app.inject({
@@ -2175,6 +2201,225 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
     expect(discSeal.missingRequired.missingStops).toBe(0);
     expect(discSeal.mismatches.mismatchedBatchIds).toContain('h2-b-mismatch');
     expect(discSeal.mismatches.openCaseCount).toBeGreaterThan(0);
+
+    await app.close();
+  });
+
+  it('opens safeguarding cases when /api/sync receives stale plan versions (stop + release) and seals exported TripDayEvidence as Discrepancy', async () => {
+    let now = BASE_TIME + 10_000;
+    const app = buildApp({
+      clock: () => now,
+      watchdogIntervalMs: false,
+      fixturesPath: resolve(fixturesDir, 'seed.json'),
+      registryFixturePath: resolve(fixturesDir, 'registry.json'),
+    });
+
+    const d1 = actorKey('driver-1');
+    const g2 = actorKey('guardian-2');
+    const gateA = actorKey('gate-a');
+    const gateB = actorKey('gate-b');
+
+    // Mark school-a absent (v1 -> v2) and complete clean v1 flow (H1 -> H2 -> H3 -> H4) for school-b
+    const absA = {
+      tripId: TRIP_ID,
+      schoolId: 'school-a',
+      changeKind: 'confirmed_absence' as const,
+      entries: [
+        { riderId: 'child-1', expectedVersion: 1 },
+        { riderId: 'child-2', expectedVersion: 1 },
+      ],
+      note: 'School-A closed',
+      signedByActorId: 'gate-a',
+      signedAt: now,
+    };
+    await app.inject({
+      method: 'POST',
+      url: `/api/trips/${TRIP_ID}/schedules/bulk`,
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: { ...absA, signerPublicKeyHex: gateA.publicKeyHex, signatureHex: signBulkScheduleEdit(absA, gateA.secretKey) },
+    });
+
+    const h1b = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-2',
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g2.secretKey,
+      giverPublicKey: g2.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [
+        { childRef: childRefOf('child-3'), priorReceipt: null },
+        { childRef: childRefOf('child-4'), priorReceipt: null },
+      ],
+      issuedAt: BASE_TIME,
+      capturedAt: BASE_TIME + 2_000,
+      nonceByte: 0x81,
+    });
+    const h1R = (
+      await app.inject({ method: 'POST', url: '/api/handovers', headers: { 'x-actor-id': 'driver-1' }, payload: h1b })
+    ).json().receipt as string;
+
+    const h2b = makeGateEvidence({
+      schoolId: 'school-b',
+      phase: 'H2',
+      batchId: 'h2-b-stale-test',
+      roster: SCHOOL_B_ROSTER,
+      receiverObserved: SCHOOL_B_ROSTER,
+      giverObserved: SCHOOL_B_ROSTER,
+      parents: [
+        { childRef: childRefOf('child-3'), parentReceipt: h1R },
+        { childRef: childRefOf('child-4'), parentReceipt: h1R },
+      ],
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: gateB.secretKey,
+      receiverPublicKey: gateB.publicKeyHex,
+      issuedAt: BASE_TIME + 3_000,
+      capturedAt: BASE_TIME + 5_000,
+      nonceByte: 0x82,
+    });
+    const h2Res = (
+      await app.inject({ method: 'POST', url: '/api/gate-claims', headers: { 'x-actor-id': 'gate-b' }, payload: h2b })
+    ).json();
+
+    const h3b = makeGateEvidence({
+      schoolId: 'school-b',
+      phase: 'H3',
+      batchId: 'h3-b-stale-test',
+      roster: SCHOOL_B_ROSTER,
+      receiverObserved: SCHOOL_B_ROSTER,
+      giverObserved: SCHOOL_B_ROSTER,
+      parents: [
+        { childRef: childRefOf('child-3'), parentReceipt: h2Res.riderReceipts['child-3'] },
+        { childRef: childRefOf('child-4'), parentReceipt: h2Res.riderReceipts['child-4'] },
+      ],
+      giverSecretKey: gateB.secretKey,
+      giverPublicKey: gateB.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      issuedAt: BASE_TIME + 4_000,
+      capturedAt: BASE_TIME + 6_000,
+      nonceByte: 0x83,
+    });
+    const h3Res = (
+      await app.inject({ method: 'POST', url: '/api/gate-claims', headers: { 'x-actor-id': 'driver-1' }, payload: h3b })
+    ).json();
+
+    const h4b = makeStopEvidence({
+      event: 'H4',
+      stopId: 'stop-2',
+      giverRole: 'driver',
+      receiverRole: 'guardian',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: g2.secretKey,
+      receiverPublicKey: g2.publicKeyHex,
+      children: [
+        { childRef: childRefOf('child-3'), priorReceipt: h3Res.riderReceipts['child-3'] },
+        { childRef: childRefOf('child-4'), priorReceipt: h3Res.riderReceipts['child-4'] },
+      ],
+      issuedAt: BASE_TIME + 5_000,
+      capturedAt: BASE_TIME + 7_000,
+      nonceByte: 0x84,
+    });
+    expect(
+      (await app.inject({ method: 'POST', url: '/api/handovers', headers: { 'x-actor-id': 'driver-1' }, payload: h4b })).statusCode,
+    ).toBe(200);
+
+    // Gate-B bumps child-4 plan v1 -> v2 (stale plan for any v1 offline item)
+    const bumpEdit = {
+      tripId: TRIP_ID,
+      riderIds: ['child-4'],
+      expectedVersion: 1,
+      changeKind: 'schedule_edit' as const,
+      note: 'Late club schedule change',
+      signedByActorId: 'gate-b',
+      signedAt: now,
+    };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/trips/${TRIP_ID}/plans`,
+          headers: { 'x-actor-id': 'gate-b' },
+          payload: {
+            ...bumpEdit,
+            signerPublicKeyHex: gateB.publicKeyHex,
+            signatureHex: signPlanEdit(bumpEdit, gateB.secretKey),
+          },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // Stale offline stop + stale offline self-release submitted to /api/sync MUST open safeguarding cases
+    const staleH1 = makeStopEvidence({
+      event: 'H1',
+      stopId: 'stop-2',
+      planVersion: 1,
+      giverRole: 'guardian',
+      receiverRole: 'driver',
+      giverSecretKey: g2.secretKey,
+      giverPublicKey: g2.publicKeyHex,
+      receiverSecretKey: d1.secretKey,
+      receiverPublicKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-4'), priorReceipt: null }],
+      issuedAt: BASE_TIME + 6_000,
+      capturedAt: BASE_TIME + 8_000,
+      nonceByte: 0x85,
+    });
+    const staleRelease: ReleaseStatement = {
+      tripId: TRIP_ID,
+      stopId: 'stop-2',
+      planVersion: 1,
+      driverKey: d1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-4'), priorReceipt: h3Res.riderReceipts['child-4'] }],
+      capturedAt: BASE_TIME + 6_500,
+    };
+    const syncRes = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        items: [
+          { clientItemId: 'stale-stop', kind: 'stop', evidence: staleH1 },
+          {
+            clientItemId: 'stale-rel',
+            kind: 'release',
+            statement: staleRelease,
+            driverSignature: signRelease(staleRelease, d1.secretKey),
+          },
+        ],
+      },
+    });
+    const syncBody = syncRes.json() as SyncOfflineQueueResult;
+    expect(syncBody.flaggedForReview).toBe(true);
+    expect(syncBody.results[0]!.error).toBe('stale_plan_version');
+    expect(syncBody.results[0]!.reviewCaseIds.length).toBe(1);
+    expect(syncBody.results[1]!.error).toBe('stale_plan_version');
+    expect(syncBody.results[1]!.reviewCaseIds.length).toBe(1);
+
+    // Export manifest + TripDayEvidence after cutoff -> openCases > 0 turns seal into Discrepancy!
+    const cutoff = BASE_TIME + 120_000;
+    now = cutoff + 2_000;
+    const exportRes = await app.inject({
+      method: 'POST',
+      url: '/api/vans/van-1/day-export',
+      headers: { 'x-actor-id': 'reviewer-1' },
+      payload: { dayStart: DAY_START, cutoff },
+    });
+    expect(exportRes.statusCode).toBe(201);
+    const signed = exportRes.json().signed as SignedDayManifest;
+    const evidence = exportRes.json().evidence as TripDayEvidence[];
+    expect(evidence[0]!.openCases).toBe(2);
+
+    const regDataset = loadRegistryDataset(resolve(fixturesDir, 'registry.json'));
+    const sealed = buildTripSeal(
+      { ...evidence[0]!, trip: signed.manifest.trips[0]! },
+      { dayStart: signed.manifest.dayStart, cutoff: signed.manifest.cutoff, registry: regDataset.registry },
+    );
+    expect(sealed.datum.outcome).toBe('Discrepancy');
+    expect(sealed.datum.faults).toEqual(['mismatch']);
 
     await app.close();
   });

@@ -407,7 +407,7 @@ export class TripStore {
     return this.clock();
   }
 
-private ensureCollections(s: StoreState): StoreState {
+  private ensureCollections(s: StoreState): StoreState {
     s.registry ??= structuredClone(DEFAULT_REGISTRY);
     s.registryHolders ??= {};
     s.registryHistory ??= [];
@@ -1954,7 +1954,10 @@ private ensureCollections(s: StoreState): StoreState {
           receiverObservedRoot: offer.observedRoot,
           claimedParentReceipt: claimedParent,
           currentRiderReceipt: rider.lastReceiptHash,
-          summary: `Parent receipt conflict at ${scope.phase} (${scope.schoolId}) for ${rider.id}: claimed ${claimedParent.slice(0, 12)}… vs current ${(rider.lastReceiptHash ?? 'none').slice(0, 12)}…`,
+          summary:
+            rider.planVersion !== scope.planVersion
+              ? `Stale plan at ${scope.phase} (${scope.schoolId}) for ${rider.id}: batch signed v${scope.planVersion} vs live v${rider.planVersion}`
+              : `Parent receipt conflict at ${scope.phase} (${scope.schoolId}) for ${rider.id}: claimed ${claimedParent.slice(0, 12)}… vs current ${(rider.lastReceiptHash ?? 'none').slice(0, 12)}…`,
           createdAt: nowIso,
         });
         createdCaseIds.push(conflictCase.id);

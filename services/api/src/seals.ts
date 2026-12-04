@@ -512,14 +512,75 @@ export class SealService {
     return { dayStart, cutoff };
   }
 
+  private buildTripDayEvidence(
+    state: StoreState,
+    trip: Trip,
+    manifestTripOverride?: ManifestTrip,
+  ): TripDayEvidence {
+    const manifestTrip = manifestTripOverride ?? this.buildManifestTrip(state, trip);
+    const tripGateClaims = (state.gateClaims ?? []).filter((g) => g.tripId === trip.id);
+    const batches: SealBatchInput[] = tripGateClaims.map((g) => ({
+      offer: g.evidence.offer,
+      receiverSignature: g.evidence.receiverSignature,
+      giver: {
+        ret: g.evidence.ret,
+        signature: g.evidence.giverSignature,
+      },
+    }));
+
+    const committedStops: StopStage[] = [];
+    for (const s of state.stopEvents ?? []) {
+      if (s.tripId !== trip.id) continue;
+      if (s.event === 'H2' || s.event === 'H3') continue;
+      for (const child of s.evidence.offer.children) {
+        committedStops.push({ childRef: child.childRef, kind: s.event });
+      }
+    }
+    for (const rel of state.releaseEvents ?? []) {
+      if (rel.tripId !== trip.id) continue;
+      for (const child of rel.statement.children) {
+        committedStops.push({ childRef: child.childRef, kind: 'self_release' });
+      }
+    }
+
+    const openMismatchCases = (state.cases ?? []).filter(
+      (c) =>
+        c.tripId === trip.id &&
+        c.status === 'open' &&
+        (c.kind === 'gate_mismatch' ||
+          c.kind === 'parent_conflict' ||
+          c.kind === 'claim_dispute' ||
+          c.kind === 'clock_skew'),
+    );
+
+    const scopedEntries = this.collectScopedReceipts(state, trip);
+    const allReceipts = [...new Set(scopedEntries.map((e) => e.receiptHash))];
+
+    return {
+      trip: manifestTrip,
+      batches,
+      committedStops,
+      openCases: openMismatchCases.length,
+      receipts: allReceipts,
+    };
+  }
+
   /**
    * Builds, signs, verifies (via `@proofpath/protocol`'s `checkDayManifest`), and persists
-   * a coordinator-signed Day Manifest for one van so the Cardano relayer can seal the trip day.
+   * a coordinator-signed Day Manifest plus per-trip `TripDayEvidence[]` for one van after the cutoff.
    */
   exportDayManifest(
     caller: Actor,
     input: ExportManifestInput,
-  ): { ok: true; record: StoredDayManifest; manifest: DayManifest; signed: SignedDayManifest } | StoreErrorResult {
+  ):
+    | {
+        ok: true;
+        record: StoredDayManifest;
+        manifest: DayManifest;
+        signed: SignedDayManifest;
+        evidence: TripDayEvidence[];
+      }
+    | StoreErrorResult {
     if (caller.role !== 'reviewer' && caller.role !== 'driver') {
       return {
         ok: false,
@@ -612,6 +673,9 @@ export class SealService {
     }
 
     const digest = dayManifestDigest(manifest);
+    const evidence = vanTrips.map((trip, idx) =>
+      this.buildTripDayEvidence(snap, trip, manifestTrips[idx]!),
+    );
     const nowIso = new Date(now).toISOString();
     const record: StoredDayManifest = {
       vanId: input.vanId,
@@ -620,6 +684,7 @@ export class SealService {
       issuedAt: now,
       manifestDigest: digest,
       signed,
+      evidence,
       createdAt: nowIso,
     };
 
@@ -633,13 +698,13 @@ export class SealService {
       }
     });
 
-    return { ok: true, record: structuredClone(record), manifest, signed };
+    return { ok: true, record: structuredClone(record), manifest, signed, evidence: structuredClone(evidence) };
   }
 
   getLatestDayManifest(
     caller: Actor,
     vanId: string,
-  ): { ok: true; record: StoredDayManifest } | StoreErrorResult {
+  ): { ok: true; record: StoredDayManifest; signed: SignedDayManifest; evidence: TripDayEvidence[] } | StoreErrorResult {
     const snap = this.store.readState();
     const vanTrips = snap.trips.filter((t) => t.vanId === vanId);
     if (caller.role === 'guardian' || caller.role === 'collector') {
@@ -670,7 +735,20 @@ export class SealService {
         message: `No exported day manifest found for van ${vanId}`,
       };
     }
-    return { ok: true, record: structuredClone(latest) };
+    const evidence =
+      latest.evidence ??
+      latest.signed.manifest.trips.map((mt) => {
+        const trip = snap.trips.find((t) => t.id === mt.tripId);
+        return trip
+          ? this.buildTripDayEvidence(snap, trip, mt)
+          : { trip: mt, batches: [], committedStops: [], openCases: 0, receipts: [] };
+      });
+    return {
+      ok: true,
+      record: structuredClone(latest),
+      signed: structuredClone(latest.signed),
+      evidence: structuredClone(evidence),
+    };
   }
 
   /**
@@ -715,34 +793,7 @@ export class SealService {
 
     const { dayStart, cutoff } = this.resolveDayWindow(snap, trip, storedManifest);
 
-    // Gather gate batches for buildTripSeal
     const tripGateClaims = (snap.gateClaims ?? []).filter((g) => g.tripId === trip.id);
-    const batches: SealBatchInput[] = tripGateClaims.map((g) => ({
-      offer: g.evidence.offer,
-      receiverSignature: g.evidence.receiverSignature,
-      giver: {
-        ret: g.evidence.ret,
-        signature: g.evidence.giverSignature,
-      },
-    }));
-
-    // Gather committed stop stages
-    const committedStops: StopStage[] = [];
-    for (const s of snap.stopEvents ?? []) {
-      if (s.tripId !== trip.id) continue;
-      if (s.event === 'H2' || s.event === 'H3') continue;
-      for (const child of s.evidence.offer.children) {
-        committedStops.push({ childRef: child.childRef, kind: s.event });
-      }
-    }
-    for (const rel of snap.releaseEvents ?? []) {
-      if (rel.tripId !== trip.id) continue;
-      for (const child of rel.statement.children) {
-        committedStops.push({ childRef: child.childRef, kind: 'self_release' });
-      }
-    }
-
-    // Count open mismatch / conflict / dispute / clock_skew cases
     const openMismatchCases = (snap.cases ?? []).filter(
       (c) =>
         c.tripId === trip.id &&
@@ -752,17 +803,9 @@ export class SealService {
           c.kind === 'claim_dispute' ||
           c.kind === 'clock_skew'),
     );
-
     const scopedEntries = this.collectScopedReceipts(snap, trip);
-    const allReceipts = [...new Set(scopedEntries.map((e) => e.receiptHash))];
-
-    const evidence: TripDayEvidence = {
-      trip: manifestTrip,
-      batches,
-      committedStops,
-      openCases: openMismatchCases.length,
-      receipts: allReceipts,
-    };
+    const evidence = this.buildTripDayEvidence(snap, trip, manifestTrip);
+    const allReceipts = evidence.receipts;
 
     const built = buildTripSeal(evidence, {
       dayStart,
