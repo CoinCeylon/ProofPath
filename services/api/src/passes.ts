@@ -28,6 +28,7 @@ import type {
   Rider,
   StoreErrorResult,
   StoreState,
+  Trip,
   TripStore,
 } from './store.js';
 
@@ -707,7 +708,7 @@ export class PassService {
       return { ok: false, statusCode: 404, error: 'pass_not_found', message: `Pass not found: ${passId}` };
     }
     const trip = snap.trips.find((t) => t.id === pass.tripId);
-    const allowed = this.canActorViewPass(actor, pass, trip?.driverId, trip?.riders ?? []);
+    const allowed = this.canActorViewPass(actor, pass, trip);
     if (!allowed) {
       return { ok: false, statusCode: 403, error: 'forbidden', message: 'Actor is not scoped to view this pass' };
     }
@@ -737,7 +738,7 @@ export class PassService {
     if (!trip) return [];
     const usedTags = snap.usedPassTags ?? [];
     return (snap.collectorPasses ?? [])
-      .filter((p) => p.tripId === tripId && this.canActorViewPass(actor, p, trip.driverId, trip.riders))
+      .filter((p) => p.tripId === tripId && this.canActorViewPass(actor, p, trip))
       .map((p) => {
         const proofView = this.readProofView(p);
         const liveStatus = this.computeLivePassStatus(p, trip.riders, usedTags, proofView);
@@ -753,14 +754,14 @@ export class PassService {
   private canActorViewPass(
     actor: Actor,
     pass: CollectorPassRecord,
-    tripDriverId: string | undefined,
-    tripRiders: Rider[],
+    trip: Trip | undefined,
   ): boolean {
     if (actor.role === 'reviewer') return true;
     if (actor.role === 'guardian') return pass.guardianActorId === actor.id;
     if (actor.role === 'collector') return pass.collectorActorId === actor.id;
-    if (actor.role === 'driver') return tripDriverId === actor.id;
+    if (actor.role === 'driver') return trip !== undefined && this.store.isTripDriver(trip, actor.id);
     if (actor.role === 'gate_staff') {
+      const tripRiders = trip?.riders ?? [];
       return Boolean(
         actor.schoolId &&
           pass.riderIds.some((rId) => tripRiders.find((r) => r.id === rId)?.schoolId === actor.schoolId),

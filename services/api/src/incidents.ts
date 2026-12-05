@@ -1,10 +1,15 @@
-import { checkKey, type Holder, type Phase } from '@proofpath/protocol';
+import { checkKey, PHASES, type Holder, type Phase } from '@proofpath/protocol';
 import { closeAlertsForResolvedCase, type AlertService } from './alerts.js';
 import { revokePassKeys } from './passes.js';
 import {
+  bulkScheduleEditDigest,
+  planEditDigest,
+  verifyBulkScheduleEdit,
   verifyCaseResolution,
   verifyPlanEdit,
   verifyRouteClose,
+  type BulkScheduleEditPayload,
+  type BulkScheduleEntry,
   type CaseResolutionPayload,
   type PlanEditPayload,
   type RouteClosePayload,
@@ -28,6 +33,22 @@ export interface SignedPlanEditRequest {
   collectorActorId?: string | undefined;
   collectorKeyHex?: string | undefined;
   note?: string | undefined;
+  signedByActorId: string;
+  signerPublicKeyHex: string;
+  signedAt: number;
+  signatureHex: string;
+}
+
+export interface BulkScheduleEditRequest {
+  tripId: string;
+  schoolId: string;
+  changeKind: 'schedule_edit' | 'confirmed_absence';
+  entries: BulkScheduleEntry[];
+  note: string;
+  /** Optional updated expected stages for schedule_edit (e.g. half-day / early dismissal). */
+  expectedStages?: Phase[] | undefined;
+  /** Optional updated school watchdog deadlines matching the schedule change. */
+  watchdogWindows?: { phase: Phase; deadlineAtMs: number; nextContactPhone?: string | undefined }[] | undefined;
   signedByActorId: string;
   signerPublicKeyHex: string;
   signedAt: number;
@@ -215,6 +236,18 @@ export class IncidentService {
         return { ok: false, statusCode: 409, error: 'trip_closed', message: `Trip ${trip.id} is already closed` };
       }
 
+      if (input.collectorActorId !== undefined) {
+        const existingActor = state.actors.find((a) => a.id === input.collectorActorId);
+        if (existingActor && existingActor.role !== 'collector') {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'invalid_collector_actor',
+            message: `Actor ${input.collectorActorId} is registered as ${existingActor.role}, not a collector`,
+          };
+        }
+      }
+
       const riders: Rider[] = [];
       for (const rId of input.riderIds) {
         const r = trip.riders.find((x) => x.id === rId);
@@ -331,6 +364,7 @@ export class IncidentService {
         fromVersion: input.expectedVersion,
         toVersion: newVersion,
         changeKind: input.changeKind,
+        digest: planEditDigest(payload),
         ...(input.stopId !== undefined ? { stopId: input.stopId } : {}),
         ...(input.collectorActorId !== undefined ? { collectorActorId: input.collectorActorId } : {}),
         ...(input.collectorKeyHex !== undefined ? { collectorKeyHex: input.collectorKeyHex } : {}),
@@ -352,6 +386,345 @@ export class IncidentService {
     });
   }
 
+  /**
+   * School-signed bulk schedule update (e.g. early dismissal, sports day, school-wide schedule edit).
+   * Atomically increments each listed rider's `planVersion` (supporting mixed starting versions),
+   * clears superseded collector authorisations & revokes stale pass keys, updates optional watchdog
+   * deadlines for that school, and appends a signed `PlanEditRecord` bound into the Day Manifest.
+   */
+  applyBulkScheduleEdit(
+    caller: Actor,
+    input: BulkScheduleEditRequest,
+  ):
+    | {
+        ok: true;
+        edit: PlanEditRecord;
+        updatedRiders: Rider[];
+        revokedPassIds: string[];
+      }
+    | StoreErrorResult {
+    if (caller.id !== input.signedByActorId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'signer_mismatch',
+        message: 'Caller actor ID must match signedByActorId',
+      };
+    }
+
+    if (caller.role !== 'gate_staff' && caller.role !== 'reviewer') {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'unauthorized_plan_edit',
+        message: 'Only school gate staff or reviewers may sign bulk schedule edits',
+      };
+    }
+
+    if (caller.role === 'gate_staff' && caller.schoolId !== input.schoolId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'school_scope_mismatch',
+        message: `Gate staff ${caller.id} cannot issue bulk schedules for school ${input.schoolId}`,
+      };
+    }
+
+    if (!Array.isArray(input.entries) || input.entries.length === 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'malformed_request',
+        message: 'entries must be a non-empty array of { riderId, expectedVersion }',
+      };
+    }
+
+    if (!input.note || input.note.trim().length === 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'malformed_request',
+        message: 'note explaining the schedule update is required',
+      };
+    }
+
+    if (input.changeKind !== 'schedule_edit' && input.changeKind !== 'confirmed_absence') {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'malformed_request',
+        message: 'Bulk schedule changeKind must be "schedule_edit" or "confirmed_absence"',
+      };
+    }
+
+    const seenRiders = new Set<string>();
+    for (const entry of input.entries) {
+      if (
+        typeof entry.riderId !== 'string' ||
+        entry.riderId.length === 0 ||
+        typeof entry.expectedVersion !== 'number' ||
+        !Number.isInteger(entry.expectedVersion) ||
+        entry.expectedVersion < 1
+      ) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'malformed_request',
+          message: 'Each bulk schedule entry requires valid riderId and integer expectedVersion >= 1',
+        };
+      }
+      if (seenRiders.has(entry.riderId)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'duplicate_rider',
+          message: `Duplicate riderId in bulk schedule entries: ${entry.riderId}`,
+        };
+      }
+      seenRiders.add(entry.riderId);
+    }
+
+    if (input.expectedStages !== undefined) {
+      if (
+        !Array.isArray(input.expectedStages) ||
+        input.expectedStages.some((s) => !(PHASES as readonly string[]).includes(s))
+      ) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'malformed_request',
+          message: 'expectedStages may only contain valid phases (H1, H2, H3, H4)',
+        };
+      }
+    }
+
+    if (input.watchdogWindows !== undefined) {
+      if (
+        !Array.isArray(input.watchdogWindows) ||
+        input.watchdogWindows.some(
+          (w) =>
+            !w ||
+            !(PHASES as readonly string[]).includes(w.phase) ||
+            typeof w.deadlineAtMs !== 'number' ||
+            !Number.isInteger(w.deadlineAtMs) ||
+            w.deadlineAtMs < 0 ||
+            w.deadlineAtMs > Number.MAX_SAFE_INTEGER ||
+            (w.nextContactPhone !== undefined &&
+              (typeof w.nextContactPhone !== 'string' || w.nextContactPhone.trim().length === 0)),
+        )
+      ) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'malformed_request',
+          message:
+            'watchdogWindows entries require valid phase (H1-H4), non-negative integer deadlineAtMs, and non-empty nextContactPhone when provided',
+        };
+      }
+    }
+
+    const now = this.store.now();
+    if (!this.store.isActiveActorKey(caller.id, caller.role, input.signerPublicKeyHex)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        error: 'signer_key_not_active',
+        message: `Public key is not an active enrolled ${caller.role} key for ${caller.id}`,
+      };
+    }
+
+    if (caller.role === 'gate_staff') {
+      const snap = this.store.readState();
+      if (snap.registry) {
+        const verdict = checkKey(snap.registry, {
+          publicKey: input.signerPublicKeyHex,
+          role: 'gate_staff',
+          schoolIds: [input.schoolId],
+          at: now,
+        });
+        if (!verdict.ok) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: verdict.error === 'wrong_school' ? 'school_scope_mismatch' : verdict.error,
+            message: `Gate staff credential rejected by registry: ${verdict.error}`,
+          };
+        }
+      }
+    }
+
+    const normalizedWatchdogs = input.watchdogWindows?.map((w) => ({
+      phase: w.phase,
+      deadlineAtMs: w.deadlineAtMs,
+      ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone.trim() } : {}),
+    }));
+
+    const payload: BulkScheduleEditPayload = {
+      tripId: input.tripId,
+      schoolId: input.schoolId,
+      changeKind: input.changeKind,
+      entries: input.entries,
+      ...(input.expectedStages !== undefined ? { expectedStages: [...input.expectedStages] } : {}),
+      ...(normalizedWatchdogs !== undefined ? { watchdogWindows: normalizedWatchdogs } : {}),
+      note: input.note.trim(),
+      signedByActorId: input.signedByActorId,
+      signedAt: input.signedAt,
+    };
+
+    if (!verifyBulkScheduleEdit(payload, input.signatureHex, input.signerPublicKeyHex)) {
+      return {
+        ok: false,
+        statusCode: 401,
+        error: 'invalid_signature',
+        message: 'Ed25519 signature verification failed for bulk schedule edit',
+      };
+    }
+
+    const nowIso = new Date(now).toISOString();
+    const res = this.store.transact<
+      { ok: true; edit: PlanEditRecord; updatedRiders: Rider[]; revokedPassIds: string[] } | StoreErrorResult
+    >((state) => {
+      const trip = state.trips.find((t) => t.id === input.tripId);
+      if (!trip) {
+        return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${input.tripId}` };
+      }
+      if (trip.status !== 'open') {
+        return { ok: false, statusCode: 409, error: 'trip_closed', message: `Trip ${trip.id} is already closed` };
+      }
+      if (!trip.schoolIds.includes(input.schoolId)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'school_not_on_trip',
+          message: `School ${input.schoolId} is not part of trip ${trip.id}`,
+        };
+      }
+
+      const targets: { rider: Rider; fromVersion: number }[] = [];
+      for (const entry of input.entries) {
+        const rider = trip.riders.find((r) => r.id === entry.riderId);
+        if (!rider) {
+          return { ok: false, statusCode: 404, error: 'rider_not_found', message: `Rider not found: ${entry.riderId}` };
+        }
+        if (rider.schoolId !== input.schoolId) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'school_scope_mismatch',
+            message: `Rider ${rider.id} belongs to ${rider.schoolId}, not ${input.schoolId}`,
+          };
+        }
+        if (rider.planVersion !== entry.expectedVersion) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'version_conflict',
+            message: `Expected plan v${entry.expectedVersion} for ${rider.id}, found v${rider.planVersion}`,
+          };
+        }
+        targets.push({ rider, fromVersion: entry.expectedVersion });
+      }
+
+      const riderVersionAfter = new Map<string, number>();
+      let minFrom = Infinity;
+      let maxTo = 0;
+
+      for (const { rider, fromVersion } of targets) {
+        const nextVersion = fromVersion + 1;
+        rider.planVersion = nextVersion;
+        rider.planChangeKind = input.changeKind;
+        delete rider.authorizedCollector;
+        delete rider.selfReleasePermission;
+        if (input.changeKind === 'confirmed_absence') {
+          rider.expectedStages = [];
+        } else if (input.expectedStages !== undefined) {
+          rider.expectedStages = (['H1', 'H2', 'H3', 'H4'] as const).filter((s) =>
+            input.expectedStages!.includes(s),
+          );
+        }
+        riderVersionAfter.set(rider.id, nextVersion);
+        if (fromVersion < minFrom) minFrom = fromVersion;
+        if (nextVersion > maxTo) maxTo = nextVersion;
+      }
+
+      // Mark older passes stale and revoke their pass-bound keys
+      const stalePassIds: string[] = [];
+      for (const pass of state.collectorPasses ?? []) {
+        if (
+          pass.tripId === trip.id &&
+          (pass.status === 'pending' || pass.status === 'ready') &&
+          pass.riderIds.some((id) => {
+            const nextVer = riderVersionAfter.get(id);
+            return nextVer !== undefined && pass.planVersion < nextVer;
+          })
+        ) {
+          pass.status = 'stale';
+          stalePassIds.push(pass.passId);
+        }
+      }
+      if (stalePassIds.length > 0) {
+        revokePassKeys(state, stalePassIds, nowIso);
+      }
+
+      if (input.watchdogWindows !== undefined) {
+        const kept = (state.watchdogWindows ??= []).filter(
+          (w) => !(w.tripId === trip.id && w.schoolId === input.schoolId),
+        );
+        const added = input.watchdogWindows.map((w, idx) => ({
+          id: `wd-${trip.id}-${input.schoolId}-${w.phase.toLowerCase()}-${idx + 1}`,
+          tripId: trip.id,
+          phase: w.phase,
+          schoolId: input.schoolId,
+          deadlineAtMs: w.deadlineAtMs,
+          ...(w.nextContactPhone !== undefined ? { nextContactPhone: w.nextContactPhone } : {}),
+          triggered: false,
+        }));
+        state.watchdogWindows = [...kept, ...added];
+      }
+
+      const planEdits = (state.planEdits ??= []);
+      const edit: PlanEditRecord = {
+        id: `plan-edit-${String(planEdits.length + 1).padStart(4, '0')}`,
+        tripId: trip.id,
+        riderIds: targets.map((t) => t.rider.id),
+        fromVersion: minFrom,
+        toVersion: maxTo,
+        changeKind: input.changeKind,
+        digest: bulkScheduleEditDigest(payload),
+        note: input.note.trim(),
+        signedByActorId: caller.id,
+        signerRole: caller.role,
+        signerPublicKeyHex: input.signerPublicKeyHex,
+        signatureHex: input.signatureHex,
+        signedAt: new Date(input.signedAt).toISOString(),
+        recordedAt: nowIso,
+      };
+      planEdits.push(edit);
+
+      return {
+        ok: true,
+        edit: structuredClone(edit),
+        updatedRiders: structuredClone(targets.map((t) => t.rider)),
+        revokedPassIds: stalePassIds,
+      };
+    });
+
+    if (res.ok) {
+      try {
+        this.alerts.notifyRoutineHandover({
+          tripId: input.tripId,
+          event: 'H3',
+          riderIds: res.updatedRiders.map((r) => r.id),
+          summary: `School ${input.schoolId} schedule update (${input.changeKind}): ${input.note.trim()}`,
+        });
+      } catch {
+        // Alert failure must never fail an already-committed schedule edit.
+      }
+    }
+
+    return res;
+  }
+
   /** Returns riders currently still held by the driver (end-of-route sweep preview). */
   getSweepStatus(tripId: string, actor: Actor): { ok: true; sweep: SweepStatus } | StoreErrorResult {
     const snap = this.store.readState();
@@ -359,7 +732,7 @@ export class IncidentService {
     if (!trip) {
       return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${tripId}` };
     }
-    if (actor.role === 'driver' && trip.driverId !== actor.id) {
+    if (actor.role === 'driver' && !this.store.isTripDriver(trip, actor.id)) {
       return { ok: false, statusCode: 403, error: 'forbidden', message: 'Driver is not assigned to this trip' };
     }
     if (actor.role === 'guardian' || actor.role === 'collector') {
@@ -430,7 +803,7 @@ export class IncidentService {
     if (!trip) {
       return { ok: false, statusCode: 404, error: 'trip_not_found', message: `Trip not found: ${input.tripId}` };
     }
-    if (trip.driverId !== caller.id) {
+    if (!this.store.isTripDriver(trip, caller.id)) {
       return { ok: false, statusCode: 403, error: 'forbidden', message: 'Driver is not assigned to this trip' };
     }
     if (trip.status === 'closed') {

@@ -2,13 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type {
   AppliedAction,
+  Attestation,
   EventKind,
   GateEvidence,
   Holder,
   Phase,
   Registry,
+  ReleaseStatement,
   Role,
+  SealOutcome,
+  SignedDayManifest,
   StopEvidence,
+  TripDayEvidence,
 } from '@proofpath/protocol';
 
 // ============================================================================
@@ -104,6 +109,8 @@ export interface Trip {
   vanId: string;
   vanLabel: string;
   driverId: string;
+  /** Credentialed substitute drivers who have taken over custody on this trip via driver_transfer. */
+  substituteDriverIds?: string[] | undefined;
   schoolIds: string[];
   salt: string;
   status: 'open' | 'closed';
@@ -130,7 +137,7 @@ export interface EnrolledDeviceKey {
   replacedByKeyHex?: string | undefined;
 }
 
-/** Append-only record of a verified two-witness stop handover (H1, H4, gate_pickup, etc.). */
+/** Append-only record of a verified stop handover (H1, H4, gate_pickup, direct_dropoff, driver_transfer, or sms_otp fallback). */
 export interface CommittedStopRecord {
   receipt: string;
   tripId: string;
@@ -139,8 +146,28 @@ export interface CommittedStopRecord {
   planVersion: number;
   givingActorId: string | null;
   receivingActorId: string | null;
+  attestation?: Attestation | undefined;
   committedAt: string;
   evidence: StopEvidence;
+  updatedRiders: {
+    riderId: string;
+    childRef: string;
+    currentHolder: Holder;
+    lastReceiptHash: string;
+  }[];
+}
+
+/** Append-only record of a driver-signed self-release executed under guardian-signed permission. */
+export interface CommittedReleaseRecord {
+  receipt: string;
+  tripId: string;
+  stopId: string;
+  planVersion: number;
+  driverActorId: string | null;
+  driverKeyHex: string;
+  committedAt: string;
+  statement: ReleaseStatement;
+  driverSignature: string;
   updatedRiders: {
     riderId: string;
     childRef: string;
@@ -184,9 +211,100 @@ export interface PendingGateParent {
   requiredParentReceipt: string;
   riderReceiptOnCommit: string;
   targetHolder: Holder;
+  givingActorId?: string | null | undefined;
   receivingActorId: string | null;
+  giverKey?: string | undefined;
+  receiverKey?: string | undefined;
+  giverObservedRoot?: string | undefined;
+  receiverObservedRoot?: string | undefined;
   planVersion: number;
   createdAt: string;
+}
+
+/** Offline-queued stop handover buffered until its required prior parent receipt(s) commit. */
+export interface PendingStopParent {
+  id: string;
+  tripId: string;
+  nonce: string;
+  event: EventKind;
+  stopId: string;
+  planVersion: number;
+  requiredParents: {
+    riderId: string;
+    childRef: string;
+    requiredParentReceipt: string;
+  }[];
+  evidence: StopEvidence;
+  createdAt: string;
+}
+
+/** Offline-queued self-release buffered until its required prior parent receipt(s) commit. */
+export interface PendingReleaseParent {
+  id: string;
+  tripId: string;
+  stopId: string;
+  planVersion: number;
+  requiredParents: {
+    riderId: string;
+    childRef: string;
+    requiredParentReceipt: string;
+  }[];
+  statement: ReleaseStatement;
+  driverSignature: string;
+  createdAt: string;
+}
+
+/** Single-use guardian OTP challenge for weak `sms_otp` stop handover fallback (stores SHA-256 hash only). */
+export interface SmsOtpChallengeRecord {
+  challengeId: string;
+  tripId: string;
+  event: 'H1' | 'H4';
+  stopId: string;
+  planVersion: number;
+  riderIds: string[];
+  driverActorId: string;
+  driverKeyHex: string;
+  guardianActorId: string;
+  otpHash: string;
+  attempts: number;
+  maxAttempts: number;
+  expiresAtMs: number;
+  used: boolean;
+  createdAt: string;
+  confirmedAt?: string | undefined;
+  receiptHash?: string | undefined;
+}
+
+/** Persisted coordinator-signed day manifest and per-trip evidence exported for the Cardano relayer. */
+export interface StoredDayManifest {
+  vanId: string;
+  dayStart: number;
+  cutoff: number;
+  issuedAt: number;
+  manifestDigest: string;
+  signed: SignedDayManifest;
+  evidence: TripDayEvidence[];
+  createdAt: string;
+}
+
+/** Recorded Cardano + Midnight end-of-day seal receipts for a trip. */
+export interface StoredTripSealRecord {
+  tripId: string;
+  vanId: string;
+  tripRef: string;
+  outcome: SealOutcome;
+  faults: ('missing_required' | 'mismatch')[];
+  receiptsRoot: string;
+  manifestDigest: string;
+  cardanoTxHash: string;
+  cardanoPolicyId?: string | undefined;
+  cardanoAddress?: string | undefined;
+  cardanoUnit?: string | undefined;
+  midnightContractAddress?: string | undefined;
+  midnightIssueTxIds: string[];
+  midnightSpendTxIds: string[];
+  recordedByActorId: string;
+  recordedAt: string;
 }
 
 /** Append-only reviewer-signed resolution attached to a safeguarding case (Invariant I6). */
@@ -222,6 +340,8 @@ export interface PlanEditRecord {
   signerRole: Role;
   signerPublicKeyHex: string;
   signatureHex: string;
+  /** Canonical BLAKE2b-256 digest of the signed plan edit payload, used in `planEditsRoot`. */
+  digest?: string | undefined;
   signedAt: string;
   recordedAt: string;
 }
@@ -270,7 +390,14 @@ export interface CustodyAlert {
   schoolIds: string[];
   riderIds: string[];
   tier: 1 | 2 | 3;
-  kind: 'routine_handover' | 'missed_window' | 'gate_mismatch' | 'parent_conflict' | 'sweep_failure';
+  kind:
+    | 'routine_handover'
+    | 'missed_window'
+    | 'gate_mismatch'
+    | 'parent_conflict'
+    | 'sweep_failure'
+    | 'substitute_driver'
+    | 'clock_skew';
   event?: EventKind | undefined;
   status: 'delivered' | 'open' | 'acknowledged' | 'escalated';
   dutyAlarm: boolean;
@@ -379,7 +506,7 @@ export interface CustodyCase {
   riderId: string | null;
   childRef: string | null;
   phase: EventKind;
-  kind: 'gate_mismatch' | 'parent_conflict' | 'claim_dispute' | 'sweep_blocked';
+  kind: 'gate_mismatch' | 'parent_conflict' | 'claim_dispute' | 'sweep_blocked' | 'clock_skew';
   status: 'open' | 'resolved';
   observedBy?: 'giver' | 'receiver' | 'both' | undefined;
   batchReceipt: string;
@@ -406,8 +533,14 @@ export interface StoreState {
   registryHistory?: AppliedAction[] | undefined;
   enrolledKeys?: EnrolledDeviceKey[] | undefined;
   stopEvents?: CommittedStopRecord[] | undefined;
+  releaseEvents?: CommittedReleaseRecord[] | undefined;
   gateClaims?: CommittedGateRecord[] | undefined;
   pendingGateParents?: PendingGateParent[] | undefined;
+  pendingStopParents?: PendingStopParent[] | undefined;
+  pendingReleaseParents?: PendingReleaseParent[] | undefined;
+  smsOtpChallenges?: SmsOtpChallengeRecord[] | undefined;
+  dayManifests?: StoredDayManifest[] | undefined;
+  tripSeals?: StoredTripSealRecord[] | undefined;
   cases?: CustodyCase[] | undefined;
   caseResolutions?: CaseResolutionRecord[] | undefined;
   planEdits?: PlanEditRecord[] | undefined;

@@ -40,6 +40,7 @@ import {
   type CollectorInvite,
   type CollectorPassRecord,
   type CommittedGateRecord,
+  type CommittedReleaseRecord,
   type CommittedStopRecord,
   type CustodyAlert,
   type CustodyCase,
@@ -48,6 +49,8 @@ import {
   type PassLifecycleStatus,
   type PassLocation,
   type PendingGateParent,
+  type PendingReleaseParent,
+  type PendingStopParent,
   type PlanChangeKind,
   type PlanEditRecord,
   type PreparedSpendJob,
@@ -55,6 +58,9 @@ import {
   type Rider,
   type School,
   type SelfReleasePermission,
+  type SmsOtpChallengeRecord,
+  type StoredDayManifest,
+  type StoredTripSealRecord,
   type StoreState,
   type Trip,
   type Van,
@@ -70,6 +76,7 @@ export type {
   CollectorInvite,
   CollectorPassRecord,
   CommittedGateRecord,
+  CommittedReleaseRecord,
   CommittedStopRecord,
   CustodyAlert,
   CustodyCase,
@@ -77,6 +84,8 @@ export type {
   PassLifecycleStatus,
   PassLocation,
   PendingGateParent,
+  PendingReleaseParent,
+  PendingStopParent,
   PlanChangeKind,
   PlanEditRecord,
   PreparedSpendJob,
@@ -84,6 +93,9 @@ export type {
   Rider,
   School,
   SelfReleasePermission,
+  SmsOtpChallengeRecord,
+  StoredDayManifest,
+  StoredTripSealRecord,
   StoreState,
   Trip,
   Van,
@@ -96,6 +108,7 @@ export interface PublicTripMeta {
   vanId: string;
   vanLabel: string;
   driverId: string;
+  substituteDriverIds?: string[] | undefined;
   schoolIds: string[];
   status: 'open' | 'closed';
 }
@@ -112,15 +125,15 @@ export interface ScopedRoster {
 
 /** Witness account entry shown in child plan & timeline reads. */
 export interface WitnessAccountEntry {
-  kind: 'stop' | 'gate';
+  kind: 'stop' | 'gate' | 'release';
   event: EventKind;
   receiptHash: string;
   riderReceiptHash: string;
   giverRole: Role;
   giverKey: string;
   giverActorId: string | null;
-  receiverRole: Role;
-  receiverKey: string;
+  receiverRole: Role | null;
+  receiverKey: string | null;
   receiverActorId: string | null;
   capturedAt: string;
   committedAt: string;
@@ -149,6 +162,12 @@ export interface ChildPlanRead {
     requiredParentReceipt: string;
     targetHolder: Holder;
   }[];
+  pendingStopHandovers?: {
+    id: string;
+    event: EventKind;
+    stopId: string;
+    requiredParentReceipt: string;
+  }[] | undefined;
   openCases: CustodyCase[];
   resolvedCases: CustodyCase[];
   resolutions: CaseResolutionRecord[];
@@ -178,7 +197,7 @@ export interface CustodyEventHook {
 
 export interface StoreErrorResult {
   ok: false;
-  statusCode: 400 | 401 | 403 | 404 | 409 | 410 | 503;
+  statusCode: 400 | 401 | 403 | 404 | 409 | 410 | 422 | 429 | 503;
   error: string;
   message: string;
   details?: Record<string, unknown> | undefined;
@@ -305,6 +324,9 @@ function toPublicTripMeta(trip: Trip): PublicTripMeta {
     vanId: trip.vanId,
     vanLabel: trip.vanLabel,
     driverId: trip.driverId,
+        ...(trip.substituteDriverIds && trip.substituteDriverIds.length > 0
+      ? { substituteDriverIds: [...trip.substituteDriverIds] }
+      : {}),
     schoolIds: [...trip.schoolIds],
     status: trip.status,
   };
@@ -391,8 +413,14 @@ export class TripStore {
     s.registryHistory ??= [];
     s.enrolledKeys ??= [];
     s.stopEvents ??= [];
+    s.releaseEvents ??= [];
     s.gateClaims ??= [];
     s.pendingGateParents ??= [];
+    s.pendingStopParents ??= [];
+    s.pendingReleaseParents ??= [];
+    s.smsOtpChallenges ??= [];
+    s.dayManifests ??= [];
+    s.tripSeals ??= [];
     s.cases ??= [];
     s.caseResolutions ??= [];
     s.planEdits ??= [];
@@ -505,6 +533,35 @@ export class TripStore {
   getVans(): Van[] {
     return structuredClone(this.state.vans);
   }
+  isTripDriver(trip: Trip, actorId: string): boolean {
+    return trip.driverId === actorId || (trip.substituteDriverIds?.includes(actorId) ?? false);
+  }
+
+  isDriverOnTrip(tripId: string, actorId: string): boolean {
+    const trip = this.state.trips.find((t) => t.id === tripId);
+    return trip ? this.isTripDriver(trip, actorId) : false;
+  }
+
+  isKeyRevoked(publicKeyHex: string): boolean {
+    return this.isKeyDisabledOrRevoked(publicKeyHex);
+  }
+
+  lookupRegistryHolder(publicKeyHex: string, fallbackRole: Role): string | null {
+    return this.lookupRegistryHolderId(publicKeyHex, fallbackRole);
+  }
+
+  promotePendingGateParents(tripId: string, receipt: string, eventKind: EventKind): void {
+    const trip = this.state.trips.find((t) => t.id === tripId);
+    if (!trip) return;
+    this.resolvePendingGateParents(trip, receipt, eventKind);
+    this.save();
+  }
+
+  openSafeguardingCase(spec: Omit<CustodyCase, 'id' | 'status'>): CustodyCase {
+    const created = this.openCaseInternal(spec);
+    this.save();
+    return structuredClone(created);
+  }
 
   getTripsForActor(actor: Actor): ScopedTripSummary[] {
     const summaries: ScopedTripSummary[] = [];
@@ -513,7 +570,7 @@ export class TripStore {
       const scopedRiders = this.filterRiders(trip, actor);
       const visible =
         actor.role === 'reviewer' ||
-        (actor.role === 'driver' && trip.driverId === actor.id) ||
+        (actor.role === 'driver' && this.isTripDriver(trip, actor.id)) ||
         scopedRiders.length > 0;
 
       if (visible) {
@@ -555,7 +612,7 @@ export class TripStore {
       case 'gate_staff':
         return actor.schoolId ? trip.riders.filter((r) => r.schoolId === actor.schoolId) : [];
       case 'driver':
-        return trip.driverId === actor.id ? trip.riders : [];
+        return this.isTripDriver(trip, actor.id) ? trip.riders : [];
       case 'reviewer':
         return trip.riders;
       case 'collector':
@@ -1396,6 +1453,19 @@ export class TripStore {
             message: `Rider ${rider.id} is currently held by ${rider.currentHolder}, not ${expectedCurrentHolder}`,
           };
         }
+        if (
+          offer.giverRole === 'driver' &&
+          rider.lastHolderActorId !== undefined &&
+          givingActorId !== null &&
+          rider.lastHolderActorId !== givingActorId
+        ) {
+          return {
+            ok: false,
+            statusCode: 409,
+            error: 'holder_mismatch',
+            message: `Rider ${rider.id} is held by driver ${rider.lastHolderActorId}, not ${givingActorId}`,
+          };
+        }
       }
     }
 
@@ -1403,6 +1473,22 @@ export class TripStore {
     const nextHolder = holderAfter(offer.event, offer.receiverRole);
     const committedAt = new Date(now).toISOString();
     const updatedRiders: CommittedStopRecord['updatedRiders'] = [];
+
+    if (offer.event === 'driver_transfer' && receivingActorId) {
+      const subs = (trip.substituteDriverIds ??= []);
+      if (receivingActorId !== trip.driverId && !subs.includes(receivingActorId)) {
+        subs.push(receivingActorId);
+      }
+      if (!this.state.actors.some((a) => a.id === receivingActorId)) {
+        this.state.actors.push({
+          id: receivingActorId,
+          role: 'driver',
+          displayName: `Substitute Driver (${receivingActorId})`,
+          vanId: trip.vanId,
+          publicKeyHex: offer.receiverKey,
+        });
+      }
+    }
 
     for (const { rider } of matchedRiders) {
       rider.currentHolder = nextHolder;
@@ -1438,6 +1524,7 @@ export class TripStore {
       committedAt,
       evidence: structuredClone(evidence),
       updatedRiders: structuredClone(updatedRiders),
+      attestation: offer.attestation,
     });
     (this.state.usedNonces ??= []).push(nonceKey);
 
@@ -1472,44 +1559,106 @@ export class TripStore {
       { receipt: initialReceipt, eventKind: initialEventKind },
     ];
     let pendingList = this.state.pendingGateParents ?? [];
+    const nowIso = new Date(this.now()).toISOString();
 
     while (newlyCommitted.length > 0) {
       const current = newlyCommitted.shift()!;
       const remaining: PendingGateParent[] = [];
 
       for (const pending of pendingList) {
-        if (pending.tripId === trip.id && pending.requiredParentReceipt === current.receipt) {
-          const rider = trip.riders.find((r) => r.id === pending.riderId);
-          const allowedParents = EVENT_RULES[pending.phase].parents;
-          if (
-            rider &&
-            rider.lastReceiptHash === current.receipt &&
-            rider.planVersion === pending.planVersion &&
-            allowedParents.includes(current.eventKind)
-          ) {
-            rider.currentHolder = pending.targetHolder;
-            rider.lastReceiptHash = pending.riderReceiptOnCommit;
-            rider.lastEventKind = pending.phase;
-            if (pending.receivingActorId) {
-              rider.lastHolderActorId = pending.receivingActorId;
-            }
+        if (pending.tripId !== trip.id) {
+          remaining.push(pending);
+          continue;
+        }
 
-            // Update the stored gate claim record so timelines and gate-claim reads reflect promotion
+        const rider = trip.riders.find((r) => r.id === pending.riderId);
+        const allowedParents = EVENT_RULES[pending.phase].parents;
+        const holderMatches =
+          rider !== undefined &&
+          (pending.phase === 'H2'
+            ? rider.currentHolder === 'driver' &&
+              (!pending.givingActorId || !rider.lastHolderActorId || rider.lastHolderActorId === pending.givingActorId)
+            : rider.currentHolder === 'school' && rider.schoolId === pending.schoolId);
+
+        if (
+          rider &&
+          pending.requiredParentReceipt === current.receipt &&
+          rider.lastReceiptHash === current.receipt &&
+          holderMatches &&
+          rider.planVersion === pending.planVersion &&
+          rider.expectedStages.includes(pending.phase) &&
+          allowedParents.includes(current.eventKind)
+        ) {
+          rider.currentHolder = pending.targetHolder;
+          rider.lastReceiptHash = pending.riderReceiptOnCommit;
+          rider.lastEventKind = pending.phase;
+          if (pending.receivingActorId) {
+            rider.lastHolderActorId = pending.receivingActorId;
+          }
+
+          // Update the stored gate claim record so timelines and gate-claim reads reflect promotion
+          const storedClaim = (this.state.gateClaims ?? []).find((g) => g.receipt === pending.gateReceipt);
+          if (storedClaim) {
+            storedClaim.pendingParentRiderIds = storedClaim.pendingParentRiderIds.filter(
+              (id) => id !== pending.riderId,
+            );
+            if (!storedClaim.matchedRiderIds.includes(pending.riderId)) {
+              storedClaim.matchedRiderIds.push(pending.riderId);
+            }
+            storedClaim.riderReceipts[pending.riderId] = pending.riderReceiptOnCommit;
+          }
+
+          newlyCommitted.push({ receipt: pending.riderReceiptOnCommit, eventKind: pending.phase });
+          continue;
+        }
+
+        // If a parent stage just committed for this same rider and holder with a DIFFERENT receipt
+        // (or stale plan / wrong driver holder), leave the queued gate batch unresolved and send to review.
+        if (
+          rider &&
+          rider.lastReceiptHash === current.receipt &&
+          allowedParents.includes(current.eventKind)
+        ) {
+          const isConflict =
+            (pending.requiredParentReceipt !== current.receipt && holderMatches) ||
+            (pending.requiredParentReceipt === current.receipt &&
+              (!holderMatches || rider.planVersion !== pending.planVersion));
+
+          if (isConflict) {
             const storedClaim = (this.state.gateClaims ?? []).find((g) => g.receipt === pending.gateReceipt);
-            if (storedClaim) {
-              storedClaim.pendingParentRiderIds = storedClaim.pendingParentRiderIds.filter(
-                (id) => id !== pending.riderId,
-              );
-              if (!storedClaim.matchedRiderIds.includes(pending.riderId)) {
-                storedClaim.matchedRiderIds.push(pending.riderId);
-              }
-              storedClaim.riderReceipts[pending.riderId] = pending.riderReceiptOnCommit;
+            const conflictCase = this.openCaseInternal({
+              tripId: trip.id,
+              schoolId: pending.schoolId,
+              riderId: rider.id,
+              childRef: pending.childRef,
+              phase: pending.phase,
+              kind: 'parent_conflict',
+              observedBy: 'both',
+              batchReceipt: pending.gateReceipt,
+              giverKey: pending.giverKey ?? storedClaim?.evidence.ret.giverKey ?? '',
+              giverActorId: pending.givingActorId ?? storedClaim?.givingActorId ?? null,
+              ...(pending.giverObservedRoot !== undefined ? { giverObservedRoot: pending.giverObservedRoot } : {}),
+              receiverKey: pending.receiverKey ?? storedClaim?.evidence.offer.receiverKey ?? '',
+              receiverActorId: pending.receivingActorId,
+              ...(pending.receiverObservedRoot !== undefined
+                ? { receiverObservedRoot: pending.receiverObservedRoot }
+                : {}),
+              claimedParentReceipt: pending.requiredParentReceipt,
+              currentRiderReceipt: current.receipt,
+              summary:
+                rider.planVersion !== pending.planVersion
+                  ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} has stale plan v${pending.planVersion} vs live v${rider.planVersion}`
+                  : !holderMatches
+                    ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} holder mismatch (expected ${pending.givingActorId ?? pending.schoolId}, held by ${rider.lastHolderActorId ?? rider.currentHolder})`
+                    : `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} unresolved: expected parent ${pending.requiredParentReceipt.slice(0, 12)}… but committed ${current.receipt.slice(0, 12)}…`,
+              createdAt: nowIso,
+            });
+            if (storedClaim && !storedClaim.caseIds.includes(conflictCase.id)) {
+              storedClaim.caseIds.push(conflictCase.id);
             }
-
-            newlyCommitted.push({ receipt: pending.riderReceiptOnCommit, eventKind: pending.phase });
-            continue;
           }
         }
+
         remaining.push(pending);
       }
 
@@ -1525,6 +1674,9 @@ export class TripStore {
     const known = new Set<string>();
     for (const s of this.state.stopEvents ?? []) {
       if (s.tripId === tripId) known.add(s.receipt);
+    }
+    for (const r of this.state.releaseEvents ?? []) {
+      if (r.tripId === tripId) known.add(r.receipt);
     }
     for (const g of this.state.gateClaims ?? []) {
       if (g.tripId === tripId) {
@@ -1719,11 +1871,30 @@ export class TripStore {
 
       observedBothRiderIds.push(rider.id);
 
+      const holderMatches =
+        scope.phase === 'H2'
+          ? rider.currentHolder === 'driver' &&
+            (!rider.lastHolderActorId || !givingActorId || rider.lastHolderActorId === givingActorId)
+          : rider.currentHolder === 'school' && rider.schoolId === scope.schoolId;
+
       const exactParentCommitted =
+        holderMatches &&
         rider.lastReceiptHash === claimedParent &&
         rider.planVersion === scope.planVersion &&
         rider.expectedStages.includes(scope.phase) &&
         (rider.lastEventKind === undefined || allowedParentKinds.includes(rider.lastEventKind));
+
+      const canBufferPendingParent =
+        !knownReceipts.has(claimedParent) &&
+        rider.planVersion === scope.planVersion &&
+        rider.expectedStages.includes(scope.phase) &&
+        (scope.phase === 'H2'
+          ? rider.lastReceiptHash === null ||
+            (rider.currentHolder === 'driver' &&
+              givingActorId !== null &&
+              rider.lastHolderActorId !== undefined &&
+              rider.lastHolderActorId !== givingActorId)
+          : rider.currentHolder !== 'school');
 
       if (exactParentCommitted) {
         rider.currentHolder = targetHolder;
@@ -1734,24 +1905,35 @@ export class TripStore {
         }
         matchedRiderIds.push(rider.id);
         riderReceiptsById[rider.id] = riderReceipt;
-      } else if (rider.lastReceiptHash === null && !knownReceipts.has(claimedParent)) {
+      } else if (canBufferPendingParent) {
         // Parent handover happened offline and has not reached the coordinator yet: hold pending
         pendingParentRiderIds.push(rider.id);
-        (this.state.pendingGateParents ??= []).push({
-          tripId: trip.id,
-          schoolId: scope.schoolId,
-          phase: scope.phase,
-          batchId: scope.batchId,
-          gateReceipt: verdict.receipt,
-          riderId: rider.id,
-          childRef,
-          requiredParentReceipt: claimedParent,
-          riderReceiptOnCommit: riderReceipt,
-          targetHolder,
-          receivingActorId,
-          planVersion: scope.planVersion,
-          createdAt: nowIso,
-        });
+        const pendingList = (this.state.pendingGateParents ??= []);
+        const alreadyPending = pendingList.some(
+          (p) => p.tripId === trip.id && p.gateReceipt === verdict.receipt && p.riderId === rider.id,
+        );
+        if (!alreadyPending) {
+          pendingList.push({
+            tripId: trip.id,
+            schoolId: scope.schoolId,
+            phase: scope.phase,
+            batchId: scope.batchId,
+            gateReceipt: verdict.receipt,
+            riderId: rider.id,
+            childRef,
+            requiredParentReceipt: claimedParent,
+            riderReceiptOnCommit: riderReceipt,
+            targetHolder,
+            givingActorId,
+            receivingActorId,
+            giverKey: ret.giverKey,
+            receiverKey: offer.receiverKey,
+            giverObservedRoot: ret.observedRoot,
+            receiverObservedRoot: offer.observedRoot,
+            planVersion: scope.planVersion,
+            createdAt: nowIso,
+          });
+        }
       } else {
         // Conflicting parent receipt or stale plan: keep current holder and open a parent_conflict case
         conflictRiderIds.push(rider.id);
@@ -1772,7 +1954,10 @@ export class TripStore {
           receiverObservedRoot: offer.observedRoot,
           claimedParentReceipt: claimedParent,
           currentRiderReceipt: rider.lastReceiptHash,
-          summary: `Parent receipt conflict at ${scope.phase} (${scope.schoolId}) for ${rider.id}: claimed ${claimedParent.slice(0, 12)}… vs current ${(rider.lastReceiptHash ?? 'none').slice(0, 12)}…`,
+          summary:
+            rider.planVersion !== scope.planVersion
+              ? `Stale plan at ${scope.phase} (${scope.schoolId}) for ${rider.id}: batch signed v${scope.planVersion} vs live v${rider.planVersion}`
+              : `Parent receipt conflict at ${scope.phase} (${scope.schoolId}) for ${rider.id}: claimed ${claimedParent.slice(0, 12)}… vs current ${(rider.lastReceiptHash ?? 'none').slice(0, 12)}…`,
           createdAt: nowIso,
         });
         createdCaseIds.push(conflictCase.id);
@@ -1857,7 +2042,10 @@ export class TripStore {
       evidence: structuredClone(evidence),
     });
     (this.state.usedNonces ??= []).push(nonceKey);
-
+    // Promote any downstream queued gate batches (e.g. H3 buffered while waiting for this H2)
+    for (const riderReceipt of Object.values(riderReceiptsById)) {
+      this.resolvePendingGateParents(trip, riderReceipt, scope.phase);
+    }
     this.save();
     try {
       this.eventHook?.onGateClaimCommitted?.({
@@ -1992,8 +2180,10 @@ export class TripStore {
 
     const scopedRiders = this.filterRiders(trip, actor);
     const stopEvents = (this.state.stopEvents ?? []).filter((e) => e.tripId === tripId);
+    const releaseEvents = (this.state.releaseEvents ?? []).filter((e) => e.tripId === tripId);
     const gateClaims = (this.state.gateClaims ?? []).filter((g) => g.tripId === tripId);
     const pendingGate = (this.state.pendingGateParents ?? []).filter((p) => p.tripId === tripId);
+    const pendingStops = (this.state.pendingStopParents ?? []).filter((p) => p.tripId === tripId);
     const openCases = (this.state.cases ?? []).filter((c) => c.tripId === tripId && c.status === 'open');
     const resolvedCases = (this.state.cases ?? []).filter((c) => c.tripId === tripId && c.status === 'resolved');
     const allResolutions = (this.state.caseResolutions ?? []).filter((r) => r.tripId === tripId);
@@ -2016,7 +2206,27 @@ export class TripStore {
             receiverActorId: s.receivingActorId,
             capturedAt: new Date(s.evidence.ret.capturedAt).toISOString(),
             committedAt: s.committedAt,
-            attestation: s.evidence.offer.attestation,
+            attestation: s.attestation ?? s.evidence.offer.attestation,
+          });
+        }
+      }
+
+      for (const rel of releaseEvents) {
+        if (rel.statement.children.some((c) => c.childRef === rider.saltedRef)) {
+          witnessAccounts.push({
+            kind: 'release',
+            event: 'self_release',
+            receiptHash: rel.receipt,
+            riderReceiptHash: rel.receipt,
+            giverRole: 'driver',
+            giverKey: rel.statement.driverKey,
+            giverActorId: rel.driverActorId,
+            receiverRole: null,
+            receiverKey: null,
+            receiverActorId: null,
+            capturedAt: new Date(rel.statement.capturedAt).toISOString(),
+            committedAt: rel.committedAt,
+            attestation: 'driver_release',
           });
         }
       }
@@ -2053,6 +2263,17 @@ export class TripStore {
           targetHolder: p.targetHolder,
         }));
 
+      const riderPendingStops = pendingStops.flatMap((p) =>
+        p.requiredParents
+          .filter((req) => req.riderId === rider.id)
+          .map((req) => ({
+            id: p.id,
+            event: p.event,
+            stopId: p.stopId,
+            requiredParentReceipt: req.requiredParentReceipt,
+          })),
+      );
+
       const riderCases = openCases.filter(
         (c) => c.riderId === rider.id || (c.riderId === null && c.schoolId === rider.schoolId),
       );
@@ -2079,6 +2300,7 @@ export class TripStore {
         authorizedCollector: rider.authorizedCollector ? structuredClone(rider.authorizedCollector) : null,
         witnessAccounts,
         pendingGateBatches: riderPending,
+        ...(riderPendingStops.length > 0 ? { pendingStopHandovers: riderPendingStops } : {}),
         openCases: structuredClone(riderCases),
         resolvedCases: structuredClone(riderResolvedCases),
         resolutions: structuredClone(riderResolutions),
@@ -2117,7 +2339,7 @@ export class TripStore {
         case 'reviewer':
           return true;
         case 'driver':
-          return trip.driverId === actor.id;
+          return this.isTripDriver(trip, actor.id);
         case 'gate_staff':
           return actor.schoolId !== undefined && c.schoolId === actor.schoolId;
         case 'guardian': {
@@ -2160,7 +2382,7 @@ export class TripStore {
       case 'reviewer':
         return null;
       case 'driver':
-        if (trip.driverId !== caller.id) {
+        if (!this.isTripDriver(trip, caller.id)) {
           return {
             ok: false,
             statusCode: 403,

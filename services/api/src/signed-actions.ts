@@ -6,22 +6,28 @@ import {
   KEY_LEN,
   SIG_LEN,
   sign,
+  signedDigest,
   toHex,
   utf8,
   verify,
+  PHASES,
   type Holder,
+  type Phase,
 } from '@proofpath/protocol';
 import type { PassLocation, PlanChangeKind } from './seed.js';
 
-// Canonical binary encodings + Ed25519 sign/verify helpers for 27 Nov coordinator actions.
+// Canonical binary encodings + Ed25519 sign/verify helpers for 27–28 Nov coordinator actions.
 // Every message uses a unique ProofPath domain tag so signatures cannot be replayed across actions.
 
 export const ACTION_DOMAINS = {
   planEdit: 'proofpath/plan-edit/v1',
+  bulkScheduleEdit: 'proofpath/bulk-schedule-edit/v1',
   routeClose: 'proofpath/route-close/v1',
   caseResolution: 'proofpath/case-resolution/v1',
   inviteClaim: 'proofpath/invite-claim/v1',
   passApproval: 'proofpath/pass-approval/v1',
+  smsFallbackRequest: 'proofpath/sms-fallback-request/v1',
+  smsFallbackConfirm: 'proofpath/sms-fallback-confirm/v1',
 } as const;
 
 const PLAN_CHANGE_CODES: Readonly<Record<PlanChangeKind, number>> = {
@@ -109,6 +115,10 @@ export function encodePlanEdit(p: PlanEditPayload): Uint8Array {
   return w.text(p.signedByActorId, 'signedByActorId').u64(p.signedAt).finish();
 }
 
+export function planEditDigest(p: PlanEditPayload): string {
+  return signedDigest(ACTION_DOMAINS.planEdit, encodePlanEdit(p));
+}
+
 export function signPlanEdit(p: PlanEditPayload, secretKey: Uint8Array): string {
   return toHex(sign(ACTION_DOMAINS.planEdit, encodePlanEdit(p), secretKey));
 }
@@ -116,6 +126,118 @@ export function signPlanEdit(p: PlanEditPayload, secretKey: Uint8Array): string 
 export function verifyPlanEdit(p: PlanEditPayload, signatureHex: string, publicKeyHex: string): boolean {
   try {
     return verifyHexSig(ACTION_DOMAINS.planEdit, encodePlanEdit(p), signatureHex, publicKeyHex);
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- School-signed bulk schedule edit (28 Nov)
+
+const PHASE_CODES: Readonly<Record<Phase, number>> = {
+  H1: 1,
+  H2: 2,
+  H3: 3,
+  H4: 4,
+};
+
+export interface BulkScheduleWatchdogWindow {
+  phase: Phase;
+  deadlineAtMs: number;
+  nextContactPhone?: string | undefined;
+}
+
+export interface BulkScheduleEntry {
+  riderId: string;
+  expectedVersion: number;
+}
+
+export interface BulkScheduleEditPayload {
+  tripId: string;
+  schoolId: string;
+  changeKind: 'schedule_edit' | 'confirmed_absence';
+  entries: BulkScheduleEntry[];
+  expectedStages?: Phase[] | undefined;
+  watchdogWindows?: BulkScheduleWatchdogWindow[] | undefined;
+  note: string;
+  signedByActorId: string;
+  signedAt: number;
+}
+
+export function encodeBulkScheduleEdit(p: BulkScheduleEditPayload): Uint8Array {
+  const sorted = [...p.entries].sort((a, b) => a.riderId.localeCompare(b.riderId));
+  if (sorted.length === 0) throw new Error('entries must not be empty');
+  const w = new ByteWriter()
+    .text(p.tripId, 'tripId')
+    .text(p.schoolId, 'schoolId')
+    .u8(PLAN_CHANGE_CODES[p.changeKind])
+    .list(sorted, (w2, item) => w2.text(item.riderId, 'riderId').u32(item.expectedVersion), 'entries');
+
+  if (p.expectedStages === undefined) {
+    w.u8(0);
+  } else {
+    const sortedStages = [...p.expectedStages].sort(
+      (a, b) => PHASE_CODES[a] - PHASE_CODES[b],
+    );
+    w.u8(1).list(
+      sortedStages,
+      (w2, stage) => {
+        if (!(PHASES as readonly string[]).includes(stage)) {
+          throw new Error(`Invalid expected stage: ${String(stage)}`);
+        }
+        w2.u8(PHASE_CODES[stage]);
+      },
+      'expectedStages',
+    );
+  }
+
+  if (p.watchdogWindows === undefined) {
+    w.u8(0);
+  } else {
+    const sortedWindows = [...p.watchdogWindows].sort(
+      (a, b) =>
+        (PHASE_CODES[a.phase] ?? 0) - (PHASE_CODES[b.phase] ?? 0) ||
+        a.deadlineAtMs - b.deadlineAtMs ||
+        (a.nextContactPhone?.trim() ?? '').localeCompare(b.nextContactPhone?.trim() ?? ''),
+    );
+    w.u8(1).list(
+      sortedWindows,
+      (w2, wd) => {
+        if (!(PHASES as readonly string[]).includes(wd.phase)) {
+          throw new Error(`Invalid watchdog phase: ${String(wd.phase)}`);
+        }
+        w2.u8(PHASE_CODES[wd.phase]).u64(wd.deadlineAtMs);
+        if (wd.nextContactPhone !== undefined) {
+          w2.u8(1).text(wd.nextContactPhone.trim(), 'nextContactPhone');
+        } else {
+          w2.u8(0);
+        }
+      },
+      'watchdogWindows',
+    );
+  }
+
+  return w
+    .text(p.note.trim(), 'note')
+    .text(p.signedByActorId, 'signedByActorId')
+    .u64(p.signedAt)
+    .finish();
+}
+
+export function bulkScheduleEditDigest(p: BulkScheduleEditPayload): string {
+  return signedDigest(ACTION_DOMAINS.bulkScheduleEdit, encodeBulkScheduleEdit(p));
+}
+
+export function signBulkScheduleEdit(p: BulkScheduleEditPayload, secretKey: Uint8Array): string {
+  return toHex(sign(ACTION_DOMAINS.bulkScheduleEdit, encodeBulkScheduleEdit(p), secretKey));
+}
+
+export function verifyBulkScheduleEdit(
+  p: BulkScheduleEditPayload,
+  signatureHex: string,
+  publicKeyHex: string,
+): boolean {
+  try {
+    return verifyHexSig(ACTION_DOMAINS.bulkScheduleEdit, encodeBulkScheduleEdit(p), signatureHex, publicKeyHex);
   } catch {
     return false;
   }
@@ -266,6 +388,85 @@ export function verifyPassApproval(
 ): boolean {
   try {
     return verifyHexSig(ACTION_DOMAINS.passApproval, encodePassApproval(p), signatureHex, guardianPublicKeyHex);
+  } catch {
+    return false;
+  }
+}
+// ---------------------------------------------------------------- SMS OTP fallback handover (28 Nov)
+
+export interface SmsFallbackRequestPayload {
+  tripId: string;
+  event: 'H1' | 'H4';
+  stopId: string;
+  planVersion: number;
+  riderIds: string[];
+  driverActorId: string;
+  driverKeyHex: string;
+  requestedAt: number;
+}
+
+export function encodeSmsFallbackRequest(p: SmsFallbackRequestPayload): Uint8Array {
+  const sortedRiders = [...p.riderIds].sort();
+  if (sortedRiders.length === 0) throw new Error('riderIds must not be empty');
+  return new ByteWriter()
+    .text(p.tripId, 'tripId')
+    .u8(p.event === 'H1' ? 1 : 4)
+    .text(p.stopId, 'stopId')
+    .u32(p.planVersion)
+    .list(sortedRiders, (w2, id) => w2.text(id, 'riderId'), 'riderIds')
+    .text(p.driverActorId, 'driverActorId')
+    .fixed(fromHex(p.driverKeyHex, KEY_LEN), KEY_LEN, 'driverKeyHex')
+    .u64(p.requestedAt)
+    .finish();
+}
+
+export function signSmsFallbackRequest(p: SmsFallbackRequestPayload, secretKey: Uint8Array): string {
+  return toHex(sign(ACTION_DOMAINS.smsFallbackRequest, encodeSmsFallbackRequest(p), secretKey));
+}
+
+export function verifySmsFallbackRequest(p: SmsFallbackRequestPayload, signatureHex: string): boolean {
+  try {
+    return verifyHexSig(
+      ACTION_DOMAINS.smsFallbackRequest,
+      encodeSmsFallbackRequest(p),
+      signatureHex,
+      p.driverKeyHex,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export interface SmsFallbackConfirmPayload {
+  challengeId: string;
+  otpCode: string;
+  driverActorId: string;
+  driverKeyHex: string;
+  confirmedAt: number;
+}
+
+export function encodeSmsFallbackConfirm(p: SmsFallbackConfirmPayload): Uint8Array {
+  return new ByteWriter()
+    .text(p.challengeId, 'challengeId')
+    .text(p.otpCode.trim(), 'otpCode')
+    .text(p.driverActorId, 'driverActorId')
+    .fixed(fromHex(p.driverKeyHex, KEY_LEN), KEY_LEN, 'driverKeyHex')
+    .u64(p.confirmedAt)
+    .finish();
+}
+
+export function signSmsFallbackConfirm(p: SmsFallbackConfirmPayload, secretKey: Uint8Array): string {
+  return toHex(sign(ACTION_DOMAINS.smsFallbackConfirm, encodeSmsFallbackConfirm(p), secretKey));
+}
+
+export function verifySmsFallbackConfirm(p: SmsFallbackConfirmPayload, signatureHex: string): boolean {
+  try {
+    return verifyHexSig(
+      ACTION_DOMAINS.smsFallbackConfirm,
+      encodeSmsFallbackConfirm(p),
+      signatureHex,
+      p.driverKeyHex,
+    );
   } catch {
     return false;
   }

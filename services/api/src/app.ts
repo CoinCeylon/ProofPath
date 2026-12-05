@@ -4,6 +4,7 @@ import { AlertService, type PushDispatcher, type SmsDispatcher } from './alerts.
 import { loadStagingConfig, type StagingConfig } from './config.js';
 import { IncidentService } from './incidents.js';
 import { PassService, type CoordinatorPassProofPort } from './passes.js';
+import { ReplayService } from './replay.js';
 import { registerAlertRoutes } from './routes/alerts.js';
 import { registerContractRoutes } from './routes/contracts.js';
 import { registerCustodyRoutes } from './routes/custody.js';
@@ -13,7 +14,10 @@ import { registerPassProofRoutes } from './routes/pass-proof.js';
 import { registerPassRoutes } from './routes/passes.js';
 import { registerPlanAndCaseRoutes } from './routes/plans-cases.js';
 import { registerRosterRoutes } from './routes/roster.js';
+import { registerSealRoutes } from './routes/seals.js';
 import { registerStagingRoutes } from './routes/staging.js';
+import { registerSyncRoutes } from './routes/sync.js';
+import { SealService, type CoordinatorKeyPair } from './seals.js';
 import { loadRegistryDataset, loadSeedDataset } from './seed.js';
 import { TripStore } from './store.js';
 
@@ -36,6 +40,12 @@ export interface BuildAppOptions {
   watchdogIntervalMs?: number | false | undefined;
   /** Optional override for AlertService (used in tests to inject fault scenarios). */
   alertService?: AlertService | undefined;
+  /** Coordinator Ed25519 keypair for signing Day Manifests (defaults to fixtures/keys.json). */
+  coordinatorKey?: CoordinatorKeyPair | undefined;
+  /** School policy IDs for Day Manifests (defaults to contracts/deploy/preprod-plan.json). */
+  schoolPolicyIds?: Record<string, string> | undefined;
+  /** Path to recorded Preprod seal run JSON (defaults to contracts/deploy/preprod-seal-run.json). */
+  preprodSealRunPath?: string | undefined;
 }
 
 // The coordinator API. Routes are added per the implementation plan:
@@ -75,20 +85,42 @@ export function buildApp(opts: BuildAppOptions = {}) {
 
   const incidents = new IncidentService(store, alerts);
   const passes = new PassService(store, opts.passProofs);
+  const replay = new ReplayService(store, alerts);
+  const seals = new SealService(store, {
+    coordinatorKey: opts.coordinatorKey,
+    schoolPolicyIds: opts.schoolPolicyIds,
+    preprodSealRunPath: opts.preprodSealRunPath,
+  });
 
-  // Wire custody commits into Tier 1 routine pushes and Tier 2 mismatch alerts.
+  // Wire custody commits into Tier 1 routine pushes, substitute driver alerts, Tier 2 mismatch alerts,
+  // and automatic promotion of any buffered offline stop/release handovers.
   // Wrapped so an alert failure NEVER fails an already-committed handover or gate claim (no 500).
   store.setEventHook({
-    onStopCommitted: ({ tripId, event, riderIds }) => {
+    onStopCommitted: ({ tripId, event, riderIds, givingActorId, receivingActorId }) => {
       try {
-        alerts.notifyRoutineHandover({
-          tripId,
-          event,
-          riderIds,
-          summary: `${event} handover confirmed for ${riderIds.join(', ')}`,
-        });
+        if (event === 'driver_transfer' && receivingActorId) {
+          alerts.notifySubstituteDriver({
+            tripId,
+            riderIds,
+            fromDriverId: givingActorId,
+            toDriverId: receivingActorId,
+            summary: `Substitute driver ${receivingActorId} took custody from ${givingActorId ?? 'previous driver'} for ${riderIds.join(', ')}`,
+          });
+        } else {
+          alerts.notifyRoutineHandover({
+            tripId,
+            event,
+            riderIds,
+            summary: `${event} handover confirmed for ${riderIds.join(', ')}`,
+          });
+        }
       } catch (err) {
-        app.log.error({ err, tripId, event }, 'Failed to emit routine handover alert after commit');
+        app.log.error({ err, tripId, event }, 'Failed to emit handover alert after commit');
+      }
+      try {
+        replay.drainPendingQueues(tripId);
+      } catch (err) {
+        app.log.error({ err, tripId, event }, 'Failed to drain buffered offline queue after stop commit');
       }
     },
     onGateClaimCommitted: ({
@@ -128,6 +160,11 @@ export function buildApp(opts: BuildAppOptions = {}) {
       } catch (err) {
         app.log.error({ err, tripId, schoolId, phase }, 'Failed to emit gate claim alert after commit');
       }
+      try {
+        replay.drainPendingQueues(tripId);
+      } catch (err) {
+        app.log.error({ err, tripId, schoolId, phase }, 'Failed to drain buffered offline queue after gate commit');
+      }
     },
     onHookError: (err) => {
       app.log.error({ err }, 'Custody event hook failed after commit');
@@ -159,6 +196,8 @@ export function buildApp(opts: BuildAppOptions = {}) {
   registerAlertRoutes(app, store, alerts);
   registerPassProofRoutes(app, opts.passProofs);
   registerPassRoutes(app, store, passes);
+  registerSyncRoutes(app, store, replay);
+  registerSealRoutes(app, store, seals);
   registerContractRoutes(app);
   registerStagingRoutes(app, store, stagingConfig);
 
