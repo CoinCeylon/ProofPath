@@ -5,6 +5,7 @@ import { ApprovePassPanel } from './collector/ApprovePassPanel.js';
 import { InviteCollectorPanel } from './collector/InviteCollectorPanel.js';
 import { fingerprint, useActiveSigner } from './device/session.js';
 import type { ChildPlan, WitnessAccount } from './handover/coordinator.js';
+import { afterAfternoonBoarding } from './handover/custodyStage.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
@@ -37,7 +38,8 @@ const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceip
 /** Today's plan is a direct drop-off at the gate, and the child is still with the guardian. */
 const needsDropoff = (c: ChildPlan) =>
   c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.length > 0 && !c.expectedStages.includes('H1');
-const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+/** On the van after afternoon boarding (H3, or a driver transfer after it), waiting for H4. */
+const needsH4 = (c: ChildPlan) => afterAfternoonBoarding(c) && c.expectedStages.includes('H4');
 
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
   const v = kids[0]?.planVersion;

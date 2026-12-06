@@ -10,6 +10,7 @@ import { GiveTransferPanel, ReceiveTransferCard } from './fallback/TransferPanel
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan, CommitResult } from './handover/coordinator.js';
+import { afterAfternoonBoarding, heldBy } from './handover/custodyStage.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
@@ -37,6 +38,8 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 //   - End of route: the sweep lists any child still on the van; the driver
 //     signs the route close, which the coordinator refuses while one is.
 //   - Sync status: each child's committed, pending or disputed state.
+// After a driver transfer, only the driver who holds the children now sees
+// their H2, H4 and self-release steps (handover/custodyStage.ts).
 // While any handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
@@ -46,13 +49,13 @@ function holderPill(c: ChildPlan) {
 
 /** Children waiting for H1 at their home stop: still with the guardian, nothing signed yet. */
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
-/** Children back on the van after afternoon boarding, waiting for H4. */
-const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+/** With this driver after afternoon boarding (H3, or a transfer after it), waiting for H4. */
+const needsH4 = (c: ChildPlan, me: string) => afterAfternoonBoarding(c) && heldBy(c, me) && c.expectedStages.includes('H4');
 
-/** Back on the van after H3, with no H4 on today's plan: the guardian signed a self-release. */
-const needsSelfRelease = (c: ChildPlan) =>
-  c.currentHolder === 'driver' &&
-  c.lastEventKind === 'H3' &&
+/** With this driver after H3 (or a transfer after it), with no H4 on today's plan: the guardian signed a self-release. */
+const needsSelfRelease = (c: ChildPlan, me: string) =>
+  afterAfternoonBoarding(c) &&
+  heldBy(c, me) &&
   !c.expectedStages.includes('H4') &&
   c.expectedStages.includes('H3') &&
   !c.authorizedCollector;
@@ -144,9 +147,9 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
 
         {[...families.entries()].map(([guardianId, kids]) => {
           const h1 = samePlan(kids.filter(needsH1));
-          const h4 = samePlan(kids.filter((k) => needsH4(k) && !toHomeCollector(k)));
-          const h4Collector = kids.filter((k) => needsH4(k) && toHomeCollector(k));
-          const selfRelease = samePlan(kids.filter(needsSelfRelease));
+          const h4 = samePlan(kids.filter((k) => needsH4(k, actor.id) && !toHomeCollector(k)));
+          const h4Collector = kids.filter((k) => needsH4(k, actor.id) && toHomeCollector(k));
+          const selfRelease = samePlan(kids.filter((k) => needsSelfRelease(k, actor.id)));
           const first = h1[0] ?? h4[0];
           return (
             <div key={guardianId} className="check-row">
@@ -295,9 +298,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
             actor={actor}
             signer={signer}
             tripId={trip.id}
-            kids={plans.filter(
-              (p) => p.currentHolder === 'driver' && (p.lastHolderActorId === null || p.lastHolderActorId === actor.id),
-            )}
+            kids={plans.filter((p) => heldBy(p, actor.id))}
             onCommitted={onTransfer}
             onHold={(on) => hold('transfer-give', on)}
           />

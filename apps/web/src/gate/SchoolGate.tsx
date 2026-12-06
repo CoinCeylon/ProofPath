@@ -2,6 +2,7 @@ import type { Hex } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
 import type { ChildPlan } from '../handover/coordinator.js';
+import { afterMorningBoarding, atSchoolForAfternoon, heldBy } from '../handover/custodyStage.js';
 import type { GateClaimResult } from './gateApi.js';
 import { GateGiverPanel } from './GateGiverPanel.js';
 import { GateReceiverPanel } from './GateReceiverPanel.js';
@@ -22,10 +23,15 @@ import type { TickRider } from './RiderTicks.js';
 // example a collector was added), that child gets a batch of its own version
 // and is never ticked in another version's batch.
 
-/** On the van after morning boarding: ready to hand over at the gate (H2). */
-const onVanAfterH1 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H1' && c.expectedStages.includes('H2');
-/** At school after arrival: ready to board in the afternoon (H3). */
-const atSchoolAfterH2 = (c: ChildPlan) => c.currentHolder === 'school' && c.lastEventKind === 'H2' && c.expectedStages.includes('H3');
+// Who is ready (handover/custodyStage.ts): H2 takes children on the van after
+// morning boarding, also after a driver transfer (only the driver holding
+// them now hands them over); H3 takes children at school after arriving by
+// van OR being dropped off at the gate by their guardian.
+
+/** On the van after morning boarding (or a transfer after it): ready to hand over at the gate (H2). */
+const onVanAfterH1 = (c: ChildPlan) => afterMorningBoarding(c) && c.expectedStages.includes('H2');
+/** At school after arriving by van or a direct drop-off: ready to board in the afternoon (H3). */
+const atSchoolAfterH2 = (c: ChildPlan) => atSchoolForAfternoon(c) && c.expectedStages.includes('H3');
 
 /** The distinct plan versions among these children, lowest first. */
 function versionsOf(list: ChildPlan[]): number[] {
@@ -57,7 +63,9 @@ export function SchoolGate({
   const kids = plans.filter((p) => p.schoolId === schoolId);
   if (kids.length === 0) return null;
 
-  const arriving = kids.filter(onVanAfterH1);
+  // A driver hands over only the children it holds now; the gate sees every child on the van.
+  const isArriving = (k: ChildPlan) => onVanAfterH1(k) && (role !== 'driver' || heldBy(k, actor.id));
+  const arriving = kids.filter(isArriving);
   const boarding = kids.filter(atSchoolAfterH2);
   const riderName = (riderId: string) => kids.find((k) => k.riderId === riderId)?.displayName ?? riderId;
   const base = (k: ChildPlan): TickRider => ({
@@ -89,7 +97,7 @@ export function SchoolGate({
 
       {arrivingVersions.map((v) => {
         const these = arriving.filter((k) => k.planVersion === v);
-        const ready = (k: ChildPlan) => k.planVersion === v && onVanAfterH1(k);
+        const ready = (k: ChildPlan) => k.planVersion === v && isArriving(k);
         return role === 'driver' ? (
           <GateGiverPanel
             key={keyOf('H2', v, these)}
@@ -98,7 +106,7 @@ export function SchoolGate({
             phase="H2"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
-            parentFor={parentWhen(onVanAfterH1, v)}
+            parentFor={parentWhen(isArriving, v)}
             defaultTicked={these.map((k) => k.saltedRef)}
             onHold={holdFor(batchKey('H2', v))}
           />
