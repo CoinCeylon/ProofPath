@@ -7,17 +7,23 @@ import { flushOutbox, type FlushSummary } from './outbox.js';
 // The outbox is sent:
 //   - when the app opens (or this account signs in),
 //   - when the phone comes back online,
-//   - a few seconds after a new pair is kept that has not been sent yet,
-//   - every 30 seconds while something is waiting,
+//   - a few seconds after a NEW pair is kept (one that was never tried),
+//   - on a timer while something is waiting,
 //   - and when the person taps "Send now".
-// A pair the coordinator is holding for its parent is retried on the timer,
-// not on every change, so the phone does not send in a loop.
+// Only a never-tried pair triggers the quick send. Recording an answer (held,
+// disputed, or an error) also changes the store, but never triggers a send,
+// so a refused sync cannot loop. If the coordinator refuses the whole sync
+// (an auth error, a server error), the timer backs off: 30 s, 1, 2, 4, 8 and
+// then every 10 minutes, until a send succeeds, the phone comes back online
+// or the person taps "Send now".
 
 const RETRY_MS = 30_000;
+const MAX_RETRY_MS = 10 * 60_000;
 const NEW_PAIR_DELAY_MS = 4_000;
 /** Clock difference worth telling the person about (the coordinator flags 2 minutes). */
 const SKEW_WARN_MS = 120_000;
 
+/** total: everything waiting; fresh: kept but never tried; waiting: held by the coordinator for a parent. */
 type Counts = { total: number; fresh: number; waiting: number };
 
 function describe(s: FlushSummary): string {
@@ -36,13 +42,15 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
   const [sending, setSending] = useState(false);
   const [last, setLast] = useState<FlushSummary | null>(null);
   const timer = useRef<number | null>(null);
+  /** When the timer may try again, and the next back-off step after a refused sync. */
+  const backoff = useRef({ until: 0, step: RETRY_MS });
 
   const count = useCallback(async (): Promise<Counts> => {
     try {
       const list = await listOutbox(actor.id);
       const next = {
         total: list.length,
-        fresh: list.filter((r) => !r.sync).length,
+        fresh: list.filter((r) => !r.sync && r.lastError === undefined).length,
         waiting: list.filter((r) => r.sync === 'waiting_parent').length,
       };
       setCounts(next);
@@ -57,6 +65,15 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
     try {
       const summary = await flushOutbox(actor);
       if (summary.attempted > 0) setLast(summary);
+      if (summary.error) {
+        // The coordinator refused the whole sync: wait longer before the timer tries again.
+        backoff.current = {
+          until: Date.now() + backoff.current.step,
+          step: Math.min(backoff.current.step * 2, MAX_RETRY_MS),
+        };
+      } else if (!summary.offline) {
+        backoff.current = { until: 0, step: RETRY_MS };
+      }
     } finally {
       setSending(false);
       void count();
@@ -69,6 +86,7 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
 
     const onOnline = () => {
       setOnline(true);
+      backoff.current = { until: 0, step: RETRY_MS };
       void send();
     };
     const onOffline = () => setOnline(false);
@@ -83,7 +101,7 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
     };
     const retry = window.setInterval(() => {
       void count().then((c) => {
-        if (c.total > 0 && navigator.onLine) void send();
+        if (c.total > 0 && navigator.onLine && Date.now() >= backoff.current.until) void send();
       });
     }, RETRY_MS);
 
@@ -117,6 +135,12 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
                 '.'}
           </p>
           {last && <p className="muted">{describe(last)}</p>}
+          {last?.error && (
+            <p className="muted">
+              The phone will try again in about {Math.round((backoff.current.step / 2) / 60_000) || 1} minute(s), or tap
+              Send now.
+            </p>
+          )}
           {last?.flagged && <p className="state-box">The coordinator sent at least one pair to review (timing).</p>}
           {skew !== null && Math.abs(skew) > SKEW_WARN_MS && (
             <p className="state-box state-error">
@@ -126,7 +150,14 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
           )}
         </div>
         <div className="trip-actions">
-          <button type="button" disabled={sending || counts.total === 0} onClick={() => void send()}>
+          <button
+            type="button"
+            disabled={sending || counts.total === 0}
+            onClick={() => {
+              backoff.current = { until: 0, step: RETRY_MS };
+              void send();
+            }}
+          >
             {sending ? 'Sending…' : 'Send now'}
           </button>
           <button type="button" onClick={onOpenRecords}>
