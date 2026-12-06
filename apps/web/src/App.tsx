@@ -28,6 +28,7 @@ import { IssuerPage } from './IssuerPage.js';
 import { PhoneChecks } from './PhoneChecks.js';
 import { RecordsPage } from './RecordsPage.js';
 import { ReviewerPage } from './ReviewerPage.js';
+import { OutboxBar } from './sync/OutboxBar.js';
 
 // The QR handover test page signs with the fixture TEST keys, so it is only
 // built into development builds. In a production build this is null and the
@@ -310,6 +311,9 @@ export function App() {
       )}
 
       {currentActor && !ackLink && <AlertsCard key={currentActor.id} actor={currentActor} />}
+            {currentActor && !ackLink && (
+        <OutboxBar key={`outbox-${currentActor.id}`} actor={currentActor} onOpenRecords={() => navigate('records')} />
+      )}
 
       <main>
         {ackLink ? (
