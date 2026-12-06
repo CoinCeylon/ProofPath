@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChildPlan } from '../handover/coordinator.js';
-import { listWitnesses, WITNESS_CHANGED, type WitnessRecord } from '../witness/witnessStore.js';
+import { childRefsOf, listWitnesses, WITNESS_CHANGED, type WitnessRecord } from '../witness/witnessStore.js';
 
 // Each child's sync state, worked out from two independent sources:
 //   - this phone's own signed pairs (witness/witnessStore.ts) that the
@@ -23,12 +23,6 @@ export interface RiderSync {
   reasons: string[];
 }
 
-/** The children a kept pair moved (for a gate batch: those either phone ticked). */
-function refsOf(r: WitnessRecord): string[] {
-  if (r.kind === 'stop') return r.evidence.offer.children.map((c) => c.childRef);
-  return [...new Set([...r.evidence.receiverObserved, ...r.evidence.giverObserved])];
-}
-
 export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): Map<string, RiderSync> {
   const out = new Map<string, RiderSync>();
   const unsent = records.filter((r) => r.status === 'not_sent');
@@ -38,7 +32,7 @@ export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): M
 
     if (p.openCases.length > 0) disputed.push(`${p.openCases.length} open review case(s)`);
     for (const r of unsent) {
-      if (!refsOf(r).includes(p.saltedRef)) continue;
+      if (!childRefsOf(r).includes(p.saltedRef)) continue;
       if (r.sync === 'disputed') disputed.push(`${r.event} refused: ${r.lastError ?? 'see My Records'}`);
       else if (r.sync === 'waiting_parent') pending.push(`${r.event} held for an earlier handover`);
       else pending.push(`${r.event} signed but only on this phone`);

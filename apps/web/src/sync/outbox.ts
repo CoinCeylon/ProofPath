@@ -3,6 +3,7 @@ import type { Actor } from '../api.js';
 import { explainPassError, redeemPass } from '../collector/passApi.js';
 import { CoordinatorError } from '../registryApi.js';
 import {
+  capturedAtOf,
   getWitness,
   listOutbox,
   markSync,
@@ -21,7 +22,8 @@ import { describeOutcome, postSync, type SyncItem, type SyncResult } from './syn
 //     be on another phone), the coordinator holds the pair and lets it
 //     through later; the same pair sent again never moves a child twice.
 //   - Collector pickups are sent one by one as pass redemptions, because the
-//     coordinator only accepts them with the pass's one-time tag.
+//     coordinator only accepts them with the pass's one-time tag. A driver's
+//     self-release goes in the same batch as its single signed statement.
 //   - What the coordinator answers is kept on each pair; the pair itself is
 //     never deleted (it is this phone's witness copy).
 //   - Only one send runs at a time.
@@ -51,13 +53,9 @@ const STAGE: Readonly<Record<EventKind, number>> = {
   driver_transfer: 0,
 };
 
-function capturedAt(r: WitnessRecord): number {
-  return r.evidence.ret.capturedAt;
-}
-
 /** Custody order: by stage, and by capture time within a stage. */
 export function parentsFirst(records: WitnessRecord[]): WitnessRecord[] {
-  const byTime = [...records].sort((a, b) => capturedAt(a) - capturedAt(b));
+  const byTime = [...records].sort((a, b) => capturedAtOf(a) - capturedAtOf(b));
   const rank = new Map<string, number>();
   let reached = 0;
   for (const r of byTime) {
@@ -73,9 +71,14 @@ export function parentsFirst(records: WitnessRecord[]): WitnessRecord[] {
 }
 
 function toItem(r: WitnessRecord): SyncItem {
-  return r.kind === 'stop'
-    ? { clientItemId: r.id, kind: 'stop', evidence: r.evidence }
-    : { clientItemId: r.id, kind: 'gate', evidence: r.evidence };
+  if (r.kind === 'stop') return { clientItemId: r.id, kind: 'stop', evidence: r.evidence };
+  if (r.kind === 'gate') return { clientItemId: r.id, kind: 'gate', evidence: r.evidence };
+  return {
+    clientItemId: r.id,
+    kind: 'release',
+    statement: r.evidence.statement,
+    driverSignature: r.evidence.driverSignature,
+  };
 }
 
 function emptySummary(attempted: number): FlushSummary {

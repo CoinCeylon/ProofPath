@@ -1,4 +1,4 @@
-import type { EventKind, GateEvidence, StopEvidence } from '@proofpath/protocol';
+import type { EventKind, GateEvidence, ReleaseStatement, StopEvidence } from '@proofpath/protocol';
 
 // This phone's own copy of every handover pair it completed (both signatures),
 // kept in IndexedDB whether or not the coordinator received it. The plan:
@@ -15,6 +15,9 @@ import type { EventKind, GateEvidence, StopEvidence } from '@proofpath/protocol'
 //   disputed        the coordinator refused it or opened a review case; the
 //                   outbox stops sending it, a person can still send it again
 //
+// A driver's self-release has no second phone: it is kept here too, as the
+// driver's single signed statement, and goes through the same outbox.
+//
 // Records hold salted child references and public keys only: no names.
 
 const DB_NAME = 'proofpath-witness';
@@ -22,6 +25,12 @@ const STORE = 'pairs';
 export const WITNESS_CHANGED = 'proofpath-witness-changed';
 
 export type SyncState = 'waiting_parent' | 'disputed';
+
+/** A driver's signed self-release statement (one signature, no receiving adult). */
+export interface ReleaseEvidence {
+  statement: ReleaseStatement;
+  driverSignature: string;
+}
 
 export type WitnessRecord = {
   /** The handover receipt: the same on both phones for the same pair. */
@@ -39,12 +48,28 @@ export type WitnessRecord = {
   reviewCaseIds?: string[];
   /** A collector pickup is sent as a pass redemption, which needs the pass and its one-time tag. */
   redeem?: { passId: string; tagHex: string };
-} & ({ kind: 'stop'; evidence: StopEvidence } | { kind: 'gate'; evidence: GateEvidence });
+} & (
+  | { kind: 'stop'; evidence: StopEvidence }
+  | { kind: 'gate'; evidence: GateEvidence }
+  | { kind: 'release'; evidence: ReleaseEvidence }
+);
 
 export type NewWitness = Omit<
   WitnessRecord,
   'status' | 'savedAt' | 'committedAt' | 'lastError' | 'sync' | 'reviewCaseIds'
 >;
+
+/** When the record was signed: the giver's capture time, or the release statement's. */
+export function capturedAtOf(r: WitnessRecord): number {
+  return r.kind === 'release' ? r.evidence.statement.capturedAt : r.evidence.ret.capturedAt;
+}
+
+/** The children a record moved (for a gate batch: those either phone ticked). */
+export function childRefsOf(r: WitnessRecord): string[] {
+  if (r.kind === 'stop') return r.evidence.offer.children.map((c) => c.childRef);
+  if (r.kind === 'release') return r.evidence.statement.children.map((c) => c.childRef);
+  return [...new Set([...r.evidence.receiverObserved, ...r.evidence.giverObserved])];
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
