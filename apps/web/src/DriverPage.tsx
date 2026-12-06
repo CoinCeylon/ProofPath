@@ -4,6 +4,7 @@ import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js'
 import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
+import { SelfReleasePanel } from './fallback/SelfReleasePanel.js';
 import { SmsFallbackPanel } from './fallback/SmsFallbackPanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
@@ -22,6 +23,8 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 //   - H4 home stop: the driver GIVES, so scans the guardian's offer QR and
 //     shows a signed return. A child whose guardian approved a collector at
 //     the home stop goes to that collector instead, after a live pass check.
+//   - Self-release: a child whose guardian signed a self-release for today
+//     leaves the van alone at the home stop; only the driver signs.
 //   - SMS fallback: if a guardian cannot scan at H1 or H4, the coordinator
 //     sends them a one-time code by SMS; the driver types it in and signs.
 //     It is recorded as a weaker handover.
@@ -41,6 +44,14 @@ function holderPill(c: ChildPlan) {
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
 /** Children back on the van after afternoon boarding, waiting for H4. */
 const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+
+/** Back on the van after H3, with no H4 on today's plan: the guardian signed a self-release. */
+const needsSelfRelease = (c: ChildPlan) =>
+  c.currentHolder === 'driver' &&
+  c.lastEventKind === 'H3' &&
+  !c.expectedStages.includes('H4') &&
+  c.expectedStages.includes('H3') &&
+  !c.authorizedCollector;
 
 /** The guardian approved a collector to receive this child at the home stop. */
 const toHomeCollector = (c: ChildPlan) => c.authorizedCollector?.stopId.startsWith('home:') === true;
@@ -115,6 +126,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
           const h1 = samePlan(kids.filter(needsH1));
           const h4 = samePlan(kids.filter((k) => needsH4(k) && !toHomeCollector(k)));
           const h4Collector = kids.filter((k) => needsH4(k) && toHomeCollector(k));
+          const selfRelease = samePlan(kids.filter(needsSelfRelease));
           const first = h1[0] ?? h4[0];
           return (
             <div key={guardianId} className="check-row">
@@ -204,6 +216,20 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                     void reload();
                   }}
                   onHold={(on) => hold(`h4sms-${guardianId}`, on)}
+                />
+              )}
+              {signer && selfRelease.length > 0 && (
+                <SelfReleasePanel
+                  key={`sr-${guardianId}-${selfRelease.map((k) => k.riderId).join()}`}
+                  actor={actor}
+                  signer={signer}
+                  tripId={trip.id}
+                  stopId={homeStopId(guardianId)}
+                  kids={selfRelease}
+                  onDone={(message) => {
+                    setNotice(message);
+                    void reload();
+                  }}
                 />
               )}
               {signer && h4Collector.length > 0 && (
