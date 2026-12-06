@@ -6,9 +6,10 @@ import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
 import { SelfReleasePanel } from './fallback/SelfReleasePanel.js';
 import { SmsFallbackPanel } from './fallback/SmsFallbackPanel.js';
+import { GiveTransferPanel, ReceiveTransferCard } from './fallback/TransferPanels.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
-import type { ChildPlan } from './handover/coordinator.js';
+import type { ChildPlan, CommitResult } from './handover/coordinator.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
@@ -30,6 +31,9 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 //     It is recorded as a weaker handover.
 //   - H2 school arrival and H3 afternoon boarding: the gate checklist for
 //     each school, signed as a batch with the gate staff.
+//   - Driver transfer: hand the children on the van to another credentialed
+//     driver (two-phone handover); a substitute driver not on any trip yet
+//     can take over from here too.
 //   - End of route: the sweep lists any child still on the van; the driver
 //     signs the route close, which the coordinator refuses while one is.
 //   - Sync status: each child's committed, pending or disputed state.
@@ -68,8 +72,24 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const onTransfer = (r: CommitResult) => {
+    setNotice(`Driver transfer recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+    void reload();
+  };
+
   if (state.status === 'loading') return <section className="card">Loading today&apos;s route…</section>;
-  if (state.status === 'empty') return <section className="card">{state.reason}</section>;
+  if (state.status === 'empty') {
+    // A substitute driver has no trip until a transfer to them is recorded.
+    return (
+      <section className="card">
+        <p className="state-box">{state.reason}</p>
+        <div className="check-list">
+          {notice && <p className="state-box">{notice}</p>}
+          <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
+        </div>
+      </section>
+    );
+  }
   if (state.status === 'error') {
     return (
       <section className="card">
@@ -269,6 +289,20 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
               onHold={hold}
             />
           ))}
+
+        {signer && (
+          <GiveTransferPanel
+            actor={actor}
+            signer={signer}
+            tripId={trip.id}
+            kids={plans.filter(
+              (p) => p.currentHolder === 'driver' && (p.lastHolderActorId === null || p.lastHolderActorId === actor.id),
+            )}
+            onCommitted={onTransfer}
+            onHold={(on) => hold('transfer-give', on)}
+          />
+        )}
+        <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
 
         <SweepCard
           actor={actor}
