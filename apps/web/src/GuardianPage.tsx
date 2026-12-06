@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
+import { FamilyReceiptsCard } from './audit/FamilyReceiptsCard.js';
 import { ApprovePassPanel } from './collector/ApprovePassPanel.js';
 import { InviteCollectorPanel } from './collector/InviteCollectorPanel.js';
 import { fingerprint, useActiveSigner } from './device/session.js';
@@ -25,6 +26,8 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 //     their pass after checking them and the fingerprint in person.
 //   - Change today's plan: signed direct drop-off, self-release or absence.
 //   - Sync status: each child's committed, pending or disputed state.
+//   - Receipts in the day's seal: this family's receipts, each Merkle path
+//     checked on this phone against the sealed root.
 //   - Each child's timeline also shows open cases and the reviewer's signed
 //     resolution of each case.
 // While a handover is still open, the page holds its data (useTripPlans),
@@ -205,6 +208,12 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             setNotice(message);
             void reload();
           }}
+        />
+
+        <FamilyReceiptsCard
+          actor={actor}
+          tripId={trip.id}
+          riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
         />
 
         {plans.map((c) => (
