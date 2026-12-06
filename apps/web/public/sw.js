@@ -1,14 +1,70 @@
-// Basic Service Worker for ProofPath (Day 1 registration check).
-// Full offline shell caching and IndexedDB sync are added on Day 4.
+// ProofPath service worker (28 Nov): keeps the app shell on this phone, so
+// the app opens with no network and the signed handovers waiting in the
+// outbox can still be seen and sent once the network is back.
+//
+//   - Pages, scripts, styles and the manifest are cached as they load.
+//   - The network is tried first, so an update shows at once; with no
+//     network, the cached copy is used (any page falls back to the app).
+//   - /api is never cached: custody answers must always come live from the
+//     coordinator.
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+const CACHE = 'proofpath-shell-v1';
+const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(SHELL))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k.startsWith('proofpath-shell-') && k !== CACHE).map((k) => caches.delete(k))),
+      )
+      .then(() => self.clients.claim()),
+  );
 });
 
-self.addEventListener('fetch', () => {
-  // Pass-through for now
+/** Only this app's own GET requests are cached, and never the coordinator API. */
+function isShellRequest(request) {
+  if (request.method !== 'GET') return false;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return false;
+  return !url.pathname.startsWith('/api/');
+}
+
+async function fromCache(request) {
+  const cached = await caches.match(request, { ignoreSearch: request.mode === 'navigate' });
+  if (cached) return cached;
+  if (request.mode === 'navigate') {
+    const shell = (await caches.match('/index.html')) || (await caches.match('/'));
+    if (shell) return shell;
+  }
+  return new Response('ProofPath is offline and this file is not on the phone yet.', {
+    status: 503,
+    headers: { 'content-type': 'text/plain' },
+  });
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (!isShellRequest(request)) return;
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
+        }
+        return response;
+      })
+      .catch(() => fromCache(request)),
+  );
 });
