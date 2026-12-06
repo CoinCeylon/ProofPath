@@ -88,6 +88,15 @@ npm run seal:run -- --preprod           # check the manifest and every batch aga
 npm run seal:run -- --preprod --yes     # submit the seal transaction to Preprod
 ```
 
+To check a real van day instead, export it from the coordinator after the cutoff (`POST /api/vans/:vanId/manifest`), then:
+
+```sh
+npm run seal:run -- --van van-1                        # fetch the latest export (--api <url>, default PROOFPATH_API_URL or http://localhost:8787; --as <reviewer id>, default reviewer-1)
+npm run seal:run -- --van van-1 --day-file day.json    # or read a saved export
+```
+
+It checks the export can be sealed: the right van, signed by the coordinator key the seal script expects, signed after a cutoff that has passed, and evidence that follows the manifest's trips in order (`src/coordinator-day.ts`). It lists every reason it can't, and sends nothing to any chain.
+
 A seal can only be made within a day of its cutoff, so the runs seal a **rehearsal day** (`src/rehearsal.ts`) signed fresh by the fixture devices, with the cutoff two minutes before the run. It has three trips for van-1, one per outcome:
 
 | Trip | Evidence | Outcome |

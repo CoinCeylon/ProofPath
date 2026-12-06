@@ -2,6 +2,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Constr, Data } from '@lucid-evolution/lucid';
 import { build } from './aiken.js';
+import {
+  checkCoordinatorDay,
+  DAY_ERROR_TEXT,
+  fetchDayExport,
+  readDayExportFile,
+  type CoordinatorDay,
+} from './coordinator-day.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
 import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, type RehearsalDay } from './rehearsal.js';
 import { dryRun, emulatorContext, preprodLucid } from './run.js';
@@ -14,6 +21,15 @@ import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealCon
 //   npm run seal:run -- --preprod         check the manifest and every batch against the live registry; submit nothing
 //   npm run seal:run -- --preprod --yes   submit the seal transaction to Preprod and write preprod-seal-run.json
 //   npm run seal:run -- --recover <tx>    rewrite preprod-seal-run.json for a seal transaction already on Preprod
+//
+// Or loads a real van day the coordinator exported (coordinator-day.ts) and
+// checks it, with nothing sent to any chain:
+//
+//   npm run seal:run -- --van <vanId>                     fetch the latest export from the coordinator
+//                                                         (--api <url>, default PROOFPATH_API_URL or
+//                                                         http://localhost:8787; --as <reviewer id>,
+//                                                         default reviewer-1)
+//   npm run seal:run -- --van <vanId> --day-file <path>   read a saved export instead
 //
 // Preprod needs PREPROD_WALLET_SEED in the repo's .env, like deploy:run. The
 // wallet pays the fee and the min-ada locked with each seal (about 2 tADA a
@@ -158,16 +174,72 @@ function writeRecord(ctx: SealContext, prepared: PreparedVan, day: RehearsalDay,
   console.log('wrote contracts/deploy/preprod-seal-run.json');
 }
 
+const DEFAULT_API_URL = 'http://localhost:8787';
+const DEFAULT_RELAYER_ACTOR = 'reviewer-1';
+
+/**
+ * Loads a van day the coordinator exported and checks it can be sealed: the
+ * right van, the coordinator key the seal script expects, signed after a cutoff
+ * that has passed, and evidence that follows the manifest's trips. Throws with
+ * every reason if not. Sends nothing to any chain.
+ */
+export async function loadCoordinatorDay(
+  o: { vanId: string; dayFile?: string | undefined; apiUrl: string; actorId: string; plan: PreprodPlan; now: number },
+  log: (line: string) => void = () => {},
+): Promise<CoordinatorDay> {
+  const day = o.dayFile
+    ? readDayExportFile(o.dayFile)
+    : await fetchDayExport({ apiUrl: o.apiUrl, vanId: o.vanId, actorId: o.actorId });
+  const m = day.signed.manifest;
+  log(`day export for ${m.vanId} from ${o.dayFile ?? o.apiUrl}: ${m.trips.length} trips, ${new Date(m.dayStart).toISOString()} to cutoff ${new Date(m.cutoff).toISOString()}`);
+  const errors = checkCoordinatorDay(day, { vanId: o.vanId, coordinatorKey: o.plan.seal.coordinatorKeyHex, now: o.now });
+  if (errors.length > 0) {
+    throw new Error(`the day export for ${o.vanId} cannot be sealed:\n${errors.map((e) => `  - ${DAY_ERROR_TEXT[e]} (${e})`).join('\n')}`);
+  }
+  for (const [i, t] of m.trips.entries()) {
+    const e = day.evidence[i];
+    log(`  ${t.tripId}: plan v${t.planVersion}, ${t.gates.length} gate stages, ${t.stops.length} stop stages, ${e?.batches.length ?? 0} signed batches, ${e?.committedStops.length ?? 0} committed stops, ${e?.openCases ?? 0} open cases`);
+  }
+  return day;
+}
+
+/** The value after a flag, if the flag is given. */
+function flag(argv: string[], name: string): string | undefined {
+  const i = argv.indexOf(name);
+  if (i < 0) return undefined;
+  const value = argv[i + 1];
+  if (value === undefined || value.startsWith('--')) throw new Error(`${name} needs a value`);
+  return value;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   const args = new Set(process.argv.slice(2));
-  build();
   const argv = process.argv.slice(2);
   const recover = argv[argv.indexOf('--recover') + 1];
-  const run = args.has('--recover')
-    ? recoverRecord(recover ?? '')
-    : args.has('--preprod')
-      ? preprodSeal(args.has('--yes'))
-      : emulatorSeal(console.log).then(() => console.log('dry run passed'));
+  const run = args.has('--van')
+    ? Promise.resolve().then(async () => {
+        const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
+        await loadCoordinatorDay(
+          {
+            vanId: flag(argv, '--van') ?? '',
+            dayFile: flag(argv, '--day-file'),
+            apiUrl: flag(argv, '--api') ?? process.env.PROOFPATH_API_URL ?? DEFAULT_API_URL,
+            actorId: flag(argv, '--as') ?? DEFAULT_RELAYER_ACTOR,
+            plan,
+            now: Date.now(),
+          },
+          console.log,
+        );
+        console.log('The day export checks out. Nothing sent to any chain.');
+      })
+    : Promise.resolve().then(() => {
+        build();
+        return args.has('--recover')
+          ? recoverRecord(recover ?? '')
+          : args.has('--preprod')
+            ? preprodSeal(args.has('--yes'))
+            : emulatorSeal(console.log).then(() => console.log('dry run passed'));
+      });
   run.catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
