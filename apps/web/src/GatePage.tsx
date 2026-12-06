@@ -4,6 +4,7 @@ import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
 import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
+import { AbsencePanel } from './fallback/AbsencePanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
@@ -15,7 +16,8 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
 // Children whose guardian approved a collector at this gate are released to
 // that collector (gate pickup) after a live pass check, instead of boarding.
-// School staff may also sign authorised schedule edits and confirmed absences.
+// School staff may also sign authorised schedule edits and confirmed absences,
+// and mark several children absent at once with one school signature.
 // The sync status shows each child as committed, pending or disputed.
 // While a batch is still open, the page holds its data (useTripPlans), so a
 // refresh never removes a code the other phone still has to scan.
@@ -125,6 +127,18 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
             onHold={(on) => hold('gate-pickup', on)}
           />
         )}
+
+        <AbsencePanel
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          schoolId={schoolId}
+          kids={plans}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
 
         <PlanEditorPanel
           actor={actor}
