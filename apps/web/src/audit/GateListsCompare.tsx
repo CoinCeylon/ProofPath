@@ -1,0 +1,94 @@
+import { saltedOrder, verifyGateEvidence } from '@proofpath/protocol';
+import { fingerprint } from '../device/session.js';
+import type { GateClaimRecord } from './auditApi.js';
+
+// Independent gate lists, side by side. At H2 and H3 each phone signed its
+// OWN list of the children it saw; neither phone could see the other's list.
+// For every batch this page re-checks, on this phone, both signatures and
+// that each signed root really is the list shown (verifyGateEvidence), then
+// lays the two lists out child by child:
+//   both          ticked on both phones (only these could move)
+//   receiver only ticked on the receiving phone only  } a mismatch: the child
+//   giver only    ticked on the giving phone only     } kept its holder and a
+//                                                        case was opened
+//   neither       on the roster but ticked by neither phone
+
+type Row = { ref: string; receiver: boolean; giver: boolean };
+
+function verdict(r: Row): { text: string; cls: string } {
+  if (r.receiver && r.giver) return { text: 'both', cls: 'badge-pass' };
+  if (r.receiver) return { text: 'receiver only', cls: 'badge-fail' };
+  if (r.giver) return { text: 'giver only', cls: 'badge-fail' };
+  return { text: 'neither', cls: 'badge-idle' };
+}
+
+function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: string) => string }) {
+  const e = claim.evidence;
+  const check = verifyGateEvidence(e);
+  const receiverSet = new Set(e.receiverObserved);
+  const giverSet = new Set(e.giverObserved);
+  const rows: Row[] = saltedOrder(e.roster).map((ref) => ({ ref, receiver: receiverSet.has(ref), giver: giverSet.has(ref) }));
+  const oneSided = rows.filter((r) => r.receiver !== r.giver).length;
+
+  return (
+    <div className="check-row">
+      <div className="check-top">
+        <strong>
+          {claim.phase} · {claim.schoolId} · batch {claim.batchId}
+        </strong>
+        <span className={`badge ${oneSided === 0 ? 'badge-pass' : 'badge-fail'}`}>
+          {oneSided === 0 ? 'LISTS AGREE' : `${oneSided} ON ONE LIST ONLY`}
+        </span>
+      </div>
+      <p className="muted">
+        Receiving: {claim.receivingActorId ?? e.offer.receiverRole} (<code>{fingerprint(e.offer.receiverKey)}</code>) ticked{' '}
+        {e.receiverObserved.length} · Giving: {claim.givingActorId ?? e.offer.giverRole} (
+        <code>{fingerprint(e.ret.giverKey)}</code>) ticked {e.giverObserved.length} · roster {e.roster.length} · plan v
+        {claim.planVersion} · committed {new Date(claim.committedAt).toLocaleString()}
+      </p>
+      <p className={`state-box ${check.ok ? '' : 'state-error'}`}>
+        {check.ok
+          ? 'Checked on this phone: both signatures are valid and each signed list root matches the list shown.'
+          : `This batch did NOT check out on this phone: ${check.errors.join(', ')}.`}
+      </p>
+      <table className="audit-table">
+        <thead>
+          <tr>
+            <th>Child</th>
+            <th>Receiving phone</th>
+            <th>Giving phone</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const v = verdict(r);
+            return (
+              <tr key={r.ref}>
+                <td>{nameOf(r.ref)}</td>
+                <td>{r.receiver ? '✓' : '—'}</td>
+                <td>{r.giver ? '✓' : '—'}</td>
+                <td>
+                  <span className={`badge ${v.cls}`}>{v.text}</span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {claim.caseIds.length > 0 && <p className="muted">Review case(s) opened: {claim.caseIds.join(', ')}</p>}
+    </div>
+  );
+}
+
+export function GateListsCompare({ claims, nameOf }: { claims: GateClaimRecord[]; nameOf: (ref: string) => string }) {
+  if (claims.length === 0) return <p className="state-box">No gate batches have been signed on this trip yet.</p>;
+  const sorted = [...claims].sort((a, b) => a.phase.localeCompare(b.phase) || a.schoolId.localeCompare(b.schoolId));
+  return (
+    <>
+      {sorted.map((c) => (
+        <BatchLists key={c.claimId} claim={c} nameOf={nameOf} />
+      ))}
+    </>
+  );
+}
