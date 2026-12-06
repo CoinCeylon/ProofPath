@@ -4,6 +4,7 @@ import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js'
 import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
+import { SmsFallbackPanel } from './fallback/SmsFallbackPanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
@@ -21,6 +22,9 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 //   - H4 home stop: the driver GIVES, so scans the guardian's offer QR and
 //     shows a signed return. A child whose guardian approved a collector at
 //     the home stop goes to that collector instead, after a live pass check.
+//   - SMS fallback: if a guardian cannot scan at H1 or H4, the coordinator
+//     sends them a one-time code by SMS; the driver types it in and signs.
+//     It is recorded as a weaker handover.
 //   - H2 school arrival and H3 afternoon boarding: the gate checklist for
 //     each school, signed as a batch with the gate staff.
 //   - End of route: the sweep lists any child still on the van; the driver
@@ -155,6 +159,22 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   onHold={(on) => hold(`h1-${guardianId}`, on)}
                 />
               )}
+              {signer && h1.length > 0 && (
+                <SmsFallbackPanel
+                  key={`h1sms-${guardianId}-${h1.map((k) => k.riderId).join()}`}
+                  actor={actor}
+                  signer={signer}
+                  tripId={trip.id}
+                  event="H1"
+                  stopId={homeStopId(guardianId)}
+                  kids={h1}
+                  onCommitted={(r) => {
+                    setNotice(`H1 by SMS code (weaker): ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    void reload();
+                  }}
+                  onHold={(on) => hold(`h1sms-${guardianId}`, on)}
+                />
+              )}
               {signer && h4.length > 0 && (
                 <ScanOfferPanel
                   key={`h4-${guardianId}-${h4.map((k) => k.riderId).join()}`}
@@ -168,6 +188,22 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                     void reload();
                   }}
                   onHold={(on) => hold(`h4-${guardianId}`, on)}
+                />
+              )}
+              {signer && h4.length > 0 && (
+                <SmsFallbackPanel
+                  key={`h4sms-${guardianId}-${h4.map((k) => k.riderId).join()}`}
+                  actor={actor}
+                  signer={signer}
+                  tripId={trip.id}
+                  event="H4"
+                  stopId={homeStopId(guardianId)}
+                  kids={h4}
+                  onCommitted={(r) => {
+                    setNotice(`H4 by SMS code (weaker): ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    void reload();
+                  }}
+                  onHold={(on) => hold(`h4sms-${guardianId}`, on)}
                 />
               )}
               {signer && h4Collector.length > 0 && (
