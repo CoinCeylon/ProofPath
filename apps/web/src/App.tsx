@@ -311,7 +311,7 @@ export function App() {
       )}
 
       {currentActor && !ackLink && <AlertsCard key={currentActor.id} actor={currentActor} />}
-            {currentActor && !ackLink && (
+      {currentActor && !ackLink && (
         <OutboxBar key={`outbox-${currentActor.id}`} actor={currentActor} onOpenRecords={() => navigate('records')} />
       )}
 
