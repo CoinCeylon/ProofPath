@@ -2,15 +2,26 @@ import type { EventKind, GateEvidence, StopEvidence } from '@proofpath/protocol'
 
 // This phone's own copy of every handover pair it completed (both signatures),
 // kept in IndexedDB whether or not the coordinator received it. The plan:
-// "each phone keeps the pair". If the coordinator is unreachable, or the
-// offer expired before it arrived, the pair is still here as evidence and can
-// be sent again (the offline outbox on 28 Nov will send these automatically).
+// "each phone keeps the pair". It is also the phone's persistent OUTBOX: a
+// pair the coordinator has not confirmed stays "not_sent" until the outbox
+// (sync/outbox.ts) delivers it, on reconnect or when the app is reopened.
+// After the coordinator confirms a pair, the copy is KEPT here as the
+// witness record; it is never deleted.
+//
+// Sync states of a pair that is not committed yet:
+//   (none)          not sent yet, or the last try could not reach the coordinator
+//   waiting_parent  the coordinator holds it until the earlier handover it
+//                   depends on arrives (from this phone or another one)
+//   disputed        the coordinator refused it or opened a review case; the
+//                   outbox stops sending it, a person can still send it again
 //
 // Records hold salted child references and public keys only: no names.
 
 const DB_NAME = 'proofpath-witness';
 const STORE = 'pairs';
 export const WITNESS_CHANGED = 'proofpath-witness-changed';
+
+export type SyncState = 'waiting_parent' | 'disputed';
 
 export type WitnessRecord = {
   /** The handover receipt: the same on both phones for the same pair. */
@@ -23,9 +34,17 @@ export type WitnessRecord = {
   status: 'committed' | 'not_sent';
   committedAt?: string;
   lastError?: string;
+  sync?: SyncState;
+  /** Review case ids the coordinator opened for this pair (disputed or flagged timing). */
+  reviewCaseIds?: string[];
+  /** A collector pickup is sent as a pass redemption, which needs the pass and its one-time tag. */
+  redeem?: { passId: string; tagHex: string };
 } & ({ kind: 'stop'; evidence: StopEvidence } | { kind: 'gate'; evidence: GateEvidence });
 
-export type NewWitness = Omit<WitnessRecord, 'status' | 'savedAt' | 'committedAt' | 'lastError'>;
+export type NewWitness = Omit<
+  WitnessRecord,
+  'status' | 'savedAt' | 'committedAt' | 'lastError' | 'sync' | 'reviewCaseIds'
+>;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -75,6 +94,7 @@ export async function keepWitness(record: NewWitness): Promise<void> {
  * Records what the coordinator said about a kept pair. committedAt is the
  * coordinator's own time for the commit, or null when it could not be read
  * (the pair is still marked committed; the phone's clock is never used).
+ * A committed pair stays committed whatever happens later.
  */
 export async function markWitness(
   id: string,
@@ -85,10 +105,25 @@ export async function markWitness(
   let next: WitnessRecord;
   if ('committedAt' in outcome) {
     next = { ...rec, status: 'committed' };
+    delete next.sync;
+    delete next.lastError;
     if (outcome.committedAt !== null) next.committedAt = outcome.committedAt;
   } else {
     next = rec.status === 'committed' ? rec : { ...rec, lastError: outcome.error };
   }
+  await run('readwrite', (s) => s.put(next));
+  changed();
+}
+
+/** Records that the coordinator is holding a pair for its parent, or disputes it. Never touches a committed pair. */
+export async function markSync(
+  id: string,
+  outcome: { sync: SyncState; note: string; reviewCaseIds?: string[] },
+): Promise<void> {
+  const rec = await getWitness(id);
+  if (!rec || rec.status === 'committed') return;
+  const next: WitnessRecord = { ...rec, sync: outcome.sync, lastError: outcome.note };
+  if (outcome.reviewCaseIds && outcome.reviewCaseIds.length > 0) next.reviewCaseIds = outcome.reviewCaseIds;
   await run('readwrite', (s) => s.put(next));
   changed();
 }
@@ -100,4 +135,9 @@ export async function markWitness(
 export async function listWitnesses(actorId: string): Promise<WitnessRecord[]> {
   const all = (await run<WitnessRecord[]>('readonly', (s) => s.getAll())) ?? [];
   return all.filter((r) => r.actorId === actorId).sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** The outbox for one account: pairs not committed yet and not disputed. */
+export async function listOutbox(actorId: string): Promise<WitnessRecord[]> {
+  return (await listWitnesses(actorId)).filter((r) => r.status === 'not_sent' && r.sync !== 'disputed');
 }
