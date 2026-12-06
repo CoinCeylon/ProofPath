@@ -15,6 +15,9 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 // every confirmed handover, as the coordinator records it.
 //   - H1 morning boarding: the guardian GIVES, so scans the driver's offer QR
 //     and shows a signed return.
+//   - Direct drop-off: on a day the guardian signed a direct drop-off, they
+//     take the child to the school gate and GIVE them to the gate staff: scan
+//     the staff phone's offer QR and show a signed return.
 //   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
 //     driver, then scans the driver's return. Not for a child an approved
 //     collector is collecting instead.
@@ -28,6 +31,9 @@ import { RiderSyncCard } from './sync/RiderSyncCard.js';
 // so a refresh never removes a code the other phone still has to scan.
 
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
+/** Today's plan is a direct drop-off at the gate, and the child is still with the guardian. */
+const needsDropoff = (c: ChildPlan) =>
+  c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.length > 0 && !c.expectedStages.includes('H1');
 const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
 
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
@@ -96,6 +102,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
   const { trip, schools, plans } = state.data;
   const schoolName = new Map(schools.map((s) => [s.id, s.name]));
   const h1 = samePlan(plans.filter(needsH1));
+  const dropoff = samePlan(plans.filter(needsDropoff));
   const h4 = samePlan(plans.filter((c) => needsH4(c) && !c.authorizedCollector));
   const firstH4 = h4[0];
 
@@ -116,7 +123,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
       </div>
 
       <div className="check-list">
-        {!signer && (h1.length > 0 || h4.length > 0) && (
+        {!signer && (h1.length > 0 || dropoff.length > 0 || h4.length > 0) && (
           <div className="check-row">
             <p className="state-box">This phone&apos;s key is locked. Unlock it to confirm a handover.</p>
             <button type="button" onClick={onOpenSetup}>
@@ -142,6 +149,22 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
               void reload();
             }}
             onHold={(on) => hold('h1', on)}
+          />
+        )}
+
+        {signer && dropoff.length > 0 && (
+          <ScanOfferPanel
+            key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
+            actor={actor}
+            signer={signer}
+            title="Direct drop-off at the school gate: scan the gate staff's offer"
+            expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
+            childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
+            onCommitted={(r) => {
+              setNotice(`Handed to the school: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              void reload();
+            }}
+            onHold={(on) => hold('dropoff', on)}
           />
         )}
 
