@@ -15,7 +15,8 @@ import { CoordinatorError } from '../registryApi.js';
 //   GET /api/seals/preprod              the live preprod seal run (Cardano tx, Midnight tx ids)
 //
 // The page never trusts the coordinator's "verified" flag on an inclusion
-// proof: it checks every proof again on this phone against the sealed root.
+// proof, nor the root sent with it: it checks every proof again on this phone
+// against the root read from the Cardano seal transaction (chainSeal.ts).
 
 const HASH_LEN = 32;
 
@@ -119,15 +120,19 @@ export async function fetchGateClaims(actor: Actor, tripId: string): Promise<Gat
   return gateClaims;
 }
 
-/** Checks a Merkle inclusion proof on this phone (RFC 9162) against the sealed receipts root. */
-export function checkInclusionHere(p: InclusionProofView): boolean {
+/**
+ * Checks a Merkle inclusion proof on this phone (RFC 9162) against the root
+ * GIVEN HERE (the one read from the Cardano seal), never the root the
+ * coordinator sent with the proof.
+ */
+export function checkInclusionAgainst(p: InclusionProofView, rootHex: string): boolean {
   try {
     return verifyInclusion(
       fromHex(p.receiptHash, HASH_LEN),
       p.index,
       p.treeSize,
       p.siblings.map((s) => fromHex(s, HASH_LEN)),
-      fromHex(p.receiptsRoot, HASH_LEN),
+      fromHex(rootHex, HASH_LEN),
     );
   } catch {
     return false;

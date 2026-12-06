@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from '../api.js';
 import {
   cardanoscan,
-  checkInclusionHere,
   explainAuditError,
   fetchGateClaims,
   fetchTripSeal,
@@ -10,6 +9,7 @@ import {
   type TripSealView,
 } from './auditApi.js';
 import { GateListsCompare } from './GateListsCompare.js';
+import { SealedInclusion, useChainSeal } from './SealedInclusion.js';
 
 // The reviewer's audit of one trip, from the coordinator's seal view:
 //   1. the seal outcome (Complete, Discrepancy or Incomplete) and its faults;
@@ -19,7 +19,8 @@ import { GateListsCompare } from './GateListsCompare.js';
 //      open cases): a missing proof and a disputed proof are different faults;
 //   4. the two independent gate lists of every batch, child by child;
 //   5. weak attestations (handovers confirmed only by an SMS code);
-//   6. family receipt inclusion: each receipt's Merkle path, re-checked here;
+//   6. family receipt inclusion: each receipt's Merkle path, re-checked here
+//      against the receipts root read from the Cardano seal itself;
 //   7. the live Cardano and Midnight transactions of the published seal.
 
 const OUTCOME_CLS: Readonly<Record<string, string>> = {
@@ -60,12 +61,12 @@ export function SealAuditCard({
     void load();
   }, [load]);
 
+  const { chain, reread } = useChainSeal(seal);
+
   if (error) return <p className="state-box state-error">Could not load the seal for {tripId}: {error}</p>;
   if (!seal) return <p className="state-box">Building the seal view…</p>;
 
   const names = (ids: string[]) => ids.map(riderName).join(', ');
-  const proofsHere = seal.inclusionProofs.map((p) => ({ p, ok: checkInclusionHere(p) }));
-  const failedHere = proofsHere.filter((x) => !x.ok).length;
   const pub = seal.publishedSeal;
   const m = seal.missingRequired;
   const mm = seal.mismatches;
@@ -166,19 +167,7 @@ export function SealAuditCard({
 
       <section className="audit-section">
         <h3>Family receipt inclusion</h3>
-        <p className="muted">
-          Each receipt&apos;s Merkle path is checked on this phone against the sealed receipts root (
-          {proofsHere.length - failedHere} of {proofsHere.length} check out).
-        </p>
-        <ul className="phase-list">
-          {proofsHere.map(({ p, ok }) => (
-            <li key={`${p.kind}-${p.receiptHash}`}>
-              <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'INCLUDED' : 'DOES NOT CHECK'}</span>{' '}
-              {p.event} · {p.kind.replace('_', ' ')} · {names(p.riderIds) || 'whole batch'}
-              {p.attestation === 'sms_otp' ? ' · SMS code' : ''} · leaf {p.index + 1} of {p.treeSize}
-            </li>
-          ))}
-        </ul>
+        <SealedInclusion seal={seal} chain={chain} reread={reread} riderName={riderName} />
       </section>
 
       <section className="audit-section">
@@ -215,8 +204,8 @@ export function SealAuditCard({
               </li>
             )}
             <li>
-              Sealed receipts root <code>{pub.receiptsRoot.slice(0, 16)}…</code>{' '}
-              {pub.receiptsRoot === seal.receiptsRoot ? '(matches the coordinator now)' : '(DIFFERS from the coordinator now)'}
+              Sealed receipts root on Cardano:{' '}
+              {chain.status === 'ok' ? <code>{chain.chain.receiptsRoot.slice(0, 16)}…</code> : 'not read from the chain yet'}
             </li>
           </ul>
         ) : (
