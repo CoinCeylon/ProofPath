@@ -9,12 +9,14 @@ import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
+import { RiderSyncCard } from './sync/RiderSyncCard.js';
 
 // The gate staff's page for their own school: start duty, then the gate
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
 // Children whose guardian approved a collector at this gate are released to
 // that collector (gate pickup) after a live pass check, instead of boarding.
 // School staff may also sign authorised schedule edits and confirmed absences.
+// The sync status shows each child as committed, pending or disputed.
 // While a batch is still open, the page holds its data (useTripPlans), so a
 // refresh never removes a code the other phone still has to scan.
 
@@ -77,6 +79,8 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
         )}
 
         {notice && <p className="state-box">{notice}</p>}
+
+        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
 
         <ul className="roster-list">
           {plans.map((k) => (

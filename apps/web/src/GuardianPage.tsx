@@ -9,6 +9,7 @@ import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
+import { RiderSyncCard } from './sync/RiderSyncCard.js';
 
 // The guardian's view of today: each child's current holder and a timeline of
 // every confirmed handover, as the coordinator records it.
@@ -20,6 +21,7 @@ import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 //   - Collector passes: invite someone else to collect a child, then approve
 //     their pass after checking them and the fingerprint in person.
 //   - Change today's plan: signed direct drop-off, self-release or absence.
+//   - Sync status: each child's committed, pending or disputed state.
 //   - Each child's timeline also shows open cases and the reviewer's signed
 //     resolution of each case.
 // While a handover is still open, the page holds its data (useTripPlans),
@@ -124,6 +126,8 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
         )}
 
         {notice && <p className="state-box">{notice}</p>}
+
+        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
 
         {signer && h1.length > 0 && (
           <ScanOfferPanel

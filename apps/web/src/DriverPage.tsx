@@ -12,6 +12,7 @@ import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
 import { SweepCard } from './incidents/SweepCard.js';
+import { RiderSyncCard } from './sync/RiderSyncCard.js';
 
 // The driver's route for today's trip.
 //   - Start duty keeps the screen awake and turns on alarm sound.
@@ -24,6 +25,7 @@ import { SweepCard } from './incidents/SweepCard.js';
 //     each school, signed as a batch with the gate staff.
 //   - End of route: the sweep lists any child still on the van; the driver
 //     signs the route close, which the coordinator refuses while one is.
+//   - Sync status: each child's committed, pending or disputed state.
 // While any handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
@@ -102,6 +104,8 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
         )}
 
         {notice && <p className="state-box">{notice}</p>}
+
+        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
 
         {[...families.entries()].map(([guardianId, kids]) => {
           const h1 = samePlan(kids.filter(needsH1));
