@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Holder } from '@proofpath/protocol';
 import type { Actor } from './api.js';
+import { TripAuditSection } from './audit/TripAuditSection.js';
 import { fingerprint, useActiveSigner } from './device/session.js';
 import { explainIncidentError, fetchCases, resolveCase, type CustodyCase } from './incidents/incidentApi.js';
 
@@ -10,6 +11,8 @@ import { explainIncidentError, fetchCases, resolveCase, type CustodyCase } from 
 // reviewer never edits a claim; they add a resolution signed with this
 // phone's key, which becomes a new record on the child's guardian timeline
 // and stops the case's alarm from escalating.
+// Below the cases, the trip audit shows the day's seal for any trip
+// (audit/TripAuditSection.tsx).
 
 const KIND_TEXT: Readonly<Record<CustodyCase['kind'], string>> = {
   gate_mismatch: 'Gate headcount mismatch',
@@ -140,31 +143,34 @@ export function ReviewerPage({ actor }: { actor: Actor }) {
   }, [load]);
 
   return (
-    <section className="card">
-      <div className="trip-header">
-        <div>
-          <h2>Safeguarding review</h2>
-          <p className="muted">Cases opened by mismatched headcounts, conflicting receipts and blocked route closes.</p>
+    <>
+      <section className="card">
+        <div className="trip-header">
+          <div>
+            <h2>Safeguarding review</h2>
+            <p className="muted">Cases opened by mismatched headcounts, conflicting receipts and blocked route closes.</p>
+          </div>
+          <div className="trip-actions">
+            <select aria-label="Which cases" value={show} onChange={(e) => setShow(e.target.value as 'open' | 'resolved')}>
+              <option value="open">Open cases</option>
+              <option value="resolved">Resolved cases</option>
+            </select>
+            <button type="button" onClick={() => void load()}>
+              Refresh
+            </button>
+          </div>
         </div>
-        <div className="trip-actions">
-          <select aria-label="Which cases" value={show} onChange={(e) => setShow(e.target.value as 'open' | 'resolved')}>
-            <option value="open">Open cases</option>
-            <option value="resolved">Resolved cases</option>
-          </select>
-          <button type="button" onClick={() => void load()}>
-            Refresh
-          </button>
-        </div>
-      </div>
 
-      {error && <p className="state-box state-error">{error}</p>}
-      {cases === null && !error && <p className="state-box">Loading cases…</p>}
-      {cases !== null && cases.length === 0 && (
-        <p className="state-box">{show === 'open' ? 'No open cases.' : 'No resolved cases yet.'}</p>
-      )}
-      <div className="check-list">
-        {cases?.map((c) => <CaseCard key={c.id} c={c} actor={actor} onResolved={() => void load()} />)}
-      </div>
-    </section>
+        {error && <p className="state-box state-error">{error}</p>}
+        {cases === null && !error && <p className="state-box">Loading cases…</p>}
+        {cases !== null && cases.length === 0 && (
+          <p className="state-box">{show === 'open' ? 'No open cases.' : 'No resolved cases yet.'}</p>
+        )}
+        <div className="check-list">
+          {cases?.map((c) => <CaseCard key={c.id} c={c} actor={actor} onResolved={() => void load()} />)}
+        </div>
+      </section>
+      <TripAuditSection actor={actor} />
+    </>
   );
 }
