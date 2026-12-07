@@ -1,0 +1,14 @@
+# Cloudflare Tunnel for the staging coordinator. Copy to
+# %USERPROFILE%\.cloudflared\config.yml and fill in the two marked values.
+# Never commit the real file or the credentials JSON next to it.
+
+tunnel: proofpath-staging
+# Written by `cloudflared tunnel create proofpath-staging`; the file name is the tunnel id.
+credentials-file: C:\Users\YOU\.cloudflared\TUNNEL-ID.json
+
+ingress:
+  # The coordinator serves the app, /api and the chain reader on one port (see staging/README.md).
+  - hostname: proofpath.example.com
+    service: http://127.0.0.1:8787
+  # Anything else that reaches this tunnel is refused.
+  - service: http_status:404

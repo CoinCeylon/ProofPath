@@ -28,3 +28,6 @@ docs/*.synctex.gz
 # midnight testkit logs and wallet state
 logs/
 .states/
+
+# staging coordinator started by staging/start.ps1
+staging/coordinator.*
