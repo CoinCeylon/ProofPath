@@ -5,34 +5,52 @@ revision, record the holder and receipt at every stop, and hand over a demo
 that can be reset and repeated. Fill in the **Result** columns while you run
 it; anything that fails goes to the team as an issue before release.
 
+Everything here runs on **HTTPS staging** (`staging/README.md`): the built app
+served by the coordinator at `PUBLIC_ORIGIN`, from a committed revision. No dev
+server, no dev-only Copy / Paste code buttons, no browser flags. If a step only
+works with one of those, it fails.
+
 Accounts are the seeded demo accounts (`fixtures/seed.json`):
 `guardian-1` (Child 1 and Child 2, school A), `guardian-2` (Child 3 and
 Child 4, school B), `driver-1`, `gate-a`, `gate-b`, `collector-1`,
-`reviewer-1`. Trip: `trip-demo-1` (Van 01, schools A and B).
+`reviewer-1`, all on van `van-1`.
 
 ## 0. Setup and reset
 
-1. Stop the coordinator. To reset the seeded trips, delete
-   `services/api/trip-store.enc.db` (the coordinator re-creates it from the
-   seed on start; the file is git-ignored). Then start both servers, the web
-   one listening on the Wi-Fi so the phones can reach it:
-   `npm run dev:api` and `npm run dev -w @proofpath/web -- --host`.
-   Note the `Network: http://<pc-ip>:5173/` address Vite prints.
-2. The app needs a **secure page** (HTTPS or `localhost`), not only for the
-   camera: the PIN-protected key (WebCrypto), the service worker and the
-   walkthrough log all refuse to run on a plain `http://` Wi-Fi address. On
-   each Android phone, in Chrome open `chrome://flags`, find **Insecure
-   origins treated as secure**, enter `http://<pc-ip>:5173`, set it to
-   **Enabled** and tap **Relaunch**. iPhones have no such setting: use the PC
-   instead (`http://localhost:5173`, one normal window and one Incognito
-   window as the two phones).
-3. Two phones (A and B) open the app and see **Coordinator OK**. If the
-   camera still cannot scan, use the dev **Copy code / Paste code** buttons
-   under each QR instead.
+**One trip per run.** A trip can be sealed on Cardano only once, so every run
+(each rehearsal, each reset, and the demo day) gets its own dated trip,
+`trip-YYYYMMDD-N`, with a fresh salt. `trip-demo-1` from the plain seed is
+never used, so it is never used up.
+
+Once: staging is set up as in `staging/README.md` (tunnel, `.env` with
+`PUBLIC_ORIGIN`, `STORE_SECRET`, push and SMS). For the seal step (section 4)
+`.env` also needs `PREPROD_WALLET_SEED` with at least 20 tADA.
+
+Each run, on the staging PC, from the repo root (PowerShell):
+
+1. Make the run's trip. The date is the day you run it; the last number is the
+   run of that day (1, then 2 for a reset, and so on):
+   `node --import tsx staging/dated-seed.ts 2026-12-13 1`.
+   It writes the trip to `~/.proofpath-staging` (outside the repo) and prints
+   two lines, `FIXTURES_PATH=…` and `STORE_FILE=…`. Put both in `.env`,
+   replacing any earlier ones. The new store file is empty, so the coordinator
+   seeds it with this trip.
+2. Restart staging on the committed revision: `.\staging\start.ps1 -Stop`, then
+   `.\staging\start.ps1`. It refuses uncommitted changes, runs the tests,
+   builds the app and waits for `PUBLIC_ORIGIN`. Write down the revision it
+   prints (`coordinator up locally at <commit>`) in the Results table.
+3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address) and see
+   **Coordinator OK**. The page is secure, so the camera, the PIN-protected
+   key, the service worker and push all work; every handover is scanned by
+   QR.
 4. On each phone, for each account it will use: sign in, **Device Setup** →
    set a PIN, register the key, unlock it. Driver and gate keys need their
-   credential (Issuer Controls) before they can sign.
+   credential (**Issuer Controls**) before they can sign. A new store means
+   new registrations, so this is repeated every run.
 5. On every phone, clear the old log: **Walkthrough** → *Clear log*.
+
+**Reset** = steps 1 to 5 with the next run number. Never delete or reuse a
+store file to reset: a fresh trip keeps each run's seal separate.
 
 At every stop below, on the phone named in **Snapshot**, open
 **Walkthrough**, type the stop label and tap **Take snapshot**. At the end,
@@ -58,7 +76,8 @@ stop; **My Records** on both phones lists the same receipt for each pair.
 
 ## 2. Disputed route
 
-Reset first (step 0), then run H1 and H2 as above unless the row says otherwise.
+Reset first (section 0, next run number), then run H1 and H2 as above unless
+the row says otherwise.
 
 | # | Case | What to do | What must happen | Result |
 |---|---|---|---|---|
@@ -73,36 +92,61 @@ Reset first (step 0), then run H1 and H2 as above unless the row says otherwise.
 
 | # | What to do | What must happen | Result |
 |---|---|---|---|
-| 1 | Put phone A (driver) in airplane mode, sign an H2 batch with gate staff (codes copied by hand or by QR) | Outbox shows OFFLINE and 1 waiting; My Records shows ONLY ON THIS PHONE | |
+| 1 | Put phone A (driver) in airplane mode, sign an H2 batch with gate staff by QR | Outbox shows OFFLINE and 1 waiting; My Records shows ONLY ON THIS PHONE | |
 | 2 | Close the app, reopen it still offline | the app opens from the phone (service worker); the pair is still there | |
 | 3 | Turn the network back on | the outbox sends by itself; the child's sync status turns COMMITTED | |
 | 4 | Send the same pair again (My Records → Send again) | the coordinator says it already had it; the child does not move twice | |
 
 ## 4. Demo handoff (from the released revision)
 
-1. Reset the seeded trips (step 0).
-2. **Both network receipts:** Reviewer → Trip audit → *Live transactions*: the
-   Cardano seal read from the chain at the pinned seal address (cardanoscan
-   link) and the Midnight contract and issue / spend transaction ids.
-3. **Seal outcomes:** the rehearsal day sealed on preprod has one trip of each
-   outcome: Complete, Discrepancy and Incomplete
-   (`contracts/deploy/preprod-seal-run.json`).
-4. **Family receipt inclusion:** Guardian → *Check my receipts*: ALL INCLUDED
-   only against the root read from Cardano.
-5. **SMS acknowledgement:** open the alert SMS link (`/ack?alertId=…&token=…`),
-   tap Confirm; the alarm stops escalating.
-6. **Offline recovery:** section 3, rows 1–3.
+Demo day runs on its own trip, made that morning, and is sealed on Cardano
+Preprod after its cutoff, before any receipt is shown.
 
-Anything not live on the day (an undelivered SMS channel, a missing receipt)
-is labelled as such in the demo, as the plan's fallback says.
+1. **Fresh trip:** section 0 with that day's date and run 1. Record the
+   revision `start.ps1` printed.
+2. **The demo route:** section 1, rows 1 to 10 (add section 2 rows if the
+   demo shows them; a missing rider or open case seals as `Discrepancy` or
+   `Incomplete`, not `Complete`).
+3. **Cutoff and export:** after the last handover (nothing is accepted after
+   the cutoff), on the staging PC export the van's signed day as the reviewer.
+   The cutoff is the moment of the export:
+   `Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/api/vans/van-1/manifest -Headers @{ 'x-actor-id' = 'reviewer-1' } -ContentType 'application/json' -Body '{}'`
+4. **Seal check (submits nothing):**
+   `npm run seal:run -- --van van-1 --preprod`.
+   It must list the day's trip with the expected outcome and **0 gate batches
+   left out**. A batch left out because its key "had no live credential" means
+   that phone's key is not in the Cardano registry: the seal would not be
+   `Complete`. Stop and raise it with Janitha before sealing.
+5. **Seal:** `npm run seal:run -- --van van-1 --preprod --yes`, within a day
+   of the cutoff. It seals the trip once, waits until the seal shows on
+   Preprod with its datum and records it on the coordinator. If it stops after
+   the seal landed, run the same command again: it never seals twice.
+6. **Both network receipts:** Reviewer → Trip audit for the day's trip →
+   *Live transactions*: the Cardano seal read from the chain at the pinned
+   seal address (cardanoscan link) and the Midnight contract and issue /
+   spend transaction ids.
+7. **Seal outcomes:** the day's trip with its outcome, next to the earlier
+   Preprod seals: the rehearsal day with one trip of each outcome (`Complete`,
+   `Discrepancy`, `Incomplete`, `contracts/deploy/preprod-seal-run.json`) and
+   `trip-20261207-1` (`Complete`, `contracts/deploy/README.md`).
+   `npm run deploy:check` reads every recorded seal back from the chain.
+8. **Family receipt inclusion:** Guardian → *Check my receipts* on the day's
+   trip: ALL INCLUDED against the root read from Cardano.
+9. **SMS acknowledgement:** open the alert SMS link (`/ack?alertId=…&token=…`),
+   tap Confirm; the alarm stops escalating.
+10. **Offline recovery:** section 3, rows 1–3.
+
+Anything not live on the day (an undelivered SMS channel, a seal still
+pending, a missing receipt) is labelled as such in the demo, as the plan's
+fallback says.
 
 ## Results
 
-| Section | Passed | Failed | Notes / issue links |
-|---|---|---|---|
-| 1. Normal route | | | |
-| 2. Disputed route | | | |
-| 3. Offline recovery | | | |
-| 4. Demo handoff | | | |
+| Section | Revision | Trip | Passed | Failed | Notes / issue links |
+|---|---|---|---|---|---|
+| 1. Normal route | | | | | |
+| 2. Disputed route | | | | | |
+| 3. Offline recovery | | | | | |
+| 4. Demo handoff | | | | | |
 
 Exported walkthrough logs: _attach the `walkthrough-*.md` files from each phone here._
