@@ -860,6 +860,34 @@ export function buildAikenSealFixture(): string {
   const rootEnd = tampered.offer.length - 2 * (16 + 8 + 8);
   tampered.offer = `${tampered.offer.slice(0, rootEnd - 2)}${(parseInt(tampered.offer.slice(rootEnd - 2, rootEnd), 16) ^ 1).toString(16).padStart(2, '0')}${tampered.offer.slice(rootEnd)}`;
 
+  // A breakdown: driver-1 signed H2, then the substitute (on the day
+  // credential operator-1 minted at 00:30) takes the van and receives H3.
+  // h3-school-a re-signed: same children, roots and parents, a new batch id and
+  // time, and the substitute's key as the receiving driver.
+  const h3a = gate('h3-school-a');
+  const substituteH3 = (name: string, issuedAt: number): GateEvidence => {
+    const shift = issuedAt - h3a.offer.issuedAt;
+    const offer: GateOffer = {
+      ...h3a.offer,
+      scope: { ...h3a.offer.scope, batchId: name },
+      receiverKey: keyOf('driver-sub-1'),
+      nonce: derived(`nonce:${name}`, 16),
+      issuedAt,
+      expiresAt: h3a.offer.expiresAt + shift,
+    };
+    const ret: GateReturn = { ...h3a.ret, offerDigest: gateOfferDigest(offer), capturedAt: h3a.ret.capturedAt + shift };
+    const e: GateEvidence = {
+      ...h3a,
+      offer,
+      receiverSignature: signGateOffer(offer, fixtureKey('driver-sub-1').secretKey),
+      ret,
+      giverSignature: signGateReturn(ret, fixtureKey('gate-a').secretKey),
+    };
+    const v = verifyGateEvidence(e);
+    assert(v.ok && v.matched.length === 2, `${name} must match both children`);
+    return e;
+  };
+
   const batches: Record<string, { gate: SignedGate; note: string }> = {
     h2_school_a: { gate: signedGate(h2a), note: 'h2-school-a: both sides see child-1 and child-2' },
     h2_school_b: { gate: signedGate(gate('h2-school-b-wrong-parent')), note: 'h2-school-b-wrong-parent: roots match; the parent conflict is an open case' },
@@ -867,6 +895,14 @@ export function buildAikenSealFixture(): string {
     h3_school_a: { gate: signedGate(gate('h3-school-a')), note: 'h3-school-a: both sides see child-1 and child-2' },
     h3_school_a_unticked: { gate: signedGate(gate('h3-school-a-unticked')), note: 'h3-school-a-unticked: the driver misses child-2, roots differ' },
     h3_school_a_one_sided: { gate: signedGate(gate('h3-school-a'), true), note: 'h3-school-a offer only: the driver never returned it' },
+    h3_school_a_substitute: {
+      gate: signedGate(substituteH3('h3-school-a-substitute', at('08:32:00'))),
+      note: 'h3-school-a after a breakdown: gate A gives both children to the substitute driver',
+    },
+    h3_school_a_substitute_next_day: {
+      gate: signedGate(substituteH3('h3-school-a-substitute-next-day', at('08:32:00') + 86_400_000)),
+      note: "the same handover a day later, after the substitute's day credential ended",
+    },
   };
   const forgeries: Record<string, { gate: SignedGate; note: string }> = {
     two_drivers: {
@@ -884,6 +920,10 @@ export function buildAikenSealFixture(): string {
     other_school_gate_staff: {
       gate: signedGate(forgedGate(h2a, { name: 'other-school', giver: 'driver-1', giverRole: 'driver', receiver: 'gate-b', receiverRole: 'gate_staff' })),
       note: "school B's gate phone signs at school A",
+    },
+    other_school_gate_staff_at_b: {
+      gate: signedGate(forgedGate(gate('h2-school-b-wrong-parent'), { name: 'other-school-b', giver: 'driver-1', giverRole: 'driver', receiver: 'gate-a', receiverRole: 'gate_staff' })),
+      note: "school A's gate phone signs at school B",
     },
     unapproved_operator_driver: {
       gate: signedGate(forgedGate(h2a, { name: 'unapproved', giver: 'driver-x', giverRole: 'driver', receiver: 'gate-a', receiverRole: 'gate_staff' })),
@@ -1018,7 +1058,7 @@ test ${s.name}_seals_as_${outcome.toLowerCase()}() {
   const forgeryTests = Object.entries(forgeries).map(
     ([name, b]) => `test refuses_${name}() fail {
   // ${b.note}
-  seal(trip([${aikenStage(a2)}], [${name}()], 0, 0)).outcome == Complete
+  seal(trip([${aikenStage(b.gate.stage)}], [${name}()], 0, 0)).outcome == Complete
 }`,
   );
 
