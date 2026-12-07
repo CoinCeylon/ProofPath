@@ -29,6 +29,7 @@ import { PhoneChecks } from './PhoneChecks.js';
 import { RecordsPage } from './RecordsPage.js';
 import { ReviewerPage } from './ReviewerPage.js';
 import { OutboxBar } from './sync/OutboxBar.js';
+import { WalkthroughPage } from './walkthrough/WalkthroughPage.js';
 
 // The QR handover test page signs with the fixture TEST keys, so it is only
 // built into development builds. In a production build this is null and the
@@ -37,7 +38,7 @@ const HandoverTest = import.meta.env.DEV
   ? lazy(() => import('./HandoverTest.js').then((m) => ({ default: m.HandoverTest })))
   : null;
 
-type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer' | 'records';
+type RouteKey = Role | 'checks' | 'handover' | 'enrol' | 'issuer' | 'records' | 'walkthrough';
 
 const ROLE_LABELS: Readonly<Record<Role, string>> = {
   guardian: 'Guardian',
@@ -58,6 +59,7 @@ function parseRoute(hash: string): RouteKey {
   if (clean === 'enrol') return 'enrol';
   if (clean === 'issuer') return 'issuer';
   if (clean === 'records') return 'records';
+  if (clean === 'walkthrough') return 'walkthrough';
   if ((ROLES as readonly string[]).includes(clean)) return clean as Role;
   return 'guardian';
 }
@@ -273,6 +275,13 @@ export function App() {
         </button>
         <button
           type="button"
+          className={route === 'walkthrough' ? 'nav-btn active' : 'nav-btn'}
+          onClick={() => navigate('walkthrough')}
+        >
+          Walkthrough
+        </button>
+        <button
+          type="button"
           className={route === 'checks' ? 'nav-btn active' : 'nav-btn'}
           onClick={() => navigate('checks')}
         >
@@ -332,6 +341,8 @@ export function App() {
           <CollectorPage inviteHash={inviteHash} />
         ) : route === 'records' ? (
           <RecordsPage actor={currentActor} />
+        ) : route === 'walkthrough' ? (
+          <WalkthroughPage key={currentActor?.id ?? 'none'} actor={currentActor} />
         ) : route === 'issuer' ? (
           <>
             {!currentActor && (
