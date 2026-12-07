@@ -194,10 +194,54 @@ export function revokePassKeys(state: StoreState, passIds: readonly string[], no
 export class PassService {
   private readonly store: TripStore;
   private readonly passProofs: CoordinatorPassProofPort | undefined;
+  private readonly inFlightSpends = new Map<string, Promise<void>>();
 
   constructor(store: TripStore, passProofs?: CoordinatorPassProofPort) {
     this.store = store;
     this.passProofs = passProofs;
+  }
+
+  private async runSpendOnce(
+    spendKey: string,
+    jobId: string,
+    req: Parameters<NonNullable<CoordinatorPassProofPort['submitSpend']>>[0],
+  ): Promise<void> {
+    if (!this.passProofs?.submitSpend) return;
+    const existing = this.inFlightSpends.get(spendKey);
+    if (existing) {
+      await existing;
+      return;
+    }
+    const promise = (async () => {
+      try {
+        const spendRes = await this.passProofs!.submitSpend!(req);
+        this.store.transact((state) => {
+          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === jobId);
+          if (!storedJob) return;
+          if (spendRes.ok) {
+            storedJob.status = 'submitted';
+            const view = asProofView(spendRes.pass);
+            const txId = view?.spendTxIds?.[view.spendTxIds.length - 1];
+            if (txId) storedJob.txHash = txId;
+          } else {
+            storedJob.status = 'failed';
+            storedJob.lastError = spendRes.message;
+          }
+        });
+      } catch (err) {
+        this.store.transact((state) => {
+          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === jobId);
+          if (storedJob) {
+            storedJob.status = 'failed';
+            storedJob.lastError = err instanceof Error ? err.message : String(err);
+          }
+        });
+      } finally {
+        this.inFlightSpends.delete(spendKey);
+      }
+    })();
+    this.inFlightSpends.set(spendKey, promise);
+    await promise;
   }
 
   /**
@@ -837,8 +881,8 @@ export class PassService {
       const existingStop = (snap.stopEvents ?? []).find((s) => s.receipt === pass.redeemedReceipt);
       const existingJob = (snap.preparedSpends ?? []).find((j) => j.passId === pass.passId);
       if (existingStop && existingJob) {
-        if (this.passProofs.submitSpend) {
-          await this.passProofs.submitSpend({
+        if (this.passProofs.submitSpend && existingJob.status !== 'submitted' && existingJob.status !== 'confirmed') {
+          await this.runSpendOnce(existingJob.idempotencyKey, existingJob.jobId, {
             tripId: pass.tripId,
             planVersion: pass.planVersion,
             stopId: pass.stopId,
@@ -958,6 +1002,18 @@ export class PassService {
       };
     }
 
+    if (
+      !Array.isArray(offer.children) ||
+      offer.children.some((c) => !c || typeof c !== 'object' || typeof c.childRef !== 'string')
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'malformed_request',
+        message: 'Handover offer children must be an array of child link objects with string childRef',
+      };
+    }
+
     const offerRefs = offer.children.map((c) => c.childRef).sort();
     if (offerRefs.join(',') !== passChildRefs.join(',')) {
       return {
@@ -1025,40 +1081,17 @@ export class PassService {
       return structuredClone(spendJob);
     });
 
-    // 6. Submit cached Midnight spend via PassProofService (idempotent; records failure without undoing custody)
+    // 6. Submit cached Midnight spend via PassProofService (deduplicated across concurrent retries; never undoes custody)
     if (this.passProofs.submitSpend) {
-      try {
-        const spendRes = await this.passProofs.submitSpend({
-          tripId: pass.tripId,
-          planVersion: pass.planVersion,
-          stopId: pass.stopId,
-          childRefs: passChildRefs,
-          collectorKey: pass.collectorKeyHex,
-          tag: proofView.tag,
-          pickupReceipt: commitRes.receipt,
-        });
-        this.store.transact((state) => {
-          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === job.jobId);
-          if (!storedJob) return;
-          if (spendRes.ok) {
-            storedJob.status = 'submitted';
-            const view = asProofView(spendRes.pass);
-            const txId = view?.spendTxIds?.[view.spendTxIds.length - 1];
-            if (txId) storedJob.txHash = txId;
-          } else {
-            storedJob.status = 'failed';
-            storedJob.lastError = spendRes.message;
-          }
-        });
-      } catch (err) {
-        this.store.transact((state) => {
-          const storedJob = (state.preparedSpends ?? []).find((j) => j.jobId === job.jobId);
-          if (storedJob) {
-            storedJob.status = 'failed';
-            storedJob.lastError = err instanceof Error ? err.message : String(err);
-          }
-        });
-      }
+      await this.runSpendOnce(job.idempotencyKey, job.jobId, {
+        tripId: pass.tripId,
+        planVersion: pass.planVersion,
+        stopId: pass.stopId,
+        childRefs: passChildRefs,
+        collectorKey: pass.collectorKeyHex,
+        tag: proofView.tag,
+        pickupReceipt: commitRes.receipt,
+      });
     }
 
     return {

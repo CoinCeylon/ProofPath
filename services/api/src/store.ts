@@ -55,6 +55,7 @@ import {
   type PlanEditRecord,
   type PreparedSpendJob,
   type PushSubscriptionRecord,
+  type RejectedEventRecord,
   type Rider,
   type School,
   type SelfReleasePermission,
@@ -90,6 +91,7 @@ export type {
   PlanEditRecord,
   PreparedSpendJob,
   PushSubscriptionRecord,
+  RejectedEventRecord,
   Rider,
   School,
   SelfReleasePermission,
@@ -305,6 +307,7 @@ const EMPTY_STATE: StoreState = {
   gateClaims: [],
   pendingGateParents: [],
   cases: [],
+  rejectedEvents: [],
   caseResolutions: [],
   planEdits: [],
   pushSubscriptions: [],
@@ -343,6 +346,29 @@ function isValidPublicKeyHex(hex: string): boolean {
 
 const isRegistryRole = (role: Role): role is RegistryRole =>
   (REGISTRY_ROLES as readonly string[]).includes(role);
+
+/** Safely extracts string childRef values from an untrusted/malformed children array without throwing. */
+export function extractSafeChildRefs(children: unknown): string[] {
+  if (!Array.isArray(children)) return [];
+  const refs: string[] = [];
+  for (const item of children) {
+    if (item && typeof item === 'object' && typeof (item as { childRef?: unknown }).childRef === 'string') {
+      refs.push((item as { childRef: string }).childRef);
+    }
+  }
+  return refs;
+}
+
+/** Safely extracts a known EventKind (or `'route_close'` / `'unknown'`) from untrusted input. */
+export function extractSafeEventKind(value: unknown): RejectedEventRecord['event'] {
+  if (value === 'route_close') return 'route_close';
+  return typeof value === 'string' && value in EVENT_RULES ? (value as EventKind) : 'unknown';
+}
+
+/** Safely extracts a non-empty string (or null) from untrusted input. */
+export function extractSafeString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
 
 export class TripStore {
   private state: StoreState;
@@ -422,6 +448,7 @@ export class TripStore {
     s.dayManifests ??= [];
     s.tripSeals ??= [];
     s.cases ??= [];
+    s.rejectedEvents ??= [];
     s.caseResolutions ??= [];
     s.planEdits ??= [];
     s.pushSubscriptions ??= [];
@@ -1613,16 +1640,34 @@ export class TripStore {
         }
 
         // If a parent stage just committed for this same rider and holder with a DIFFERENT receipt
-        // (or stale plan / wrong driver holder), leave the queued gate batch unresolved and send to review.
+        // (or stale plan / wrong driver holder / removed expected stage), or a superseding/terminal stage
+        // committed, leave the queued gate batch unresolved and send to review.
+        const supersededByCommitted =
+          (pending.phase === 'H2' &&
+            (current.eventKind === 'direct_dropoff' ||
+              current.eventKind === 'H2' ||
+              current.eventKind === 'H3' ||
+              current.eventKind === 'H4' ||
+              current.eventKind === 'gate_pickup' ||
+              current.eventKind === 'self_release')) ||
+          (pending.phase === 'H3' &&
+            (current.eventKind === 'H3' ||
+              current.eventKind === 'H4' ||
+              current.eventKind === 'gate_pickup' ||
+              current.eventKind === 'self_release'));
+
         if (
           rider &&
           rider.lastReceiptHash === current.receipt &&
-          allowedParents.includes(current.eventKind)
+          (allowedParents.includes(current.eventKind) || supersededByCommitted)
         ) {
           const isConflict =
+            supersededByCommitted ||
             (pending.requiredParentReceipt !== current.receipt && holderMatches) ||
             (pending.requiredParentReceipt === current.receipt &&
-              (!holderMatches || rider.planVersion !== pending.planVersion));
+              (!holderMatches ||
+                rider.planVersion !== pending.planVersion ||
+                !rider.expectedStages.includes(pending.phase)));
 
           if (isConflict) {
             const storedClaim = (this.state.gateClaims ?? []).find((g) => g.receipt === pending.gateReceipt);
@@ -1648,9 +1693,11 @@ export class TripStore {
               summary:
                 rider.planVersion !== pending.planVersion
                   ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} has stale plan v${pending.planVersion} vs live v${rider.planVersion}`
-                  : !holderMatches
-                    ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} holder mismatch (expected ${pending.givingActorId ?? pending.schoolId}, held by ${rider.lastHolderActorId ?? rider.currentHolder})`
-                    : `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} unresolved: expected parent ${pending.requiredParentReceipt.slice(0, 12)}… but committed ${current.receipt.slice(0, 12)}…`,
+                  : supersededByCommitted || !rider.expectedStages.includes(pending.phase)
+                    ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} superseded by ${current.eventKind} (${current.receipt.slice(0, 12)}…)`
+                    : !holderMatches
+                      ? `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} holder mismatch (expected ${pending.givingActorId ?? pending.schoolId}, held by ${rider.lastHolderActorId ?? rider.currentHolder})`
+                      : `Queued ${pending.phase} batch (${pending.schoolId}) for ${rider.id} unresolved: expected parent ${pending.requiredParentReceipt.slice(0, 12)}… but committed ${current.receipt.slice(0, 12)}…`,
               createdAt: nowIso,
             });
             if (storedClaim && !storedClaim.caseIds.includes(conflictCase.id)) {
@@ -1884,17 +1931,24 @@ export class TripStore {
         rider.expectedStages.includes(scope.phase) &&
         (rider.lastEventKind === undefined || allowedParentKinds.includes(rider.lastEventKind));
 
+      const riderOnMorningLeg =
+        rider.lastReceiptHash === null ||
+        rider.lastEventKind === 'H1' ||
+        (rider.lastEventKind === 'driver_transfer' &&
+          this.resolveCommittedTransferLeg(trip.id, rider.lastReceiptHash) === 1);
+
       const canBufferPendingParent =
         !knownReceipts.has(claimedParent) &&
         rider.planVersion === scope.planVersion &&
         rider.expectedStages.includes(scope.phase) &&
         (scope.phase === 'H2'
           ? rider.lastReceiptHash === null ||
-            (rider.currentHolder === 'driver' &&
+            (riderOnMorningLeg &&
+              rider.currentHolder === 'driver' &&
               givingActorId !== null &&
               rider.lastHolderActorId !== undefined &&
               rider.lastHolderActorId !== givingActorId)
-          : rider.currentHolder !== 'school');
+          : riderOnMorningLeg);
 
       if (exactParentCommitted) {
         rider.currentHolder = targetHolder;
@@ -2657,6 +2711,118 @@ export class TripStore {
 
   listGateClaimsForTrip(tripId: string): CommittedGateRecord[] {
     return structuredClone((this.state.gateClaims ?? []).filter((g) => g.tripId === tripId));
+  }
+
+  private resolveCommittedTransferLeg(tripId: string, receipt: string | null): 1 | 3 | 0 {
+    let current = receipt;
+    const visited = new Set<string>();
+    while (current && !visited.has(current)) {
+      visited.add(current);
+      const stop = (this.state.stopEvents ?? []).find((s) => s.tripId === tripId && s.receipt === current);
+      if (!stop) break;
+      if (stop.event === 'H1') return 1;
+      if (stop.event === 'H3') return 3;
+      if (stop.event !== 'driver_transfer') return 0;
+      current = stop.evidence.offer.children[0]?.priorReceipt ?? null;
+    }
+    return 0;
+  }
+
+  /**
+   * Appends a safe, non-secret audit record for a rejected handover, gate claim, pass redemption,
+   * offline sync item, self-release, SMS fallback attempt, or blocked route close.
+   */
+  recordRejectedEvent(input: {
+    tripId: string | null;
+    source: RejectedEventRecord['source'];
+    event: RejectedEventRecord['event'];
+    actorId: string | null;
+    error: string;
+    message: string;
+    statusCode: number;
+    riderIds?: string[] | undefined;
+    childRefs?: string[] | undefined;
+    schoolIds?: string[] | undefined;
+    receiptHash?: string | undefined;
+  }): RejectedEventRecord {
+    const safeTripId = extractSafeString(input.tripId);
+    const safeEvent = extractSafeEventKind(input.event);
+    const trip = safeTripId ? this.state.trips.find((t) => t.id === safeTripId) : undefined;
+    const resolvedRiderIds = new Set<string>(
+      Array.isArray(input.riderIds) ? input.riderIds.filter((id): id is string => typeof id === 'string' && id.length > 0) : [],
+    );
+    const resolvedSchoolIds = new Set<string>(
+      Array.isArray(input.schoolIds) ? input.schoolIds.filter((id): id is string => typeof id === 'string' && id.length > 0) : [],
+    );
+
+    if (trip && Array.isArray(input.childRefs)) {
+      for (const ref of input.childRefs) {
+        if (typeof ref !== 'string') continue;
+        const rider = trip.riders.find((r) => r.saltedRef === ref);
+        if (rider) {
+          resolvedRiderIds.add(rider.id);
+          resolvedSchoolIds.add(rider.schoolId);
+        }
+      }
+    }
+    if (trip) {
+      for (const rId of resolvedRiderIds) {
+        const rider = trip.riders.find((r) => r.id === rId);
+        if (rider) resolvedSchoolIds.add(rider.schoolId);
+      }
+    }
+
+    const list = (this.state.rejectedEvents ??= []);
+    const record: RejectedEventRecord = {
+      id: `rej-${String(list.length + 1).padStart(4, '0')}`,
+      tripId: safeTripId,
+      source: input.source,
+      event: safeEvent,
+      actorId: extractSafeString(input.actorId),
+      error: input.error,
+      message: input.message,
+      statusCode: input.statusCode,
+      riderIds: [...resolvedRiderIds],
+      schoolIds: [...resolvedSchoolIds],
+      ...(typeof input.receiptHash === 'string' ? { receiptHash: input.receiptHash } : {}),
+      recordedAt: new Date(this.now()).toISOString(),
+    };
+    list.push(record);
+    this.save();
+    return structuredClone(record);
+  }
+
+  /** Lists persisted rejected events strictly scoped to the caller's role, school, or family. */
+  listRejectedEventsForActor(
+    actor: Actor,
+    filter: { tripId?: string | undefined; source?: RejectedEventRecord['source'] | undefined } = {},
+  ): RejectedEventRecord[] {
+    const events = this.state.rejectedEvents ?? [];
+    const filtered = events.filter((ev) => {
+      if (filter.tripId !== undefined && ev.tripId !== filter.tripId) return false;
+      if (filter.source !== undefined && ev.source !== filter.source) return false;
+
+      if (actor.role === 'reviewer') return true;
+      if (actor.role === 'collector') return ev.actorId === actor.id;
+
+      const trip = ev.tripId ? this.state.trips.find((t) => t.id === ev.tripId) : undefined;
+      if (actor.role === 'driver') {
+        if (ev.actorId === actor.id) return true;
+        return trip !== undefined && this.isTripDriver(trip, actor.id);
+      }
+      if (actor.role === 'gate_staff') {
+        if (!actor.schoolId) return false;
+        if (ev.schoolIds.includes(actor.schoolId)) return true;
+        return ev.actorId === actor.id;
+      }
+      if (actor.role === 'guardian') {
+        if (!trip || ev.riderIds.length === 0) return false;
+        const ownIds = new Set(trip.riders.filter((r) => r.guardianIds.includes(actor.id)).map((r) => r.id));
+        return ev.riderIds.every((id) => ownIds.has(id));
+      }
+      return false;
+    });
+    return structuredClone(filtered);
   }
 
   /**

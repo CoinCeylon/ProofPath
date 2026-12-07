@@ -284,6 +284,19 @@ export function registerIncidentRoutes(
       });
 
       if (!res.ok) {
+        const blockedIds = Array.isArray(res.details?.blockedRiderIds)
+          ? (res.details.blockedRiderIds as string[])
+          : undefined;
+        store.recordRejectedEvent({
+          tripId: req.params.tripId,
+          source: 'route_close',
+          event: 'route_close',
+          actorId: auth.actor.id,
+          error: res.error,
+          message: res.message,
+          statusCode: res.statusCode,
+          riderIds: blockedIds,
+        });
         return reply.code(res.statusCode).send({
           error: res.error,
           message: res.message,
