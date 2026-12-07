@@ -200,7 +200,7 @@ export function buildApp(opts: BuildAppOptions = {}) {
   registerPassProofRoutes(app, opts.passProofs);
   registerPassRoutes(app, store, passes);
   registerSyncRoutes(app, store, replay);
-  registerSealRoutes(app, store, seals);
+  registerSealRoutes(app, store, seals, replay);
   registerContractRoutes(app);
   registerStagingRoutes(app, store, stagingConfig);
   if (opts.web) {

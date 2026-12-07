@@ -523,6 +523,29 @@ export interface CustodyCase {
   resolution?: CaseResolutionRecord | undefined;
 }
 
+/** Append-only audit record of a rejected handover, gate claim, pass redemption, self-release, sync item, or blocked route close. */
+export interface RejectedEventRecord {
+  id: string;
+  tripId: string | null;
+  source:
+    | 'handover'
+    | 'gate_claim'
+    | 'pass_redeem'
+    | 'sync'
+    | 'self_release'
+    | 'sms_fallback'
+    | 'route_close';
+  event: EventKind | 'route_close' | 'unknown';
+  actorId: string | null;
+  error: string;
+  message: string;
+  statusCode: number;
+  riderIds: string[];
+  schoolIds: string[];
+  receiptHash?: string | undefined;
+  recordedAt: string;
+}
+
 export interface StoreState {
   schools: School[];
   vans: Van[];
@@ -542,6 +565,7 @@ export interface StoreState {
   dayManifests?: StoredDayManifest[] | undefined;
   tripSeals?: StoredTripSealRecord[] | undefined;
   cases?: CustodyCase[] | undefined;
+  rejectedEvents?: RejectedEventRecord[] | undefined;
   caseResolutions?: CaseResolutionRecord[] | undefined;
   planEdits?: PlanEditRecord[] | undefined;
   pushSubscriptions?: PushSubscriptionRecord[] | undefined;

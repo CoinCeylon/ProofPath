@@ -785,6 +785,8 @@ export class ReplayService {
       // Alert failure must never fail an already-committed release.
     }
 
+    this.drainPendingQueues(statement.tripId);
+
     return {
       ok: true,
       receiptHash: receipt,
@@ -825,12 +827,36 @@ export class ReplayService {
           results.push(outcome);
           if (outcome.status === 'committed' || outcome.status === 'buffered') {
             touchedTripIds.add(item.evidence.offer.tripId);
+          } else if (outcome.status === 'rejected') {
+            this.store.recordRejectedEvent({
+              tripId: item.evidence.offer.tripId ?? null,
+              source: 'sync',
+              event: item.evidence.offer.event ?? 'unknown',
+              actorId: caller.id,
+              error: outcome.error ?? 'sync_rejected',
+              message: outcome.message ?? 'Offline stop handover rejected during sync',
+              statusCode: 409,
+              childRefs: item.evidence.offer.children.map((c) => c.childRef),
+              ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
+            });
           }
         } else if (item.kind === 'gate') {
           const outcome = this.processOfflineGateItem(caller, clientItemId, item.evidence, syncNow, effectiveDeviceClock);
           results.push(outcome);
           if (outcome.status === 'committed' || outcome.status === 'buffered') {
             touchedTripIds.add(item.evidence.offer.scope.tripId);
+          } else if (outcome.status === 'rejected') {
+            this.store.recordRejectedEvent({
+              tripId: item.evidence.offer.scope.tripId ?? null,
+              source: 'sync',
+              event: item.evidence.offer.scope.phase ?? 'unknown',
+              actorId: caller.id,
+              error: outcome.error ?? 'sync_rejected',
+              message: outcome.message ?? 'Offline gate batch rejected during sync',
+              statusCode: 409,
+              schoolIds: item.evidence.offer.scope.schoolId ? [item.evidence.offer.scope.schoolId] : [],
+              ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
+            });
           }
         } else {
           const outcome = this.processOfflineReleaseItem(
@@ -844,6 +870,18 @@ export class ReplayService {
           results.push(outcome);
           if (outcome.status === 'committed' || outcome.status === 'buffered') {
             touchedTripIds.add(item.statement.tripId);
+          } else if (outcome.status === 'rejected') {
+            this.store.recordRejectedEvent({
+              tripId: item.statement.tripId ?? null,
+              source: 'sync',
+              event: 'self_release',
+              actorId: caller.id,
+              error: outcome.error ?? 'sync_rejected',
+              message: outcome.message ?? 'Offline self-release rejected during sync',
+              statusCode: 409,
+              childRefs: item.statement.children.map((c) => c.childRef),
+              ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
+            });
           }
         }
       }
@@ -1566,6 +1604,16 @@ export class ReplayService {
               state.pendingStopParents = (state.pendingStopParents ?? []).filter((p) => p.id !== pending.id);
             });
             this.openStopConflictCases(trip, pending.id, pending.evidence, conflictErr, this.store.now());
+            this.store.recordRejectedEvent({
+              tripId: trip.id,
+              source: 'sync',
+              event: pending.evidence.offer.event,
+              actorId: pendingGiverActorId,
+              error: conflictErr,
+              message: `Buffered ${pending.evidence.offer.event} rejected during dependency replay (${conflictErr})`,
+              statusCode: 409,
+              riderIds: pending.requiredParents.map((r) => r.riderId),
+            });
             progress = true;
             break;
           }
@@ -1591,6 +1639,16 @@ export class ReplayService {
             } else {
               // Exact parent committed, but stale plan or wrong holder blocked promotion -> send to review once
               this.openStopConflictCases(trip, pending.id, pending.evidence, commitRes.error, this.store.now());
+              this.store.recordRejectedEvent({
+                tripId: trip.id,
+                source: 'sync',
+                event: pending.evidence.offer.event,
+                actorId: pendingGiverActorId,
+                error: commitRes.error,
+                message: commitRes.message,
+                statusCode: commitRes.statusCode,
+                riderIds: pending.requiredParents.map((r) => r.riderId),
+              });
             }
             progress = true;
             break;
@@ -1622,6 +1680,16 @@ export class ReplayService {
               state.pendingReleaseParents = (state.pendingReleaseParents ?? []).filter((p) => p.id !== pending.id);
             });
             this.openReleaseConflictCases(trip, pending.id, pending.statement, conflictErr, this.store.now());
+            this.store.recordRejectedEvent({
+              tripId: trip.id,
+              source: 'sync',
+              event: 'self_release',
+              actorId: pendingDriverActorId,
+              error: conflictErr,
+              message: `Buffered self_release rejected during dependency replay (${conflictErr})`,
+              statusCode: 409,
+              riderIds: pending.requiredParents.map((r) => r.riderId),
+            });
             progress = true;
             break;
           }
@@ -1650,6 +1718,16 @@ export class ReplayService {
               });
             } else {
               this.openReleaseConflictCases(trip, pending.id, pending.statement, commitRes.error, this.store.now());
+              this.store.recordRejectedEvent({
+                tripId: trip.id,
+                source: 'sync',
+                event: 'self_release',
+                actorId: pendingDriverActorId,
+                error: commitRes.error,
+                message: commitRes.message,
+                statusCode: commitRes.statusCode,
+                riderIds: pending.requiredParents.map((r) => r.riderId),
+              });
             }
             progress = true;
             break;
