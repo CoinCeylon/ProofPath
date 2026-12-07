@@ -949,6 +949,22 @@ export function buildAikenSealFixture(): string {
       missingStops: 1,
       openCases: 1,
     },
+    {
+      name: 'school_b_day',
+      note: "School B: arrival matched, signed by school B's own gate phone",
+      expected: [b2],
+      batches: ['h2_school_b'],
+      missingStops: 0,
+      openCases: 0,
+    },
+    {
+      name: 'both_schools_day',
+      note: "One van, both schools: each gate signs only its own school's stage and all match",
+      expected: [a2, b2, a3],
+      batches: ['h2_school_a', 'h2_school_b', 'h3_school_a'],
+      missingStops: 0,
+      openCases: 0,
+    },
   ];
 
   const hex = (h: string) => `#"${h}"`;

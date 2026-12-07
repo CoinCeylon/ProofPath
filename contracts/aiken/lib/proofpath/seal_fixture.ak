@@ -191,6 +191,16 @@ pub fn demo_day() -> TripSeal {
   trip([GateStage { school_id: "school-a", phase: H2 }, GateStage { school_id: "school-b", phase: H2 }, GateStage { school_id: "school-a", phase: H3 }], [h2_school_a(), h2_school_b(), h3_school_a()], 1, 1)
 }
 
+/// School B: arrival matched, signed by school B's own gate phone
+pub fn school_b_day() -> TripSeal {
+  trip([GateStage { school_id: "school-b", phase: H2 }], [h2_school_b()], 0, 0)
+}
+
+/// One van, both schools: each gate signs only its own school's stage and all match
+pub fn both_schools_day() -> TripSeal {
+  trip([GateStage { school_id: "school-a", phase: H2 }, GateStage { school_id: "school-b", phase: H2 }, GateStage { school_id: "school-a", phase: H3 }], [h2_school_a(), h2_school_b(), h3_school_a()], 0, 0)
+}
+
 /// Complete: 0 missing, 0 mismatched (TypeScript rule)
 pub fn school_a_day_datum() -> SealDatum {
   SealDatum {
@@ -303,6 +313,44 @@ pub fn demo_day_datum() -> SealDatum {
 
 test demo_day_seals_as_incomplete() {
   seal(demo_day()) == demo_day_datum()
+}
+
+/// Complete: 0 missing, 0 mismatched (TypeScript rule)
+pub fn school_b_day_datum() -> SealDatum {
+  SealDatum {
+    trip_ref,
+    day_start,
+    outcome: Complete,
+    faults: [],
+    gates: [
+      GateRecord { phase: H2, receiver_root: #"c305ff2db51a28c3188568c2cd07cf8fbee9b1154a3e7cf501e13b21d985eac7", giver_root: Some(#"c305ff2db51a28c3188568c2cd07cf8fbee9b1154a3e7cf501e13b21d985eac7") },
+    ],
+    receipts_root,
+  }
+}
+
+test school_b_day_seals_as_complete() {
+  seal(school_b_day()) == school_b_day_datum()
+}
+
+/// Complete: 0 missing, 0 mismatched (TypeScript rule)
+pub fn both_schools_day_datum() -> SealDatum {
+  SealDatum {
+    trip_ref,
+    day_start,
+    outcome: Complete,
+    faults: [],
+    gates: [
+      GateRecord { phase: H2, receiver_root: #"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a", giver_root: Some(#"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a") },
+      GateRecord { phase: H2, receiver_root: #"c305ff2db51a28c3188568c2cd07cf8fbee9b1154a3e7cf501e13b21d985eac7", giver_root: Some(#"c305ff2db51a28c3188568c2cd07cf8fbee9b1154a3e7cf501e13b21d985eac7") },
+      GateRecord { phase: H3, receiver_root: #"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a", giver_root: Some(#"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a") },
+    ],
+    receipts_root,
+  }
+}
+
+test both_schools_day_seals_as_complete() {
+  seal(both_schools_day()) == both_schools_day_datum()
 }
 
 // ---------------------------------------------------------------- refused seals
