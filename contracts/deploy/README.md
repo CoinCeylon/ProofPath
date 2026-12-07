@@ -110,7 +110,7 @@ A seal can only be made within a day of its cutoff, so the runs seal a **rehears
 | 2 | H2 at school A, gate staff miss a child, so the roots differ | `Discrepancy` |
 | 3 | H2 at school B matched, but one child's H4 never happened | `Incomplete` |
 
-The emulator tests (`src/seal-tx.test.ts`) run the real validator: all three trips seal in one transaction with exactly the computed datums, a second run seals nothing twice, a relayer claiming `Complete` for all three is refused by the script, and a manifest before its cutoff is refused.
+The emulator tests (`src/seal-tx.test.ts`) run the real validator: all three trips seal in one transaction with exactly the computed datums, a second run seals nothing twice, a relayer claiming `Complete` for all three is refused by the script, and a manifest before its cutoff is refused. `src/coordinator-e2e.test.ts` runs the relayer against a real coordinator in memory: the fixture phones play a clean day (H1 to H4 for all four children) through the coordinator's routes, the coordinator exports its signed day after the cutoff, the relayer loads it over the coordinator's HTTP routes, seals it as `Complete` on the emulator and records it back, and a guardian's receipts check against the root that was sealed.
 
 A submitted run waits until every seal shows on Preprod with its datum, then writes `preprod-seal-run.json`: the transaction hash, each trip's reference, outcome and receipts root, the manifest digest, and the Midnight pass issue and spend transaction ids copied from `contracts/compact/preprod-run.json`, so one record names both networks' receipts. Each seal locks about 2 tADA with its token, for good.
 

@@ -197,12 +197,12 @@ const DEFAULT_RELAYER_ACTOR = 'reviewer-1';
  * every reason if not. Sends nothing to any chain.
  */
 export async function loadCoordinatorDay(
-  o: { vanId: string; dayFile?: string | undefined; apiUrl: string; actorId: string; plan: PreprodPlan; now: number },
+  o: { vanId: string; dayFile?: string | undefined; apiUrl: string; actorId: string; plan: PreprodPlan; now: number; fetchImpl?: typeof fetch },
   log: (line: string) => void = () => {},
 ): Promise<CoordinatorDay> {
   const day = o.dayFile
     ? readDayExportFile(o.dayFile)
-    : await fetchDayExport({ apiUrl: o.apiUrl, vanId: o.vanId, actorId: o.actorId });
+    : await fetchDayExport({ apiUrl: o.apiUrl, vanId: o.vanId, actorId: o.actorId }, o.fetchImpl);
   const m = day.signed.manifest;
   log(`day export for ${m.vanId} from ${o.dayFile ?? o.apiUrl}: ${m.trips.length} trips, ${new Date(m.dayStart).toISOString()} to cutoff ${new Date(m.cutoff).toISOString()}`);
   const errors = checkCoordinatorDay(day, { vanId: o.vanId, coordinatorKey: o.plan.seal.coordinatorKeyHex, now: o.now });
