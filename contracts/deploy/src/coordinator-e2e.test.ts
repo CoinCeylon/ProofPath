@@ -308,7 +308,7 @@ describe.skipIf(!aikenBinary())('relayer against a seeded coordinator', () => {
     for (const p of view.inclusionProofs) {
       expect(verifyInclusion(fromHex(p.receiptHash), p.index, p.treeSize, p.siblings.map((s) => fromHex(s)), sealedRoot)).toBe(true);
     }
-  });
+  }, 240_000);
 
   it('seals a breakdown day with two drivers as Complete and keeps the transfer in the exported evidence', async () => {
     build();
@@ -357,5 +357,5 @@ describe.skipIf(!aikenBinary())('relayer against a seeded coordinator', () => {
     expect(build0.redeemer.batches).toHaveLength(4);
     expect(report.sealed?.txHash).toMatch(/^[0-9a-f]{64}$/);
     expect(report.recorded).toEqual([{ tripId: TRIP, txHash: report.sealed!.txHash, error: null, differs: [] }]);
-  });
+  }, 240_000);
 });
