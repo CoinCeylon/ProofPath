@@ -1005,6 +1005,14 @@ export function buildAikenSealFixture(): string {
       missingStops: 0,
       openCases: 0,
     },
+    {
+      name: 'breakdown_transfer_day',
+      note: 'A breakdown: driver-1 hands over at H2, the substitute driver on their day credential receives at H3',
+      expected: [a2, a3],
+      batches: ['h2_school_a', 'h3_school_a_substitute'],
+      missingStops: 0,
+      openCases: 0,
+    },
   ];
 
   const hex = (h: string) => `#"${h}"`;
@@ -1131,6 +1139,11 @@ test refuses_a_handover_after_the_cutoff() fail {
 
 test refuses_the_same_batches_on_the_next_day() fail {
   expected_datum(school_a_day(), day_start + 86_400_000, cutoff + 86_400_000, refs(), registry_hash).outcome == Complete
+}
+
+test refuses_the_substitute_after_their_day_credential_ended() fail {
+  // signed inside the next day's window, so only the expired credential can refuse it
+  expected_datum(trip([${aikenStage(a3)}], [h3_school_a_substitute_next_day()], 0, 0), day_start + 86_400_000, cutoff + 86_400_000, refs(), registry_hash).outcome == Complete
 }
 `;
 }

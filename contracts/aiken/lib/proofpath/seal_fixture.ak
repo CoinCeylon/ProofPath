@@ -228,6 +228,11 @@ pub fn both_schools_day() -> TripSeal {
   trip([GateStage { school_id: "school-a", phase: H2 }, GateStage { school_id: "school-b", phase: H2 }, GateStage { school_id: "school-a", phase: H3 }], [h2_school_a(), h2_school_b(), h3_school_a()], 0, 0)
 }
 
+/// A breakdown: driver-1 hands over at H2, the substitute driver on their day credential receives at H3
+pub fn breakdown_transfer_day() -> TripSeal {
+  trip([GateStage { school_id: "school-a", phase: H2 }, GateStage { school_id: "school-a", phase: H3 }], [h2_school_a(), h3_school_a_substitute()], 0, 0)
+}
+
 /// Complete: 0 missing, 0 mismatched (TypeScript rule)
 pub fn school_a_day_datum() -> SealDatum {
   SealDatum {
@@ -380,6 +385,25 @@ test both_schools_day_seals_as_complete() {
   seal(both_schools_day()) == both_schools_day_datum()
 }
 
+/// Complete: 0 missing, 0 mismatched (TypeScript rule)
+pub fn breakdown_transfer_day_datum() -> SealDatum {
+  SealDatum {
+    trip_ref,
+    day_start,
+    outcome: Complete,
+    faults: [],
+    gates: [
+      GateRecord { phase: H2, receiver_root: #"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a", giver_root: Some(#"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a") },
+      GateRecord { phase: H3, receiver_root: #"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a", giver_root: Some(#"5055a53aae02f1e3575222afb4cc327d026e2be2ea297fc1b9a1db049b1e538a") },
+    ],
+    receipts_root,
+  }
+}
+
+test breakdown_transfer_day_seals_as_complete() {
+  seal(breakdown_transfer_day()) == breakdown_transfer_day_datum()
+}
+
 // ---------------------------------------------------------------- refused seals
 
 test refuses_two_drivers() fail {
@@ -436,4 +460,9 @@ test refuses_a_handover_after_the_cutoff() fail {
 
 test refuses_the_same_batches_on_the_next_day() fail {
   expected_datum(school_a_day(), day_start + 86_400_000, cutoff + 86_400_000, refs(), registry_hash).outcome == Complete
+}
+
+test refuses_the_substitute_after_their_day_credential_ended() fail {
+  // signed inside the next day's window, so only the expired credential can refuse it
+  expected_datum(trip([GateStage { school_id: "school-a", phase: H3 }], [h3_school_a_substitute_next_day()], 0, 0), day_start + 86_400_000, cutoff + 86_400_000, refs(), registry_hash).outcome == Complete
 }
