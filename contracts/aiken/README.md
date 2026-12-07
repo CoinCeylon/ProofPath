@@ -59,7 +59,15 @@ When both faults happen, both are kept. The coordinator can't choose the outcome
 
 **Known limits:**
 
-- **Times in the redeemer.** To check signatures, the validator needs the signed bytes. These go on chain in the redeemer, and they include the trip and school ids and the exact offer and capture times. The datum stays private, but the plan asks to keep exact times private. Still open: either accept this, or have devices sign a time-free end-of-day root.
+- **Exact gate times are public (accepted for the prototype, 7 Dec).** To check signatures, the validator needs the signed bytes, so they go on chain in the redeemer. The plan asked to keep exact times private; this falls short of that. Checked on the real coordinator seal of 7 Dec (`836ae250…`), anyone reading the transaction can see:
+  - the redeemer's day start and cutoff;
+  - for each H2 and H3 gate batch: the trip id, school id, batch id, phase and plan version; both phones' public keys; the roster size and each side's headcount; the salted observed roots, the parent map root and the nonce; and the offer and capture times to the millisecond.
+
+  It never shows names, child references, guardians, home stops or stop handover times: H1, H4 and the exceptions never go on chain, only gate batches at schools. So the times reveal when a van was at a school gate, not when a child left or reached home.
+
+  **Decision:** accept this for the testnet prototype, which runs only on fixture keys and consenting volunteers. The validator checking the phones' signatures itself is what stops the coordinator forging a gate batch or hiding a missing signature, and keeping the times private without losing that needs changes on the phones (below), not just here.
+
+  **Before any real pilot**, remove it: have both phones also sign a time-free end-of-day commitment (scope, salted roots and keys, no times) that the validator checks instead, with the exact times kept only in the private evidence. Trip, school and batch ids should become salted references at the same time. That changes the phone signing, `packages/protocol` and this validator, about two to three days of work.
 - **The coordinator's inputs are trusted.** It supplies the required stages, the missing stop count, the open-case count, the school-to-policy mapping and the receipts root. The relayer now takes the stages and school policies only from the coordinator's signed day manifest (`packages/protocol/src/manifest.ts`), checked after the cutoff, but the validator still can't see the manifest. It only stops the coordinator hiding a root mismatch or a missing gate signature.
 - **Sealing the same trip twice.** Nothing on chain prevents a second seal for the same trip reference. The relayer checks the seal address first and skips any trip already sealed.
 - **Cost.** The demo day (three batches) uses about 5.1M memory and 2.0G CPU of the 14M and 10G per-transaction limits, and each signed batch adds about 1.5M memory. A van with more than about six batches a day needs its trips split across transactions, or a cheaper registry read (`key_status` rebuilds the registry list for every key).

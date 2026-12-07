@@ -95,7 +95,8 @@ ProofPath **does not** prove a child is physically safe, stop two colluding adul
 
 ## Privacy
 
-- No names, child identifiers or exact times go on Cardano. Only salted Merkle roots and seal outcomes are published.
+- No names or child identifiers go on Cardano. A seal's permanent record holds only salted Merkle roots, the day's start and the outcome.
+- The seal transaction does carry each school gate batch's signed bytes, because the validator checks the phones' signatures itself. Those include the trip, school and batch ids, the two phones' public keys, the headcounts and the exact gate times. Home-stop handovers never go on chain. This is accepted for the testnet prototype; see the known limits in [contracts/aiken/README.md](contracts/aiken/README.md) for why and what would remove it.
 - Salts are fresh per trip, and writes are batched at the end of the day, so the public chain can't be used to build a pattern-of-life record.
 - Roster and contact details stay on the coordinator, encrypted at rest and accessed by role.
 - The design follows Sri Lanka's Personal Data Protection Act No. 9 of 2022. The pilot uses consenting adult volunteers only.
