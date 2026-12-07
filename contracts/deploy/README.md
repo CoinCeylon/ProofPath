@@ -134,4 +134,14 @@ One transaction, `56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004
 
 `preprod-seal-run.json` holds the full trip references, receipts roots, the manifest digest and the Midnight pass issue and spend transaction ids. The run used about 7.3 tADA, about 6 of it locked with the three seals for good. The Midnight ids are copied from the Midnight run, not looked up again on Midnight's indexer.
 
+## A coordinator day on Preprod (7 Dec 2026)
+
+The first seal of a day the coordinator itself recorded, not a rehearsal. A coordinator ran on a copy of `fixtures/seed.json` whose one trip had a dated id, `trip-20261207-1`, and a fresh salt, so `trip-demo-1`'s seal token stays free for the demo day. The fixture phones (`driver-1`, `gate-a`, `gate-b`, `guardian-1`, `guardian-2`) committed H1, H2 and H3 at both schools, and H4, for all four children, live through the coordinator's routes. After the cutoff the coordinator signed and exported the day, and `npm run seal:run -- --van van-1 --preprod --yes` sealed it:
+
+| Trip | Outcome | Gate batches | Transaction |
+|---|---|---|---|
+| `trip-20261207-1` | `Complete` | 4 sealed, 0 left out | `836ae250bfb6050e1300ac6d2d55d49d8e30eee7a88ddc3a14f8aed3e19cac88` (block 5500378) |
+
+The relayer then recorded the seal on the coordinator, and the coordinator's view agreed with the seal on the trip reference, outcome, faults and receipts root. Checked afterwards straight from Preprod (Koios): the one output at the seal address holds the token named by the coordinator's trip reference, with outcome `Complete`, no faults, 4 gate batches and receipts root `e6643295…`, and all six of guardian-1's receipts check against that on-chain root. The transaction cost 1.15 tADA in fees, and about 2.9 tADA is locked with the seal for good.
+
 The API publishes the registry (address, script hash, each issuer's policy id) and the trip seal (policy, address, coordinator key hash and this rehearsal day) in `CHAIN_DEPLOYMENTS`, served at `GET /api/contracts` under `deployments.cardano`. A test checks them against `preprod-plan.json`, `preprod-run.json` and `preprod-seal-run.json`, so rerun it after any new Preprod run.
