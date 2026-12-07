@@ -18,7 +18,7 @@ import {
   type SealToRecord,
 } from './coordinator-day.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
-import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, type RehearsalDay } from './rehearsal.js';
+import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, rehearsalLabel, type RehearsalDay } from './rehearsal.js';
 import { dryRun, emulatorContext, preprodLucid } from './run.js';
 import { sealDatum } from './seal-data.js';
 import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealContext, type VanSealReport } from './seal-tx.js';
@@ -110,7 +110,7 @@ async function preprodSeal(submit: boolean): Promise<void> {
   console.log(`seal policy ${ctx.seal.policyId} at ${ctx.seal.address}`);
 
   const cutoff = recentCutoff(Date.now());
-  const label = new Date(cutoff).toISOString().slice(0, 16).replace(/[-:]/g, '');
+  const label = rehearsalLabel(cutoff);
   const day = rehearsalDay(plan, { cutoff, label });
   const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
   describe(prepared, day, console.log);
@@ -142,7 +142,7 @@ async function recoverRecord(txHash: string): Promise<void> {
   if (!first) throw new Error(`no seal from ${txHash} at ${ctx.seal.address}`);
   const dayStart = Number((Data.from(first) as Constr<Data>).fields[1] as bigint);
   const cutoff = dayStart + REHEARSAL_DAY_MS;
-  const label = new Date(cutoff).toISOString().slice(0, 16).replace(/[-:]/g, '');
+  const label = rehearsalLabel(cutoff);
   const day = rehearsalDay(plan, { cutoff, label });
   const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
   describe(prepared, day, console.log);

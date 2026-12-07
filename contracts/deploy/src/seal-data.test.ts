@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sealDatum, sealRedeemer } from './seal-data.js';
+import { readSealDatum, sealDatum, sealRedeemer } from './seal-data.js';
 
 // Shapes only: whether the validator reads these bytes the same way is
 // proved by sealing on the emulator (seal-tx.test.ts).
@@ -42,5 +42,28 @@ describe('seal plutus data', () => {
     expect(redeemer.startsWith('d8799f0002')).toBe(true);
     expect(redeemer).toContain(Buffer.from('trip-1').toString('hex'));
     expect(redeemer).toContain('9fd8799f410a410bd87a80ffff');
+  });
+
+  it('reads a datum back exactly as it was written', () => {
+    const datum = {
+      tripRef: '01'.repeat(32),
+      dayStart: 1796153978000,
+      outcome: 'Discrepancy' as const,
+      faults: ['mismatch' as const],
+      gates: [
+        { phase: 'H2' as const, receiverRoot: root, giverRoot: 'cd'.repeat(32) },
+        { phase: 'H3' as const, receiverRoot: root, giverRoot: null },
+      ],
+      receiptsRoot: root,
+    };
+    expect(readSealDatum(sealDatum(datum))).toEqual(datum);
+  });
+
+  it('refuses bytes that are not a seal datum', () => {
+    expect(() => readSealDatum(sealRedeemer({ dayStart: 0, cutoff: 2, trips: [] }))).toThrow('not a SealDatum');
+    // Outcome constructor 3, one past Incomplete (d87b80 → d87c80)
+    const incomplete = sealDatum({ tripRef: '01'.repeat(32), dayStart: 1, outcome: 'Incomplete', faults: [], gates: [], receiptsRoot: root });
+    expect(incomplete.split('d87b80')).toHaveLength(2);
+    expect(() => readSealDatum(incomplete.replace('d87b80', 'd87c80'))).toThrow('not a SealDatum');
   });
 });

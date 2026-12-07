@@ -42,6 +42,9 @@ const ROOT = resolve(import.meta.dirname, '../../..');
 /** A rehearsal day starts this long before its cutoff. */
 export const REHEARSAL_DAY_MS = 12 * 3_600_000;
 
+/** The label a Preprod rehearsal uses: its cutoff to the minute, e.g. 20261202T0739. */
+export const rehearsalLabel = (cutoff: number) => new Date(cutoff).toISOString().slice(0, 16).replace(/[-:]/g, '');
+
 interface KeyFile {
   actors: { actorId: string; publicKeyHex: string; secretKeyHex: string }[];
   coordinator: { publicKeyHex: string; secretKeyHex: string };

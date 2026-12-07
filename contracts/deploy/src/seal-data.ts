@@ -40,6 +40,43 @@ export function sealRedeemer(r: { dayStart: number; cutoff: number; trips: TripS
   return Data.to(new Constr(0, [BigInt(r.dayStart), BigInt(r.cutoff), r.trips.map(tripSealData)]));
 }
 
+const OUTCOMES = ['Complete', 'Discrepancy', 'Incomplete'] as const;
+const FAULTS = ['missing_required', 'mismatch'] as const;
+const PHASES = ['H2', 'H3'] as const;
+
+/** Reads a seal's datum back from chain: the inverse of sealDatum. Throws if the bytes are not a SealDatum. */
+export function readSealDatum(cbor: string): TripSealDatum {
+  const bad = (): never => {
+    throw new Error('not a SealDatum');
+  };
+  const constr = (x: Data | undefined, fields: number) => (x instanceof Constr && x.fields.length === fields ? x : bad());
+  const bytes = (x: Data | undefined) => (typeof x === 'string' ? x : bad());
+  const list = (x: Data | undefined) => (Array.isArray(x) ? x : bad());
+  const tag = <T>(x: Data | undefined, names: readonly T[]): T => names[constr(x, 0).index] ?? bad();
+  /** Option<ByteArray>: Some = 0 [bytes], None = 1 []. */
+  const option = (x: Data | undefined) => {
+    if (x instanceof Constr && x.index === 0 && x.fields.length === 1) return bytes(x.fields[0]);
+    if (x instanceof Constr && x.index === 1 && x.fields.length === 0) return null;
+    return bad();
+  };
+
+  const d = constr(Data.from(cbor), 6);
+  if (d.index !== 0 || typeof d.fields[1] !== 'bigint') bad();
+  return {
+    tripRef: bytes(d.fields[0]),
+    dayStart: Number(d.fields[1]),
+    outcome: tag(d.fields[2], OUTCOMES),
+    faults: list(d.fields[3]).map((f) => tag(f, FAULTS)),
+    gates: list(d.fields[4]).map((g) => {
+      const record = constr(g, 3);
+      if (record.index !== 0) bad();
+      const [phaseOf, receiverRoot, giverRoot] = record.fields;
+      return { phase: tag(phaseOf, PHASES), receiverRoot: bytes(receiverRoot), giverRoot: option(giverRoot) };
+    }),
+    receiptsRoot: bytes(d.fields[5]),
+  };
+}
+
 /** SealDatum: the permanent record locked with each seal token. */
 export function sealDatum(d: TripSealDatum): string {
   return Data.to(

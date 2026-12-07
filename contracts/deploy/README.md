@@ -65,6 +65,8 @@ npm run deploy:check
 
 It reads every registry output from Preprod and checks the keys the seal depends on: `driver-1`, `gate-a` and `gate-b` are valid, gate A's burned old phone is `not_registered`, `driver-x` (whose operator no school approved) is `operator_not_approved`, school B's gate phone at school A is `wrong_school`, and the driver signing as gate staff is `wrong_role`. On 2 Dec all seven checks passed.
 
+Then it reads every output at the seal address and checks `preprod-seal-run.json` against them: each recorded trip's token is in exactly one output, from the recorded transaction, with the recorded trip, day, outcome, faults and receipts root. It rebuilds the rehearsal day from its cutoff and checks every receipt's inclusion path against the root read from chain, not the one in the record. Seals at the address that the record doesn't name (such as the 7 Dec coordinator day) are listed, not failed. The record's Midnight ids must be confirmed in `contracts/compact/preprod-receipts.json`; run `npm run preprod:receipts -w @proofpath/collector` first to refresh that from Midnight's indexer. On 7 Dec every check passed: three seals, 15 of 15 receipts in their roots on chain, and both Midnight ids confirmed.
+
 # Relayer (trip seals)
 
 Once a day per van, after the cutoff, the relayer seals every trip of that van in one transaction with `trip_seal(registry, coordinator)` (see `contracts/aiken/README.md`).
