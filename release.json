@@ -1,0 +1,30 @@
+{
+  "_note": "The 29 Nov release pin. Every copy of these values (web app, API fixtures, deploy and Midnight run records, toolchain) is checked against this file by contracts/deploy/src/release.test.ts. A commit can't hold its own hash, so the released commit is the git tag below, made when status becomes released.",
+  "name": "29 Nov release",
+  "status": "candidate",
+  "tag": "release-29nov",
+  "network": "preprod",
+  "toolchain": {
+    "aiken": "v1.1.24",
+    "aikenStdlib": "v4.0.0",
+    "compact": "0.36.1",
+    "compactRuntime": "0.21.0"
+  },
+  "cardano": {
+    "registry": {
+      "scriptHash": "2852f9f73fada8de3db387d3a8d03dd7c496605370b57389399a870e",
+      "address": "addr_test1wq59970h87k63h3akwra82xs8htuf9nq2dct2uuf8xdgwrsa84q4n"
+    },
+    "tripSeal": {
+      "policyId": "05feef963bba81f0e1e03809a0a4070b80a970bb18b2d33893cda19f",
+      "address": "addr_test1wqzlamuk8wagru8puquqng9yqu9cp2tshvvt95ecj0x6r8c0atrjq",
+      "coordinatorKeyHash": "540a0b9a06658399a9fc904e5ab3c6a0112ffcc8ee5ae4927b654c54"
+    }
+  },
+  "midnight": {
+    "collector": {
+      "contractAddress": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+      "deployTxHash": "868273f6a531ddc37baa73b7026954e005571bd8ece857785d546b66e628b548"
+    }
+  }
+}
