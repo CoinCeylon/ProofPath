@@ -201,6 +201,64 @@ describeCompiled('pass proof service', async () => {
     expect(await service.acceptWitness(passId, replay.auth, replay.secret)).toMatchObject({ ok: false, error: 'upload_replayed' });
   });
 
+  it('refuses an upload signed for another of the same collector\'s passes, and one dated too far ahead', async () => {
+    let clock = Date.now();
+    const { service, settle } = await setup({ now: () => clock });
+    const aunt = collectorPhone();
+    const second = { key: aunt.key, pass: newPass() };
+    const forChild3 = service.registerPass(signed(aunt, bind(aunt)));
+    const forChild4 = service.registerPass(signed(second, bind(second, { childRefs: [CHILD_4] })));
+    if (!forChild3.ok || !forChild4.ok) throw new Error('register failed');
+    await settle();
+
+    // Signed by the bound key, but for child-3's pass: child-4's pass refuses it.
+    const crossed = upload(second, forChild3.pass.passId, clock);
+    expect(await service.acceptWitness(forChild4.pass.passId, crossed.auth, crossed.secret)).toMatchObject({ ok: false, error: 'binding_mismatch' });
+
+    // A phone clock five minutes fast.
+    const ahead = upload(aunt, forChild3.pass.passId, clock + 5 * 60_000);
+    expect(await service.acceptWitness(forChild3.pass.passId, ahead.auth, ahead.secret)).toMatchObject({ ok: false, error: 'stale_upload' });
+
+    // Neither refusal used up the pass.
+    const w = upload(aunt, forChild3.pass.passId, clock);
+    expect(await service.acceptWitness(forChild3.pass.passId, w.auth, w.secret)).toMatchObject({ ok: true, pass: { status: 'ready' } });
+  });
+
+  it('never spends a ready pass on its own: the tag stays unused across worker runs until a signed pickup, and a second witness changes nothing', async () => {
+    const { chain, service, settle } = await setup();
+    const aunt = collectorPhone();
+    const reg = service.registerPass(signed(aunt, bind(aunt)));
+    if (!reg.ok) throw new Error(reg.message);
+    const passId = reg.pass.passId;
+    await settle();
+
+    // No witness yet: there is no proof to spend.
+    const noProof = { tripId: TRIP, planVersion: 2, stopId: 'gate:school-b', childRefs: [CHILD_3], collectorKey: toHex(aunt.key.publicKey), tag: 'ee'.repeat(32), pickupReceipt: RECEIPT };
+    expect(await service.submitSpend(noProof)).toMatchObject({ ok: false, error: 'no_ready_pass' });
+
+    const w = upload(aunt, passId);
+    expect(await service.acceptWitness(passId, w.auth, w.secret)).toMatchObject({ ok: true });
+    const tag = service.status(passId)!.tag!;
+
+    // Two more worker runs and blocks: still ready, no spend sent, tag unused on chain.
+    await settle();
+    await settle();
+    expect(service.status(passId)).toMatchObject({ status: 'ready', spendTxIds: [] });
+    const tagBytes = Uint8Array.from(Buffer.from(tag, 'hex'));
+    expect(passStatus((await chain.readLedger())!, planScope(TRIP, [CHILD_3]), 2, tagBytes)).toBe('unused');
+
+    // A second fresh, correctly signed witness is refused and leaves the same tag.
+    const again = upload(aunt, passId);
+    expect(await service.acceptWitness(passId, again.auth, again.secret)).toMatchObject({ ok: false, error: 'pass_ready' });
+    expect(service.status(passId)!.tag).toBe(tag);
+
+    // While the spend is in flight, another pickup receipt is refused.
+    const pickup = { ...noProof, tag };
+    expect(await service.submitSpend(pickup)).toMatchObject({ ok: true, pass: { stage: 'spend_submitted' } });
+    expect(await service.submitSpend({ ...pickup, pickupReceipt: 'cd'.repeat(32) })).toMatchObject({ ok: false, error: 'pass_used' });
+    expect(service.status(passId)!.spendTxIds).toHaveLength(1);
+  });
+
   it('makes a pass stale when the same children get a new plan version, and leaves other families alone', async () => {
     const { service, settle } = await setup();
     const aunt = collectorPhone();
