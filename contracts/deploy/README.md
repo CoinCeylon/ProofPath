@@ -67,6 +67,19 @@ It reads every registry output from Preprod and checks the keys the seal depends
 
 Then it reads every output at the seal address and checks `preprod-seal-run.json` against them: each recorded trip's token is in exactly one output, from the recorded transaction, with the recorded trip, day, outcome, faults and receipts root. It rebuilds the rehearsal day from its cutoff and checks every receipt's inclusion path against the root read from chain, not the one in the record. Seals at the address that the record doesn't name (such as the 7 Dec coordinator day) are listed, not failed. The record's Midnight ids must be confirmed in `contracts/compact/preprod-receipts.json`; run `npm run preprod:receipts -w @proofpath/collector` first to refresh that from Midnight's indexer. On 7 Dec every check passed: three seals, 15 of 15 receipts in their roots on chain, and both Midnight ids confirmed.
 
+## Demo phones on the registry
+
+Keys made on real phones (Device Setup) get their credentials on the coordinator (Issuer Controls), but the trip-seal validator checks every gate batch against the registry on Preprod, which only holds the fixture keys. A batch signed by a phone key that isn't there is left out of the seal. After the demo phones have registered their keys and been given credentials on the staging coordinator:
+
+```sh
+npm run deploy:phones              # lists what the coordinator has that Preprod lacks; submits nothing
+npm run deploy:phones -- --yes     # mints those credentials on Preprod, then checks each key
+```
+
+It reads the coordinator's registry (`--api <url>`, default `PROOFPATH_API_URL` or `http://localhost:8787`, as `--as <actor>`, default `reviewer-1`) and mints every active driver and gate staff credential Preprod doesn't hold yet, signed by the same fixture issuer keys. A day credential keeps the end time the coordinator gave it (it is skipped if it ends within 15 minutes or more than 23 hours ahead). Expired credentials and issuers the plan doesn't know are skipped. Revocations are not copied: a key revoked on the coordinator but still live on Preprod is printed for review. After minting it reads the registry back and checks each key the way the seal will (a gate phone at its own school, a driver at an approving school), and adds the run to `preprod-phones.json`. Each mint locks about 2 tADA with the token. A phone keeps its key across walkthrough runs, so each phone needs this once.
+
+On 8 Dec the staging coordinator held only the fixture credentials, all already on Preprod: nothing to mint.
+
 # Relayer (trip seals)
 
 Once a day per van, after the cutoff, the relayer seals every trip of that van in one transaction with `trip_seal(registry, coordinator)` (see `contracts/aiken/README.md`).

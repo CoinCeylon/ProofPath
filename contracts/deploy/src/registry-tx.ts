@@ -180,7 +180,7 @@ export async function runStep(ctx: StepContext, step: PlanStep): Promise<StepRes
         : credentialDatum(
             step.role,
             step.tokenName,
-            step.dayCredentialHours !== undefined ? now + step.dayCredentialHours * 3_600_000 : undefined,
+            step.expiresAt ?? (step.dayCredentialHours !== undefined ? now + step.dayCredentialHours * 3_600_000 : undefined),
           );
     tx = tx
       .mintAssets({ [unit]: 1n }, Data.void())

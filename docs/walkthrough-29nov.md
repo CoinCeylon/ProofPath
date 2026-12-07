@@ -116,7 +116,9 @@ Preprod after its cutoff, before any receipt is shown.
    It must list the day's trip with the expected outcome and **0 gate batches
    left out**. A batch left out because its key "had no live credential" means
    that phone's key is not in the Cardano registry: the seal would not be
-   `Complete`. Stop and raise it with Janitha before sealing.
+   `Complete`. Stop, run `npm run deploy:phones -- --yes` to put the phones'
+   credentials on Preprod (`contracts/deploy/README.md`), and repeat this
+   check. Better: run it once in setup, after every phone has its credential.
 5. **Seal:** `npm run seal:run -- --van van-1 --preprod --yes`, within a day
    of the cutoff. It seals the trip once, waits until the seal shows on
    Preprod with its datum and records it on the coordinator. If it stops after

@@ -24,7 +24,17 @@ const readFixture = <T>(name: string): T => JSON.parse(readFileSync(resolve(ROOT
 
 export type PlanStep =
   | { action: 'approve'; issuer: string; operator: string; tokenName: string }
-  | { action: 'mint'; issuer: string; holder: string; role: RegistryRole; tokenName: string; dayCredentialHours?: number }
+  | {
+      action: 'mint';
+      issuer: string;
+      holder: string;
+      role: RegistryRole;
+      tokenName: string;
+      /** A day credential lasting this long from the mint. */
+      dayCredentialHours?: number;
+      /** A day credential ending at this time (Unix ms), as the coordinator issued it. */
+      expiresAt?: number;
+    }
   | { action: 'burn'; issuer: string; holder: string; tokenName: string };
 
 export interface PreprodPlan {

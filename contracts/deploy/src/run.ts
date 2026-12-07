@@ -26,7 +26,8 @@ const MIN_WALLET_LOVELACE = 40_000_000n;
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
 
-function issuerKeys(): Record<string, string> {
+/** The fixture issuers' signing keys, by issuer id. TEST KEYS: anyone can sign as these issuers. */
+export function issuerKeys(): Record<string, string> {
   const keys = readJson<{ issuers: { issuerId: string; secretKeyHex: string }[] }>(resolve(ROOT, 'fixtures/keys.json'));
   return Object.fromEntries(keys.issuers.map((i) => [i.issuerId, privateKeyFromSeed(i.secretKeyHex)]));
 }

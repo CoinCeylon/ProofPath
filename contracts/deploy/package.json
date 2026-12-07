@@ -8,6 +8,7 @@
     "typecheck": "tsc -p .",
     "run": "tsx src/run.ts",
     "check": "tsx src/check.ts",
+    "phones": "tsx src/phones.ts",
     "seal": "tsx src/seal-run.ts"
   },
   "dependencies": {

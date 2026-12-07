@@ -23,6 +23,7 @@
     "deploy:plan": "npm run plan -w @proofpath/deploy",
     "deploy:run": "npm run run -w @proofpath/deploy --",
     "deploy:check": "npm run check -w @proofpath/deploy",
+    "deploy:phones": "npm run phones -w @proofpath/deploy --",
     "seal:run": "npm run seal -w @proofpath/deploy --",
     "compact:compile": "node contracts/compact/scripts/compile.mjs"
   },
