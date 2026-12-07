@@ -53,6 +53,10 @@ export interface ChildPlan {
   lastHolderActorId: string | null;
   authorizedCollector: AuthorizedCollector | null;
   witnessAccounts: WitnessAccount[];
+  /** Gate batches the coordinator holds for this child until their parent receipt arrives. */
+  pendingGateBatches?: { batchId: string; phase: 'H2' | 'H3'; requiredParentReceipt: string; targetHolder: Holder }[];
+  /** Offline stop handovers the coordinator holds for this child until their parent arrives. */
+  pendingStopHandovers?: { id: string; event: EventKind; stopId: string; requiredParentReceipt: string }[];
   openCases: CustodyCase[];
   resolvedCases: CustodyCase[];
   /** Reviewer-signed resolutions of this child's cases, shown on the guardian's timeline. */
@@ -132,7 +136,7 @@ export function explainCommitError(e: unknown): string {
   if (!(e instanceof CoordinatorError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case 'expired_offer':
-      return 'The offer expired before the coordinator received it, so custody did not move. This phone kept the signed pair (My Records). Show a new offer.';
+      return 'The live offer expired before the coordinator received it. This phone kept the signed pair, and the outbox sends it as an offline handover, which the coordinator checks against the offer window.';
     case 'nonce_reused':
       return 'This offer was already used for a different handover. Show a new offer.';
     case 'device_key_disabled':
@@ -153,7 +157,7 @@ export function explainCommitError(e: unknown): string {
     case 'operator_not_approved':
       return `The driver's key has no valid credential (${e.code}). The van operator must approve it.`;
     case 'offline':
-      return 'Could not reach the coordinator. Both phones still hold the signed pair.';
+      return 'Could not reach the coordinator. Both phones keep the signed pair, and the outbox sends it automatically when the phone is back online.';
     default:
       return e.message;
   }

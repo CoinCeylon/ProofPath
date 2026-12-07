@@ -4,19 +4,45 @@ import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
 import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
+import { AbsencePanel } from './fallback/AbsencePanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
 import type { ChildPlan } from './handover/coordinator.js';
+import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
+import { childLinks, gateStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
+import { RiderSyncCard } from './sync/RiderSyncCard.js';
 
 // The gate staff's page for their own school: start duty, then the gate
 // checklist (H2 school arrival, H3 afternoon boarding) with the driver.
 // Children whose guardian approved a collector at this gate are released to
 // that collector (gate pickup) after a live pass check, instead of boarding.
-// School staff may also sign authorised schedule edits and confirmed absences.
+// A child whose guardian signed a direct drop-off is received here from the
+// guardian (the staff phone shows the offer, the guardian scans it).
+// School staff may also sign authorised schedule edits and confirmed absences,
+// and mark several children absent at once with one school signature.
+// The sync status shows each child as committed, pending or disputed.
 // While a batch is still open, the page holds its data (useTripPlans), so a
 // refresh never removes a code the other phone still has to scan.
+
+/** The guardian brings this child to the gate themselves today (no H1 or H2), and has not yet. */
+const awaitsDirectDropoff = (c: ChildPlan, schoolId: string) =>
+  c.schoolId === schoolId &&
+  c.currentHolder === 'guardian' &&
+  c.lastReceiptHash === null &&
+  c.expectedStages.length > 0 &&
+  !c.expectedStages.includes('H1');
+
+/** One offer covers one family on one plan version. */
+function dropoffFamilies(kids: ChildPlan[]): ChildPlan[][] {
+  const groups = new Map<string, ChildPlan[]>();
+  for (const k of kids) {
+    const key = `${k.guardianIds[0] ?? 'unknown'}|v${k.planVersion}`;
+    groups.set(key, [...(groups.get(key) ?? []), k]);
+  }
+  return [...groups.values()];
+}
 
 /** At school, waiting for an approved collector at this school's gate. */
 const awaitsGatePickup = (c: ChildPlan, schoolId: string) =>
@@ -47,6 +73,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
   const schoolName = schools.find((s) => s.id === schoolId)?.name ?? schoolId;
   const riderName = (id: string) => plans.find((p) => p.riderId === id)?.displayName ?? id;
   const pickups = plans.filter((k) => awaitsGatePickup(k, schoolId));
+  const dropoffs = dropoffFamilies(plans.filter((k) => awaitsDirectDropoff(k, schoolId)));
 
   return (
     <section className="card">
@@ -78,6 +105,8 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
 
         {notice && <p className="state-box">{notice}</p>}
 
+        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+
         <ul className="roster-list">
           {plans.map((k) => (
             <li key={k.riderId} className="roster-row">
@@ -106,6 +135,37 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
           />
         )}
 
+        {signer &&
+          dropoffs.map((family) => {
+            const first = family[0]!;
+            const key = `dropoff-${family.map((k) => k.riderId).join()}`;
+            return (
+              <ShowOfferPanel
+                key={key}
+                actor={actor}
+                signer={signer}
+                title={`Direct drop-off: show this to the guardian of ${family.map((k) => k.displayName).join(', ')}`}
+                makeOffer={(s) =>
+                  makeStopOffer(s, {
+                    event: 'direct_dropoff',
+                    tripId: trip.id,
+                    stopId: gateStopId(schoolId),
+                    planVersion: first.planVersion,
+                    giverRole: 'guardian',
+                    receiverRole: 'gate_staff',
+                    children: childLinks('direct_dropoff', family),
+                  })
+                }
+                childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
+                onCommitted={(r) => {
+                  setNotice(`Received from the guardian: ${r.updatedRiders.map((u) => `${riderName(u.riderId)} → ${u.currentHolder}`).join(', ')}`);
+                  void reload();
+                }}
+                onHold={(on) => hold(key, on)}
+              />
+            );
+          })}
+
         {signer && pickups.length > 0 && (
           <ReleaseToCollectorPanel
             key={`gate-pickup-${pickups.map((k) => k.riderId).join()}`}
@@ -121,6 +181,18 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
             onHold={(on) => hold('gate-pickup', on)}
           />
         )}
+
+        <AbsencePanel
+          actor={actor}
+          signer={signer}
+          tripId={trip.id}
+          schoolId={schoolId}
+          kids={plans}
+          onSaved={(message) => {
+            setNotice(message);
+            void reload();
+          }}
+        />
 
         <PlanEditorPanel
           actor={actor}

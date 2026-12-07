@@ -1,32 +1,45 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
+import { FamilyReceiptsCard } from './audit/FamilyReceiptsCard.js';
 import { ApprovePassPanel } from './collector/ApprovePassPanel.js';
 import { InviteCollectorPanel } from './collector/InviteCollectorPanel.js';
 import { fingerprint, useActiveSigner } from './device/session.js';
 import type { ChildPlan, WitnessAccount } from './handover/coordinator.js';
+import { afterAfternoonBoarding } from './handover/custodyStage.js';
 import { ScanOfferPanel } from './handover/ScanOfferPanel.js';
 import { ShowOfferPanel } from './handover/ShowOfferPanel.js';
 import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js';
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
+import { RiderSyncCard } from './sync/RiderSyncCard.js';
 
 // The guardian's view of today: each child's current holder and a timeline of
 // every confirmed handover, as the coordinator records it.
 //   - H1 morning boarding: the guardian GIVES, so scans the driver's offer QR
 //     and shows a signed return.
+//   - Direct drop-off: on a day the guardian signed a direct drop-off, they
+//     take the child to the school gate and GIVE them to the gate staff: scan
+//     the staff phone's offer QR and show a signed return.
 //   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
 //     driver, then scans the driver's return. Not for a child an approved
 //     collector is collecting instead.
 //   - Collector passes: invite someone else to collect a child, then approve
 //     their pass after checking them and the fingerprint in person.
 //   - Change today's plan: signed direct drop-off, self-release or absence.
+//   - Sync status: each child's committed, pending or disputed state.
+//   - Receipts in the day's seal: this family's receipts, each Merkle path
+//     checked on this phone against the sealed root.
 //   - Each child's timeline also shows open cases and the reviewer's signed
 //     resolution of each case.
 // While a handover is still open, the page holds its data (useTripPlans),
 // so a refresh never removes a code the other phone still has to scan.
 
 const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
-const needsH4 = (c: ChildPlan) => c.currentHolder === 'driver' && c.lastEventKind === 'H3' && c.expectedStages.includes('H4');
+/** Today's plan is a direct drop-off at the gate, and the child is still with the guardian. */
+const needsDropoff = (c: ChildPlan) =>
+  c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.length > 0 && !c.expectedStages.includes('H1');
+/** On the van after afternoon boarding (H3, or a driver transfer after it), waiting for H4. */
+const needsH4 = (c: ChildPlan) => afterAfternoonBoarding(c) && c.expectedStages.includes('H4');
 
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
   const v = kids[0]?.planVersion;
@@ -94,6 +107,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
   const { trip, schools, plans } = state.data;
   const schoolName = new Map(schools.map((s) => [s.id, s.name]));
   const h1 = samePlan(plans.filter(needsH1));
+  const dropoff = samePlan(plans.filter(needsDropoff));
   const h4 = samePlan(plans.filter((c) => needsH4(c) && !c.authorizedCollector));
   const firstH4 = h4[0];
 
@@ -114,7 +128,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
       </div>
 
       <div className="check-list">
-        {!signer && (h1.length > 0 || h4.length > 0) && (
+        {!signer && (h1.length > 0 || dropoff.length > 0 || h4.length > 0) && (
           <div className="check-row">
             <p className="state-box">This phone&apos;s key is locked. Unlock it to confirm a handover.</p>
             <button type="button" onClick={onOpenSetup}>
@@ -124,6 +138,8 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
         )}
 
         {notice && <p className="state-box">{notice}</p>}
+
+        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
 
         {signer && h1.length > 0 && (
           <ScanOfferPanel
@@ -138,6 +154,22 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
               void reload();
             }}
             onHold={(on) => hold('h1', on)}
+          />
+        )}
+
+        {signer && dropoff.length > 0 && (
+          <ScanOfferPanel
+            key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
+            actor={actor}
+            signer={signer}
+            title="Direct drop-off at the school gate: scan the gate staff's offer"
+            expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
+            childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
+            onCommitted={(r) => {
+              setNotice(`Handed to the school: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              void reload();
+            }}
+            onHold={(on) => hold('dropoff', on)}
           />
         )}
 
@@ -178,6 +210,12 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             setNotice(message);
             void reload();
           }}
+        />
+
+        <FamilyReceiptsCard
+          actor={actor}
+          tripId={trip.id}
+          riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
         />
 
         {plans.map((c) => (

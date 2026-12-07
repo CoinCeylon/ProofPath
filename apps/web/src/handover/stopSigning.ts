@@ -16,12 +16,16 @@ import type { DeviceSigner } from '../device/deviceKey.js';
 import type { ChildPlan } from './coordinator.js';
 
 // Builds and signs stop handover messages (H1 morning boarding, H4 home stop,
-// and a collector's gate pickup) with THIS phone's unlocked device key. The
-// receiver signs an offer for one family and shows it as a QR; the giver
+// a collector's gate pickup, a guardian's direct drop-off at the school gate,
+// and a transfer between two drivers) with THIS phone's unlocked device key.
+// The receiver signs an offer for one family and shows it as a QR; the giver
 // scans it, signs a return and shows that as a QR. Signing uses exactly the
 // protocol's byte layout and domains.
 
-export type StopEvent = 'H1' | 'H4' | 'gate_pickup';
+export type StopEvent = 'H1' | 'H4' | 'gate_pickup' | 'direct_dropoff' | 'driver_transfer';
+
+/** Events that start a child's day, so the child has no prior receipt. */
+const STARTS_CHAIN: readonly StopEvent[] = ['H1', 'direct_dropoff'];
 
 /** The home stop of a family, named after its first listed guardian. */
 export function homeStopId(guardianId: string): string {
@@ -40,9 +44,15 @@ export interface SignedReturn {
   qr: string;
 }
 
-/** Children for an offer: each child's current receipt becomes its prior receipt (none for H1). */
+/** The school gate, as a stop (direct drop-off and gate pickup). */
+export function gateStopId(schoolId: string): string {
+  return `gate:${schoolId}`;
+}
+
+/** Children for an offer: each child's current receipt becomes its prior receipt (none for H1 or direct drop-off). */
 export function childLinks(event: StopEvent, children: ChildPlan[]): ChildLink[] {
-  return children.map((c) => ({ childRef: c.saltedRef, priorReceipt: event === 'H1' ? null : c.lastReceiptHash }));
+  const starts = STARTS_CHAIN.includes(event);
+  return children.map((c) => ({ childRef: c.saltedRef, priorReceipt: starts ? null : c.lastReceiptHash }));
 }
 
 export function makeStopOffer(

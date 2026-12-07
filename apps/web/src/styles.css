@@ -325,3 +325,32 @@ button:disabled {
   border-radius: 8px;
   max-width: 340px;
 }
+
+/* Reviewer audit page: the two independent gate lists, child by child. */
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin: 8px 0;
+}
+
+.audit-table th,
+.audit-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #dce5df;
+}
+
+.audit-table th {
+  font-weight: 600;
+  color: #4b5d53;
+}
+
+.audit-section {
+  margin-top: 16px;
+}
+
+.audit-section h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
