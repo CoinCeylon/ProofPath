@@ -38,7 +38,7 @@ foreach ($line in Get-Content '.env') {
   if ($line -match '^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$') { $envVars[$Matches[1]] = $Matches[2].Trim() }
 }
 $origin = $envVars['PUBLIC_ORIGIN']
-if (-not $origin -or -not $origin.StartsWith('https://')) { throw 'set PUBLIC_ORIGIN in .env to the tunnel address, e.g. https://proofpath.yourdomain.com' }
+if (-not $origin -or -not $origin.StartsWith('https://')) { throw 'set PUBLIC_ORIGIN in .env to the tunnel address, e.g. https://proofpath.janithaillankoon.dev' }
 if (-not $envVars['STORE_SECRET'] -or $envVars['STORE_SECRET'] -like 'replace-*') { throw 'set STORE_SECRET in .env to a random 32-byte hex secret' }
 $listenHost = if ($envVars['HOST']) { $envVars['HOST'] } else { '127.0.0.1' }
 if ($listenHost -ne '127.0.0.1') { throw "HOST is ${listenHost}: keep it 127.0.0.1, so only the tunnel reaches the coordinator (it speaks plain HTTP)" }
@@ -80,5 +80,5 @@ Write-Output "coordinator up locally at $commit (pid $($proc.Id), log $logFile)"
 if (Wait-Ok "$origin/api/health") {
   Write-Output "staging is live at $origin"
 } else {
-  Write-Output "the coordinator runs, but $origin does not answer: is the tunnel running? (cloudflared tunnel run proofpath-staging)"
+  Write-Output "the coordinator runs, but $origin does not answer: is the tunnel running? (cloudflared tunnel run --token-file $env:USERPROFILE\.cloudflared\proofpath-staging.token)"
 }

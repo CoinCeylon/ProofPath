@@ -4,43 +4,33 @@ The staging origin for the 29 Nov release: the coordinator runs on this PC and s
 
 Staging is only up while this PC is on and awake. Set Windows power settings so it doesn't sleep while plugged in.
 
-## Once: the domain on Cloudflare
+## Once: the domain on Cloudflare (done 8 Dec)
 
-1. Sign up at Cloudflare (free plan) and add the domain. Cloudflare scans the existing DNS records.
-2. Before changing anything at the registrar, check the GitHub Pages records are there and set to **DNS only** (grey cloud, not proxied), or GitHub's HTTPS for the portfolio can break:
-   - `A` on the main domain to `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and `185.199.111.153`
-   - `CNAME` `www` to `<username>.github.io`
-   - anything else the domain uses (mail records, verification TXT records)
-3. At the registrar, switch the nameservers to the two Cloudflare gives you. Wait until Cloudflare shows the domain as active, then check the portfolio still loads over HTTPS.
+`janithaillankoon.dev` is a zone on Cloudflare's free plan. Its records were copied from Name.com and checked identical on both nameservers: the four GitHub Pages `A` records and `www` → `janithaillankoon.github.io`, all **DNS only** (grey cloud, so GitHub's HTTPS for the portfolio keeps working), and the Google site verification `TXT` record. The domain becomes active once the nameservers at Name.com are `millie.ns.cloudflare.com` and `peter.ns.cloudflare.com`. Then check the portfolio still loads over HTTPS.
 
-## Once: the tunnel
+## Once: the tunnel (done 8 Dec)
+
+The tunnel `proofpath-staging` is managed from Cloudflare (Zero Trust → Networks → Tunnels), not from a local config file. Its one route sends `proofpath.janithaillankoon.dev` to `http://127.0.0.1:8787` and refuses every other hostname with 404. The proxied `proofpath` CNAME points at the tunnel. Its run token is in `%USERPROFILE%\.cloudflared\proofpath-staging.token`, readable only by this Windows user; keep it out of the repo. If it leaks, rotate it in the dashboard.
+
+Install `cloudflared` once (2025.4.0 or later, for `--token-file`):
 
 ```powershell
 winget install --id Cloudflare.cloudflared
-cloudflared tunnel login
-cloudflared tunnel create proofpath-staging
-cloudflared tunnel route dns proofpath-staging proofpath.yourdomain.com
 ```
 
-`login` opens the browser to pick the domain. `create` writes the tunnel's credentials to `%USERPROFILE%\.cloudflared\<tunnel id>.json`; keep that file private and out of the repo. `route dns` adds the `proofpath` record on Cloudflare.
-
-Copy `staging/cloudflared.example.yml` to `%USERPROFILE%\.cloudflared\config.yml` and fill in the credentials path and the hostname. Then either run the tunnel in a terminal:
+Then run the tunnel in a terminal and leave it open while staging is up:
 
 ```powershell
-cloudflared tunnel run proofpath-staging
+cloudflared tunnel run --token-file $env:USERPROFILE\.cloudflared\proofpath-staging.token
 ```
 
-or install it as a Windows service once, from an administrator PowerShell, so it starts with the PC:
-
-```powershell
-cloudflared service install
-```
+To start it with the PC instead, install it as a Windows service from an administrator PowerShell with `cloudflared service install <token>`; the service stores the token itself.
 
 ## Once: `.env`
 
 | Setting | For staging |
 |---|---|
-| `PUBLIC_ORIGIN` | `https://proofpath.yourdomain.com` |
+| `PUBLIC_ORIGIN` | `https://proofpath.janithaillankoon.dev` |
 | `HOST` | `127.0.0.1`: only the tunnel reaches the coordinator, which speaks plain HTTP |
 | `STORE_SECRET` | a random 32-byte hex secret |
 | `PASS_PROOF_CHAIN` | `live` for real Midnight pass proofs (needs the proof server in Docker and a funded wallet, see `contracts/compact/README.md`); leave it unset for the labelled local adapter |
