@@ -1002,6 +1002,18 @@ export class PassService {
       };
     }
 
+    if (
+      !Array.isArray(offer.children) ||
+      offer.children.some((c) => !c || typeof c !== 'object' || typeof c.childRef !== 'string')
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'malformed_request',
+        message: 'Handover offer children must be an array of child link objects with string childRef',
+      };
+    }
+
     const offerRefs = offer.children.map((c) => c.childRef).sort();
     if (offerRefs.join(',') !== passChildRefs.join(',')) {
       return {

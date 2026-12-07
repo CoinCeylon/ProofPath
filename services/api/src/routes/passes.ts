@@ -1,7 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { StopEvidence } from '@proofpath/protocol';
 import type { PassService } from '../passes.js';
-import type { PassLocation, TripStore } from '../store.js';
+import {
+  extractSafeChildRefs,
+  extractSafeEventKind,
+  extractSafeString,
+  type PassLocation,
+  type TripStore,
+} from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
 // 27 Nov Collector invite, guardian approval, live status & atomic redemption routes:
@@ -201,8 +207,11 @@ export function registerPassRoutes(
       typeof body.passId !== 'string' ||
       typeof body.tagHex !== 'string' ||
       !body.evidence ||
+      typeof body.evidence !== 'object' ||
       !body.evidence.offer ||
+      typeof body.evidence.offer !== 'object' ||
       !body.evidence.ret ||
+      typeof body.evidence.ret !== 'object' ||
       typeof body.evidence.receiverSignature !== 'string' ||
       typeof body.evidence.giverSignature !== 'string'
     ) {
@@ -224,15 +233,15 @@ export function registerPassRoutes(
         (p) => p.passId === body.passId || p.proofPassId === body.passId,
       );
       store.recordRejectedEvent({
-        tripId: body.evidence.offer.tripId ?? matchedPass?.tripId ?? null,
+        tripId: extractSafeString(body.evidence.offer.tripId) ?? matchedPass?.tripId ?? null,
         source: 'pass_redeem',
-        event: body.evidence.offer.event ?? 'unknown',
+        event: extractSafeEventKind(body.evidence.offer.event),
         actorId: auth.actor.id,
         error: res.error,
         message: res.message,
         statusCode: res.statusCode,
         riderIds: matchedPass?.riderIds,
-        childRefs: body.evidence.offer.children.map((c) => c.childRef),
+        childRefs: extractSafeChildRefs(body.evidence.offer.children),
       });
       return reply.code(res.statusCode).send({
         error: res.error,

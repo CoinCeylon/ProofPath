@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { GateEvidence, ReleaseStatement, StopEvidence } from '@proofpath/protocol';
 import type { OfflineSyncItem, ReplayService } from '../replay.js';
-import type { TripStore } from '../store.js';
+import {
+  extractSafeChildRefs,
+  extractSafeString,
+  type TripStore,
+} from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
 // 28 Nov Offline Sync, Dependency Replay & Exceptional Handover Routes:
@@ -76,7 +80,16 @@ export function registerSyncRoutes(
       }
       if (raw.kind === 'stop') {
         const ev = raw.evidence as Partial<StopEvidence> | undefined;
-        if (!ev || !ev.offer || !ev.ret || typeof ev.receiverSignature !== 'string' || typeof ev.giverSignature !== 'string') {
+        if (
+          !ev ||
+          typeof ev !== 'object' ||
+          !ev.offer ||
+          typeof ev.offer !== 'object' ||
+          !ev.ret ||
+          typeof ev.ret !== 'object' ||
+          typeof ev.receiverSignature !== 'string' ||
+          typeof ev.giverSignature !== 'string'
+        ) {
           return reply.code(400).send({
             error: 'malformed_request',
             message: `Stop sync item at index ${i} requires evidence ({ offer, receiverSignature, ret, giverSignature })`,
@@ -92,8 +105,11 @@ export function registerSyncRoutes(
         const ev = raw.evidence as Partial<GateEvidence> | undefined;
         if (
           !ev ||
+          typeof ev !== 'object' ||
           !ev.offer ||
+          typeof ev.offer !== 'object' ||
           !ev.ret ||
+          typeof ev.ret !== 'object' ||
           typeof ev.receiverSignature !== 'string' ||
           typeof ev.giverSignature !== 'string' ||
           !Array.isArray(ev.roster) ||
@@ -113,7 +129,7 @@ export function registerSyncRoutes(
           ...(typeof raw.deviceClockMs === 'number' ? { deviceClockMs: raw.deviceClockMs } : {}),
         });
       } else if (raw.kind === 'release') {
-        if (!raw.statement || typeof raw.driverSignature !== 'string') {
+        if (!raw.statement || typeof raw.statement !== 'object' || typeof raw.driverSignature !== 'string') {
           return reply.code(400).send({
             error: 'malformed_request',
             message: `Release sync item at index ${i} requires statement and driverSignature`,
@@ -153,7 +169,7 @@ export function registerSyncRoutes(
     if (!auth.ok) return sendAuthError(reply, auth);
 
     const body = req.body ?? {};
-    if (!body.statement || typeof body.driverSignature !== 'string') {
+    if (!body.statement || typeof body.statement !== 'object' || typeof body.driverSignature !== 'string') {
       return reply.code(400).send({
         error: 'malformed_request',
         message: 'statement and driverSignature are required',
@@ -167,14 +183,14 @@ export function registerSyncRoutes(
 
     if (!result.ok) {
       store.recordRejectedEvent({
-        tripId: body.statement.tripId ?? null,
+        tripId: extractSafeString(body.statement.tripId),
         source: 'self_release',
         event: 'self_release',
         actorId: auth.actor.id,
         error: result.error,
         message: result.message,
         statusCode: result.statusCode,
-        childRefs: Array.isArray(body.statement.children) ? body.statement.children.map((c) => c.childRef) : [],
+        childRefs: extractSafeChildRefs(body.statement.children),
       });
       return reply.code(result.statusCode).send({
         error: result.error,

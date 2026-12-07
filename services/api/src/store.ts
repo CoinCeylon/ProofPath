@@ -347,6 +347,29 @@ function isValidPublicKeyHex(hex: string): boolean {
 const isRegistryRole = (role: Role): role is RegistryRole =>
   (REGISTRY_ROLES as readonly string[]).includes(role);
 
+/** Safely extracts string childRef values from an untrusted/malformed children array without throwing. */
+export function extractSafeChildRefs(children: unknown): string[] {
+  if (!Array.isArray(children)) return [];
+  const refs: string[] = [];
+  for (const item of children) {
+    if (item && typeof item === 'object' && typeof (item as { childRef?: unknown }).childRef === 'string') {
+      refs.push((item as { childRef: string }).childRef);
+    }
+  }
+  return refs;
+}
+
+/** Safely extracts a known EventKind (or `'route_close'` / `'unknown'`) from untrusted input. */
+export function extractSafeEventKind(value: unknown): RejectedEventRecord['event'] {
+  if (value === 'route_close') return 'route_close';
+  return typeof value === 'string' && value in EVENT_RULES ? (value as EventKind) : 'unknown';
+}
+
+/** Safely extracts a non-empty string (or null) from untrusted input. */
+export function extractSafeString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
 export class TripStore {
   private state: StoreState;
   private readonly filePath: string | undefined;
@@ -2722,12 +2745,19 @@ export class TripStore {
     schoolIds?: string[] | undefined;
     receiptHash?: string | undefined;
   }): RejectedEventRecord {
-    const trip = input.tripId ? this.state.trips.find((t) => t.id === input.tripId) : undefined;
-    const resolvedRiderIds = new Set<string>(input.riderIds ?? []);
-    const resolvedSchoolIds = new Set<string>(input.schoolIds ?? []);
+    const safeTripId = extractSafeString(input.tripId);
+    const safeEvent = extractSafeEventKind(input.event);
+    const trip = safeTripId ? this.state.trips.find((t) => t.id === safeTripId) : undefined;
+    const resolvedRiderIds = new Set<string>(
+      Array.isArray(input.riderIds) ? input.riderIds.filter((id): id is string => typeof id === 'string' && id.length > 0) : [],
+    );
+    const resolvedSchoolIds = new Set<string>(
+      Array.isArray(input.schoolIds) ? input.schoolIds.filter((id): id is string => typeof id === 'string' && id.length > 0) : [],
+    );
 
-    if (trip && input.childRefs) {
+    if (trip && Array.isArray(input.childRefs)) {
       for (const ref of input.childRefs) {
+        if (typeof ref !== 'string') continue;
         const rider = trip.riders.find((r) => r.saltedRef === ref);
         if (rider) {
           resolvedRiderIds.add(rider.id);
@@ -2745,16 +2775,16 @@ export class TripStore {
     const list = (this.state.rejectedEvents ??= []);
     const record: RejectedEventRecord = {
       id: `rej-${String(list.length + 1).padStart(4, '0')}`,
-      tripId: input.tripId,
+      tripId: safeTripId,
       source: input.source,
-      event: input.event,
-      actorId: input.actorId,
+      event: safeEvent,
+      actorId: extractSafeString(input.actorId),
       error: input.error,
       message: input.message,
       statusCode: input.statusCode,
       riderIds: [...resolvedRiderIds],
       schoolIds: [...resolvedSchoolIds],
-      ...(input.receiptHash !== undefined ? { receiptHash: input.receiptHash } : {}),
+      ...(typeof input.receiptHash === 'string' ? { receiptHash: input.receiptHash } : {}),
       recordedAt: new Date(this.now()).toISOString(),
     };
     list.push(record);

@@ -1,6 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { GateEvidence, StopEvidence } from '@proofpath/protocol';
-import type { TripStore } from '../store.js';
+import {
+  extractSafeChildRefs,
+  extractSafeEventKind,
+  extractSafeString,
+  type TripStore,
+} from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
 // Live handover commit & gate claim intake routes:
@@ -19,8 +24,10 @@ function extractStopEvidence(body: unknown): StopEvidence | null {
 
   if (
     !candidate.offer ||
+    typeof candidate.offer !== 'object' ||
     typeof candidate.receiverSignature !== 'string' ||
     !candidate.ret ||
+    typeof candidate.ret !== 'object' ||
     typeof candidate.giverSignature !== 'string'
   ) {
     return null;
@@ -38,8 +45,10 @@ function extractGateEvidence(body: unknown): GateEvidence | null {
 
   if (
     !candidate.offer ||
+    typeof candidate.offer !== 'object' ||
     typeof candidate.receiverSignature !== 'string' ||
     !candidate.ret ||
+    typeof candidate.ret !== 'object' ||
     typeof candidate.giverSignature !== 'string' ||
     !Array.isArray(candidate.roster) ||
     !Array.isArray(candidate.receiverObserved) ||
@@ -66,14 +75,14 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
           : null;
       if (typeof maybeOffer?.tripId === 'string') {
         store.recordRejectedEvent({
-          tripId: maybeOffer.tripId,
+          tripId: extractSafeString(maybeOffer.tripId),
           source: 'handover',
-          event: maybeOffer.event ?? 'unknown',
+          event: extractSafeEventKind(maybeOffer.event),
           actorId: auth.actor.id,
           error: 'malformed_request',
           message: 'Incomplete or unscanned handover offer (missing return claim or signatures)',
           statusCode: 400,
-          childRefs: Array.isArray(maybeOffer.children) ? maybeOffer.children.map((c) => c.childRef) : [],
+          childRefs: extractSafeChildRefs(maybeOffer.children),
         });
       }
       return reply.code(400).send({
@@ -84,14 +93,14 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
 
     if (evidence.offer.receiverRole === 'collector' || evidence.offer.giverRole === 'collector') {
       store.recordRejectedEvent({
-        tripId: evidence.offer.tripId ?? null,
+        tripId: extractSafeString(evidence.offer.tripId),
         source: 'handover',
-        event: evidence.offer.event ?? 'unknown',
+        event: extractSafeEventKind(evidence.offer.event),
         actorId: auth.actor.id,
         error: 'collector_redemption_required',
         message: 'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
         statusCode: 403,
-        childRefs: evidence.offer.children.map((c) => c.childRef),
+        childRefs: extractSafeChildRefs(evidence.offer.children),
       });
       return reply.code(403).send({
         error: 'collector_redemption_required',
@@ -102,14 +111,14 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
     const result = store.commitStopHandover(evidence);
     if (!result.ok) {
       store.recordRejectedEvent({
-        tripId: evidence.offer.tripId ?? null,
+        tripId: extractSafeString(evidence.offer.tripId),
         source: 'handover',
-        event: evidence.offer.event ?? 'unknown',
+        event: extractSafeEventKind(evidence.offer.event),
         actorId: auth.actor.id,
         error: result.error,
         message: result.message,
         statusCode: result.statusCode,
-        childRefs: evidence.offer.children.map((c) => c.childRef),
+        childRefs: extractSafeChildRefs(evidence.offer.children),
       });
       return reply.code(result.statusCode).send({
         error: result.error,
@@ -185,16 +194,20 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
       });
     }
 
-    if (auth.actor.role === 'gate_staff' && auth.actor.schoolId !== evidence.offer.scope.schoolId) {
+    const scope =
+      evidence.offer.scope && typeof evidence.offer.scope === 'object' ? evidence.offer.scope : null;
+    const scopeSchoolId = extractSafeString(scope?.schoolId);
+
+    if (auth.actor.role === 'gate_staff' && scopeSchoolId !== null && auth.actor.schoolId !== scopeSchoolId) {
       store.recordRejectedEvent({
-        tripId: evidence.offer.scope.tripId ?? null,
+        tripId: extractSafeString(scope?.tripId),
         source: 'gate_claim',
-        event: evidence.offer.scope.phase ?? 'unknown',
+        event: extractSafeEventKind(scope?.phase),
         actorId: auth.actor.id,
         error: 'school_scope_mismatch',
         message: 'Gate staff may only submit gate claims for their own school',
         statusCode: 403,
-        schoolIds: evidence.offer.scope.schoolId ? [evidence.offer.scope.schoolId] : [],
+        schoolIds: [scopeSchoolId],
       });
       return reply.code(403).send({
         error: 'school_scope_mismatch',
@@ -205,14 +218,14 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
     const result = store.submitGateClaim(evidence);
     if (!result.ok) {
       store.recordRejectedEvent({
-        tripId: evidence.offer.scope.tripId ?? null,
+        tripId: extractSafeString(scope?.tripId),
         source: 'gate_claim',
-        event: evidence.offer.scope.phase ?? 'unknown',
+        event: extractSafeEventKind(scope?.phase),
         actorId: auth.actor.id,
         error: result.error,
         message: result.message,
         statusCode: result.statusCode,
-        schoolIds: evidence.offer.scope.schoolId ? [evidence.offer.scope.schoolId] : [],
+        schoolIds: scopeSchoolId ? [scopeSchoolId] : [],
       });
       return reply.code(result.statusCode).send({
         error: result.error,

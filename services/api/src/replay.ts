@@ -24,19 +24,22 @@ import {
   type SmsFallbackConfirmPayload,
   type SmsFallbackRequestPayload,
 } from './signed-actions.js';
-import type {
-  Actor,
-  CommittedReleaseRecord,
-  CommittedStopRecord,
-  PendingGateParent,
-  PendingReleaseParent,
-  PendingStopParent,
-  Rider,
-  SmsOtpChallengeRecord,
-  StoreErrorResult,
-  StoreState,
-  Trip,
-  TripStore,
+import {
+  extractSafeChildRefs,
+  extractSafeEventKind,
+  extractSafeString,
+  type Actor,
+  type CommittedReleaseRecord,
+  type CommittedStopRecord,
+  type PendingGateParent,
+  type PendingReleaseParent,
+  type PendingStopParent,
+  type Rider,
+  type SmsOtpChallengeRecord,
+  type StoreErrorResult,
+  type StoreState,
+  type Trip,
+  type TripStore,
 } from './store.js';
 
 // ============================================================================
@@ -829,14 +832,14 @@ export class ReplayService {
             touchedTripIds.add(item.evidence.offer.tripId);
           } else if (outcome.status === 'rejected') {
             this.store.recordRejectedEvent({
-              tripId: item.evidence.offer.tripId ?? null,
+              tripId: extractSafeString(item.evidence.offer?.tripId),
               source: 'sync',
-              event: item.evidence.offer.event ?? 'unknown',
+              event: extractSafeEventKind(item.evidence.offer?.event),
               actorId: caller.id,
               error: outcome.error ?? 'sync_rejected',
               message: outcome.message ?? 'Offline stop handover rejected during sync',
               statusCode: 409,
-              childRefs: item.evidence.offer.children.map((c) => c.childRef),
+              childRefs: extractSafeChildRefs(item.evidence.offer?.children),
               ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
             });
           }
@@ -846,15 +849,20 @@ export class ReplayService {
           if (outcome.status === 'committed' || outcome.status === 'buffered') {
             touchedTripIds.add(item.evidence.offer.scope.tripId);
           } else if (outcome.status === 'rejected') {
+            const scope =
+              item.evidence.offer?.scope && typeof item.evidence.offer.scope === 'object'
+                ? item.evidence.offer.scope
+                : null;
+            const scopeSchoolId = extractSafeString(scope?.schoolId);
             this.store.recordRejectedEvent({
-              tripId: item.evidence.offer.scope.tripId ?? null,
+              tripId: extractSafeString(scope?.tripId),
               source: 'sync',
-              event: item.evidence.offer.scope.phase ?? 'unknown',
+              event: extractSafeEventKind(scope?.phase),
               actorId: caller.id,
               error: outcome.error ?? 'sync_rejected',
               message: outcome.message ?? 'Offline gate batch rejected during sync',
               statusCode: 409,
-              schoolIds: item.evidence.offer.scope.schoolId ? [item.evidence.offer.scope.schoolId] : [],
+              schoolIds: scopeSchoolId ? [scopeSchoolId] : [],
               ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
             });
           }
@@ -872,14 +880,14 @@ export class ReplayService {
             touchedTripIds.add(item.statement.tripId);
           } else if (outcome.status === 'rejected') {
             this.store.recordRejectedEvent({
-              tripId: item.statement.tripId ?? null,
+              tripId: extractSafeString(item.statement?.tripId),
               source: 'sync',
               event: 'self_release',
               actorId: caller.id,
               error: outcome.error ?? 'sync_rejected',
               message: outcome.message ?? 'Offline self-release rejected during sync',
               statusCode: 409,
-              childRefs: item.statement.children.map((c) => c.childRef),
+              childRefs: extractSafeChildRefs(item.statement?.children),
               ...(outcome.receipt !== undefined ? { receiptHash: outcome.receipt } : {}),
             });
           }

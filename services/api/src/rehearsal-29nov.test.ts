@@ -20,6 +20,7 @@ import {
   signStopReturn,
   stopOfferDigest,
   toHex,
+  verifyGateEvidence,
   type CollectorBinding,
   type GateEvidence,
   type GateOffer,
@@ -1232,14 +1233,68 @@ describe('29 Nov — Offline & alarm checks (unscanned offer, delayed pair, miss
       capturedAt: now - 10 * 60_000 + 4_000,
       nonceByte: 0x35,
     });
-    // Queue H4 expecting an offline H3 first, then send H3 twice -> H4 promotes once
-    const h3Preview = await app.inject({
+    // 5. Missing parent (queue offline H4 BEFORE offline H3) -> buffered, then send H3 twice -> H4 promotes ONCE!
+    const expectedH3c1 = verifyGateEvidence(offlineH3).riderReceipts[childRefOf('child-1')]!;
+    const offlineH4 = makeStopEvidence({
+      event: 'H4',
+      stopId: 'stop-1',
+      giverRole: 'driver',
+      receiverRole: 'guardian',
+      giverSecretKey: d1.secretKey,
+      giverPublicKey: d1.publicKeyHex,
+      receiverSecretKey: g1.secretKey,
+      receiverPublicKey: g1.publicKeyHex,
+      children: [{ childRef: childRefOf('child-1'), priorReceipt: expectedH3c1 }],
+      issuedAt: now - 5 * 60_000,
+      capturedAt: now - 5 * 60_000 + 3_000,
+      nonceByte: 0x36,
+    });
+    const bufferedH4 = await app.inject({
       method: 'POST',
       url: '/api/sync',
       headers: { 'x-actor-id': 'driver-1' },
-      payload: { deviceClockMs: now, items: [{ clientItemId: 'h3-sync', kind: 'gate', evidence: offlineH3 }] },
+      payload: { deviceClockMs: now, items: [{ clientItemId: 'h4-before-h3', kind: 'stop', evidence: offlineH4 }] },
     });
-    expect(h3Preview.json().results[0].status).toBe('committed');
+    expect(bufferedH4.json().results[0].status).toBe('buffered');
+    expect(bufferedH4.json().results[0].pendingParentRiderIds).toEqual(['child-1']);
+
+    const h3First = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: { deviceClockMs: now, items: [{ clientItemId: 'h3-sync-1', kind: 'gate', evidence: offlineH3 }] },
+    });
+    expect(h3First.json().results[0].status).toBe('committed');
+    expect(h3First.json().promotedFromBuffer).toHaveLength(1);
+    expect(h3First.json().promotedFromBuffer[0].event).toBe('H4');
+
+    const h3Second = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: { deviceClockMs: now, items: [{ clientItemId: 'h3-sync-2', kind: 'gate', evidence: offlineH3 }] },
+    });
+    expect(h3Second.json().results[0].status).toBe('idempotent_replay');
+    expect(h3Second.json().promotedFromBuffer).toEqual([]);
+
+    const h4Dup = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: { deviceClockMs: now, items: [{ clientItemId: 'h4-dup', kind: 'stop', evidence: offlineH4 }] },
+    });
+    expect(h4Dup.json().results[0].status).toBe('idempotent_replay');
+
+    const child1Final = (
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/trips/${TRIP_ID}/roster`,
+          headers: { 'x-actor-id': 'guardian-1' },
+        })
+      ).json().riders as { id: string; currentHolder: string }[]
+    ).find((r) => r.id === 'child-1')!;
+    expect(child1Final.currentHolder).toBe('guardian');
 
     const casesRes = await app.inject({
       method: 'GET',
@@ -2179,6 +2234,228 @@ describe('29 Nov — Exception coverage against expected manifest & recorded rej
     ).toBe(true);
     expect(g2Audit.unresolved.pendingStopParents).toHaveLength(1);
     expect(g2Audit.unresolved.openCases).toEqual([]);
+
+    await app.close();
+  });
+
+  it('refuses malformed payloads (null/missing children or missing gate scope) cleanly without 500s while safely recording rejected events', async () => {
+    let now = BASE_TIME;
+    const passProofs = new DelayedMockPassProofPort();
+    const app = buildApp({
+      clock: () => now,
+      watchdogIntervalMs: false,
+      fixturesPath: resolve(fixturesDir, 'seed.json'),
+      registryFixturePath: resolve(fixturesDir, 'registry.json'),
+      passProofs,
+    });
+
+    const g1 = actorKey('guardian-1');
+    const c1 = actorKey('collector-1');
+
+    // 1. Handover with children: [null] -> 400 (never 500)
+    const nullChildHandover = await app.inject({
+      method: 'POST',
+      url: '/api/handovers',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        offer: { tripId: TRIP_ID, event: 'H1', children: [null] },
+        receiverSignature: '00'.repeat(64),
+        ret: { offerDigest: '00'.repeat(32), giverKey: g1.publicKeyHex, capturedAt: now },
+        giverSignature: '00'.repeat(64),
+      },
+    });
+    expect(nullChildHandover.statusCode).toBe(400);
+
+    // 2. Handover with missing offer.children -> 400 (never 500)
+    const missingChildrenHandover = await app.inject({
+      method: 'POST',
+      url: '/api/handovers',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        offer: { tripId: TRIP_ID, event: 'H1' },
+        receiverSignature: '00'.repeat(64),
+        ret: { offerDigest: '00'.repeat(32), giverKey: g1.publicKeyHex, capturedAt: now },
+        giverSignature: '00'.repeat(64),
+      },
+    });
+    expect(missingChildrenHandover.statusCode).toBe(400);
+
+    // 3. Unscanned/incomplete handover offer with children: [null] -> 400 (never 500)
+    const unscannedNullChildren = await app.inject({
+      method: 'POST',
+      url: '/api/handovers',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        offer: { tripId: TRIP_ID, event: 'H1', children: [null] },
+        receiverSignature: '00'.repeat(64),
+      },
+    });
+    expect(unscannedNullChildren.statusCode).toBe(400);
+
+    // 4. Collector bypass on /api/handovers with missing children -> 403 (never 500)
+    const collectorBypassNoChildren = await app.inject({
+      method: 'POST',
+      url: '/api/handovers',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        offer: { tripId: TRIP_ID, event: 'H4', receiverRole: 'collector' },
+        receiverSignature: '00'.repeat(64),
+        ret: { offerDigest: '00'.repeat(32), giverKey: g1.publicKeyHex, capturedAt: now },
+        giverSignature: '00'.repeat(64),
+      },
+    });
+    expect(collectorBypassNoChildren.statusCode).toBe(403);
+    expect(collectorBypassNoChildren.json().error).toBe('collector_redemption_required');
+
+    // 5. Pass redeem with missing offer.children on unknown pass -> 404 (never 500)
+    const redeemMissingChildrenUnknownPass = await app.inject({
+      method: 'POST',
+      url: '/api/passes/redeem',
+      headers: { 'x-actor-id': 'gate-a' },
+      payload: {
+        passId: 'nonexistent-pass',
+        tagHex: '11'.repeat(32),
+        evidence: {
+          offer: { tripId: TRIP_ID, event: 'gate_pickup' },
+          receiverSignature: '00'.repeat(64),
+          ret: { offerDigest: '00'.repeat(32), giverKey: g1.publicKeyHex, capturedAt: now },
+          giverSignature: '00'.repeat(64),
+        },
+      },
+    });
+    expect(redeemMissingChildrenUnknownPass.statusCode).toBe(404);
+
+    // 6. Pass redeem on a READY pass whose offer matches trip/stop/version/key but has missing children or [null] -> 400 (never 500)
+    const readyPass = await issueReadyCollectorPass({
+      app,
+      passProofs,
+      guardianId: 'guardian-1',
+      guardianKey: g1,
+      collectorKey: c1,
+      collectorName: 'Collector Test',
+      riderIds: ['child-1'],
+      location: 'school_gate',
+      stopId: 'gate:school-a',
+      expectedVersion: 1,
+      now,
+      commitmentByte: 0x81,
+      tagByte: 0x91,
+    });
+    for (const badChildren of [undefined, [null]]) {
+      const badRedeem = await app.inject({
+        method: 'POST',
+        url: '/api/passes/redeem',
+        headers: { 'x-actor-id': 'gate-a' },
+        payload: {
+          passId: readyPass.passId,
+          tagHex: readyPass.tagHex,
+          evidence: {
+            offer: {
+              tripId: TRIP_ID,
+              event: 'gate_pickup',
+              stopId: 'gate:school-a',
+              planVersion: readyPass.planVersion,
+              receiverRole: 'collector',
+              receiverKey: c1.publicKeyHex,
+              ...(badChildren !== undefined ? { children: badChildren } : {}),
+            },
+            receiverSignature: '00'.repeat(64),
+            ret: { offerDigest: '00'.repeat(32), giverKey: actorKey('gate-a').publicKeyHex, capturedAt: now },
+            giverSignature: '00'.repeat(64),
+          },
+        },
+      });
+      expect(badRedeem.statusCode).toBe(400);
+      expect(badRedeem.json().error).toBe('malformed_request');
+    }
+
+    // 7. Gate claim with missing offer.scope (as gate_staff and as driver) -> 400 (never 500)
+    for (const actorId of ['gate-a', 'driver-1']) {
+      const badGate = await app.inject({
+        method: 'POST',
+        url: '/api/gate-claims',
+        headers: { 'x-actor-id': actorId },
+        payload: {
+          offer: {},
+          receiverSignature: '00'.repeat(64),
+          ret: {},
+          giverSignature: '00'.repeat(64),
+          roster: [],
+          receiverObserved: [],
+          giverObserved: [],
+          parents: [],
+        },
+      });
+      expect(badGate.statusCode).toBe(400);
+    }
+
+    // 8. Self-release with statement.children: [null] -> 400 (never 500)
+    const badSelfRelease = await app.inject({
+      method: 'POST',
+      url: '/api/handovers/self-release',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        statement: { tripId: TRIP_ID, children: [null] },
+        driverSignature: '00'.repeat(64),
+      },
+    });
+    expect(badSelfRelease.statusCode).toBe(400);
+
+    // 9. /api/sync with malformed stop (children: [null]), gate (missing scope), and release (children: [null]) -> 200 with rejected outcomes (never 500)
+    const badSync = await app.inject({
+      method: 'POST',
+      url: '/api/sync',
+      headers: { 'x-actor-id': 'driver-1' },
+      payload: {
+        items: [
+          {
+            clientItemId: 'bad-stop',
+            kind: 'stop',
+            evidence: {
+              offer: { tripId: TRIP_ID, event: 'H1', children: [null] },
+              receiverSignature: '00'.repeat(64),
+              ret: {},
+              giverSignature: '00'.repeat(64),
+            },
+          },
+          {
+            clientItemId: 'bad-gate',
+            kind: 'gate',
+            evidence: {
+              offer: {},
+              receiverSignature: '00'.repeat(64),
+              ret: {},
+              giverSignature: '00'.repeat(64),
+              roster: [],
+              receiverObserved: [],
+              giverObserved: [],
+              parents: [],
+            },
+          },
+          {
+            clientItemId: 'bad-release',
+            kind: 'release',
+            statement: { tripId: TRIP_ID, children: [null] },
+            driverSignature: '00'.repeat(64),
+          },
+        ],
+      },
+    });
+    expect(badSync.statusCode).toBe(200);
+    expect(badSync.json().results.map((r: { status: string; error: string }) => [r.status, r.error])).toEqual([
+      ['rejected', 'malformed'],
+      ['rejected', 'malformed'],
+      ['rejected', 'malformed'],
+    ]);
+
+    // All malformed rejections are recorded safely in GET /api/audit/events
+    const audit = await app.inject({
+      method: 'GET',
+      url: '/api/audit/events',
+      headers: { 'x-actor-id': 'reviewer-1' },
+    });
+    expect(audit.statusCode).toBe(200);
+    expect(audit.json().counts.rejected).toBeGreaterThanOrEqual(12);
 
     await app.close();
   });
