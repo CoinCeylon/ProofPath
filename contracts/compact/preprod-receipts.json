@@ -1,0 +1,98 @@
+{
+  "_note": "Written by contracts/compact/src/midnight-receipts.ts (`npm run preprod:receipts`): each Midnight id in preprod-run.json as the Midnight Preprod indexer shows it.",
+  "network": "preprod",
+  "contractAddress": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+  "receipts": [
+    {
+      "label": "contract deploy",
+      "identifier": "0031bdf2c8719e4fe129010482b8cea43f2b079e2ae05d3a8b3dfb139df59e3fd5",
+      "expected": "deploy",
+      "confirmed": true,
+      "problems": [],
+      "hash": "868273f6a531ddc37baa73b7026954e005571bd8ece857785d546b66e628b548",
+      "blockHeight": 3613751,
+      "blockTime": "2026-11-28T09:06:42.000Z",
+      "status": "SUCCESS",
+      "actions": [
+        {
+          "kind": "ContractDeploy",
+          "address": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+          "entryPoint": null
+        }
+      ]
+    },
+    {
+      "label": "plan publish",
+      "identifier": "006c122950bdc642530cbd9628cde9864455a9aa838805a678d1430099eac78a53",
+      "expected": "publishPlan",
+      "confirmed": true,
+      "problems": [],
+      "hash": "c2994b2146a1ab716102c820d15d964eedb8818d3adb885a8e59f9d0f096ca14",
+      "blockHeight": 3613755,
+      "blockTime": "2026-11-28T09:07:06.001Z",
+      "status": "SUCCESS",
+      "actions": [
+        {
+          "kind": "ContractCall",
+          "address": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+          "entryPoint": "publishPlan"
+        }
+      ]
+    },
+    {
+      "label": "pickup",
+      "identifier": "00487b6f8f7d85722baf247944636af6d8b2cae95a86e5eefdc0adab2b83f0e4d9",
+      "expected": "collect",
+      "confirmed": true,
+      "problems": [],
+      "hash": "14805b575f641d88d25e60b1f3cd8972edece30c3d0773ed7f9bc2ebc2c7110c",
+      "blockHeight": 3613759,
+      "blockTime": "2026-11-28T09:07:30.000Z",
+      "status": "SUCCESS",
+      "actions": [
+        {
+          "kind": "ContractCall",
+          "address": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+          "entryPoint": "collect"
+        }
+      ]
+    },
+    {
+      "label": "pass plan (issue)",
+      "identifier": "00752505b3a58bcb7549dda7b9ed7ff268fcf53ab4b5da37e18f164851adce1056",
+      "expected": "publishPlan",
+      "confirmed": true,
+      "problems": [],
+      "hash": "5b51957922bd7ae3fbcbdd882169bff820a180cc26c86d0ce38c4f4c87e9a49b",
+      "blockHeight": 3650075,
+      "blockTime": "2026-11-30T21:39:24.000Z",
+      "status": "SUCCESS",
+      "actions": [
+        {
+          "kind": "ContractCall",
+          "address": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+          "entryPoint": "publishPlan"
+        }
+      ]
+    },
+    {
+      "label": "pass spend",
+      "identifier": "009be2fa1c431d9fc390dddffce9cfde9a7bfa797391a3757a530a306d501f7216",
+      "expected": "collect",
+      "confirmed": true,
+      "problems": [],
+      "hash": "5e933d5188d3bf494409deab59f50484c2292e4262de116b753a2d4f89b3861e",
+      "blockHeight": 3650082,
+      "blockTime": "2026-11-30T21:40:06.001Z",
+      "status": "SUCCESS",
+      "actions": [
+        {
+          "kind": "ContractCall",
+          "address": "a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb",
+          "entryPoint": "collect"
+        }
+      ]
+    }
+  ],
+  "checkedAt": "2026-12-07T08:57:02.448Z"
+}

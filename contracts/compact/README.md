@@ -182,6 +182,14 @@ npm run preprod -w @proofpath/collector -- --deploy --yes       # deploy, publis
 
 A rerun reuses this contract and publishes the next plan version.
 
+To confirm these receipts on Midnight Preprod's own indexer instead of trusting the copied ids (read only, needs only `MIDNIGHT_BLOCKFROST_PREPROD_PROJECT_ID`, no wallet sync):
+
+```sh
+npm run preprod:receipts -w @proofpath/collector
+```
+
+It looks up every id in `preprod-run.json` by its identifier and checks it is a successful transaction with the expected action on the collector contract: the deploy, `publishPlan` for the plan and the pass plan (issue), and `collect` for the pickup and the pass spend. It writes what the indexer returned (hash, block, time, result, contract actions) to `preprod-receipts.json`, and fails if any receipt is not confirmed. On 7 Dec all five were confirmed: the three above, plus the pass service's `publishPlan` at block 3650075 and its `collect` spend at block 3650082 (30 Nov).
+
 **Setup** (in the repo's `.env`, never committed; see `.env.example`):
 
 | What | How |

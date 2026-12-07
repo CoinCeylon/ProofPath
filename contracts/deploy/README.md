@@ -132,7 +132,7 @@ One transaction, `56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004
 | `rehearsal-20261202T0739-2` | `Discrepancy` | mismatch | `d3c80c3e…2138` |
 | `rehearsal-20261202T0739-3` | `Incomplete` | missing required | `f0bf465a…6011` |
 
-`preprod-seal-run.json` holds the full trip references, receipts roots, the manifest digest and the Midnight pass issue and spend transaction ids. The run used about 7.3 tADA, about 6 of it locked with the three seals for good. The Midnight ids are copied from the Midnight run, not looked up again on Midnight's indexer.
+`preprod-seal-run.json` holds the full trip references, receipts roots, the manifest digest and the Midnight pass issue and spend transaction ids. The run used about 7.3 tADA, about 6 of it locked with the three seals for good. The Midnight ids are copied from the Midnight run; `npm run preprod:receipts -w @proofpath/collector` confirms each one on Midnight Preprod's own indexer and records what it returns in `contracts/compact/preprod-receipts.json` (all five confirmed on 7 Dec).
 
 ## A coordinator day on Preprod (7 Dec 2026)
 
