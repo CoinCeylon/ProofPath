@@ -17,6 +17,7 @@ import { registerRosterRoutes } from './routes/roster.js';
 import { registerSealRoutes } from './routes/seals.js';
 import { registerStagingRoutes } from './routes/staging.js';
 import { registerSyncRoutes } from './routes/sync.js';
+import { registerChainForward, registerWebRoutes } from './routes/web.js';
 import { SealService, type CoordinatorKeyPair } from './seals.js';
 import { loadRegistryDataset, loadSeedDataset } from './seed.js';
 import { TripStore } from './store.js';
@@ -46,6 +47,8 @@ export interface BuildAppOptions {
   schoolPolicyIds?: Record<string, string> | undefined;
   /** Path to recorded Preprod seal run JSON (defaults to contracts/deploy/preprod-seal-run.json). */
   preprodSealRunPath?: string | undefined;
+  /** The built PWA (apps/web/dist) to serve on this origin, with its Koios chain reader. Off unless given. */
+  web?: { distPath: string; chainFetch?: typeof fetch | undefined } | undefined;
 }
 
 // The coordinator API. Routes are added per the implementation plan:
@@ -200,6 +203,10 @@ export function buildApp(opts: BuildAppOptions = {}) {
   registerSealRoutes(app, store, seals);
   registerContractRoutes(app);
   registerStagingRoutes(app, store, stagingConfig);
+  if (opts.web) {
+    registerWebRoutes(app, opts.web.distPath);
+    registerChainForward(app, opts.web.chainFetch);
+  }
 
   return app;
 }
