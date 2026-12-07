@@ -166,6 +166,16 @@ export function registerSyncRoutes(
     });
 
     if (!result.ok) {
+      store.recordRejectedEvent({
+        tripId: body.statement.tripId ?? null,
+        source: 'self_release',
+        event: 'self_release',
+        actorId: auth.actor.id,
+        error: result.error,
+        message: result.message,
+        statusCode: result.statusCode,
+        childRefs: Array.isArray(body.statement.children) ? body.statement.children.map((c) => c.childRef) : [],
+      });
       return reply.code(result.statusCode).send({
         error: result.error,
         message: result.message,
@@ -212,6 +222,16 @@ export function registerSyncRoutes(
     });
 
     if (!result.ok) {
+      store.recordRejectedEvent({
+        tripId: body.tripId,
+        source: 'sms_fallback',
+        event: body.event,
+        actorId: auth.actor.id,
+        error: result.error,
+        message: result.message,
+        statusCode: result.statusCode,
+        riderIds: body.riderIds,
+      });
       return reply.code(result.statusCode).send({
         error: result.error,
         message: result.message,
@@ -249,6 +269,17 @@ export function registerSyncRoutes(
     });
 
     if (!result.ok) {
+      const challenge = (store.readState().smsOtpChallenges ?? []).find((c) => c.challengeId === body.challengeId);
+      store.recordRejectedEvent({
+        tripId: challenge?.tripId ?? null,
+        source: 'sms_fallback',
+        event: challenge?.event ?? 'unknown',
+        actorId: auth.actor.id,
+        error: result.error,
+        message: result.message,
+        statusCode: result.statusCode,
+        riderIds: challenge?.riderIds,
+      });
       return reply.code(result.statusCode).send({
         error: result.error,
         message: result.message,

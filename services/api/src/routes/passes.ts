@@ -219,6 +219,21 @@ export function registerPassRoutes(
     });
 
     if (!res.ok) {
+      const snap = store.readState();
+      const matchedPass = (snap.collectorPasses ?? []).find(
+        (p) => p.passId === body.passId || p.proofPassId === body.passId,
+      );
+      store.recordRejectedEvent({
+        tripId: body.evidence.offer.tripId ?? matchedPass?.tripId ?? null,
+        source: 'pass_redeem',
+        event: body.evidence.offer.event ?? 'unknown',
+        actorId: auth.actor.id,
+        error: res.error,
+        message: res.message,
+        statusCode: res.statusCode,
+        riderIds: matchedPass?.riderIds,
+        childRefs: body.evidence.offer.children.map((c) => c.childRef),
+      });
       return reply.code(res.statusCode).send({
         error: res.error,
         message: res.message,

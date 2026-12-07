@@ -60,6 +60,22 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
 
     const evidence = extractStopEvidence(req.body);
     if (!evidence) {
+      const maybeOffer =
+        req.body && typeof req.body === 'object' && 'offer' in req.body && req.body.offer && typeof req.body.offer === 'object'
+          ? (req.body.offer as Partial<StopEvidence['offer']>)
+          : null;
+      if (typeof maybeOffer?.tripId === 'string') {
+        store.recordRejectedEvent({
+          tripId: maybeOffer.tripId,
+          source: 'handover',
+          event: maybeOffer.event ?? 'unknown',
+          actorId: auth.actor.id,
+          error: 'malformed_request',
+          message: 'Incomplete or unscanned handover offer (missing return claim or signatures)',
+          statusCode: 400,
+          childRefs: Array.isArray(maybeOffer.children) ? maybeOffer.children.map((c) => c.childRef) : [],
+        });
+      }
       return reply.code(400).send({
         error: 'malformed_request',
         message: 'Expected StopEvidence ({ offer, receiverSignature, ret, giverSignature })',
@@ -67,6 +83,16 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
     }
 
     if (evidence.offer.receiverRole === 'collector' || evidence.offer.giverRole === 'collector') {
+      store.recordRejectedEvent({
+        tripId: evidence.offer.tripId ?? null,
+        source: 'handover',
+        event: evidence.offer.event ?? 'unknown',
+        actorId: auth.actor.id,
+        error: 'collector_redemption_required',
+        message: 'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
+        statusCode: 403,
+        childRefs: evidence.offer.children.map((c) => c.childRef),
+      });
       return reply.code(403).send({
         error: 'collector_redemption_required',
         message: 'Collector pickups must be redeemed via POST /api/passes/redeem so the one-time credential tag is verified and spent',
@@ -75,6 +101,16 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
 
     const result = store.commitStopHandover(evidence);
     if (!result.ok) {
+      store.recordRejectedEvent({
+        tripId: evidence.offer.tripId ?? null,
+        source: 'handover',
+        event: evidence.offer.event ?? 'unknown',
+        actorId: auth.actor.id,
+        error: result.error,
+        message: result.message,
+        statusCode: result.statusCode,
+        childRefs: evidence.offer.children.map((c) => c.childRef),
+      });
       return reply.code(result.statusCode).send({
         error: result.error,
         message: result.message,
@@ -150,6 +186,16 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
     }
 
     if (auth.actor.role === 'gate_staff' && auth.actor.schoolId !== evidence.offer.scope.schoolId) {
+      store.recordRejectedEvent({
+        tripId: evidence.offer.scope.tripId ?? null,
+        source: 'gate_claim',
+        event: evidence.offer.scope.phase ?? 'unknown',
+        actorId: auth.actor.id,
+        error: 'school_scope_mismatch',
+        message: 'Gate staff may only submit gate claims for their own school',
+        statusCode: 403,
+        schoolIds: evidence.offer.scope.schoolId ? [evidence.offer.scope.schoolId] : [],
+      });
       return reply.code(403).send({
         error: 'school_scope_mismatch',
         message: 'Gate staff may only submit gate claims for their own school',
@@ -158,6 +204,16 @@ export function registerCustodyRoutes(app: FastifyInstance, store: TripStore): v
 
     const result = store.submitGateClaim(evidence);
     if (!result.ok) {
+      store.recordRejectedEvent({
+        tripId: evidence.offer.scope.tripId ?? null,
+        source: 'gate_claim',
+        event: evidence.offer.scope.phase ?? 'unknown',
+        actorId: auth.actor.id,
+        error: result.error,
+        message: result.message,
+        statusCode: result.statusCode,
+        schoolIds: evidence.offer.scope.schoolId ? [evidence.offer.scope.schoolId] : [],
+      });
       return reply.code(result.statusCode).send({
         error: result.error,
         message: result.message,

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { ReplayService } from '../replay.js';
 import type { SealService } from '../seals.js';
 import type { TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
@@ -34,6 +35,7 @@ export function registerSealRoutes(
   app: FastifyInstance,
   store: TripStore,
   seals: SealService,
+  replay?: ReplayService,
 ): void {
   const handlePostDayExport = async (
     vanId: string,
@@ -200,5 +202,111 @@ export function registerSealRoutes(
       });
     }
     return run;
+  });
+
+  const handleAuditEvents = (
+    tripId: string | undefined,
+    actor: Extract<ReturnType<typeof authenticateActor>, { ok: true }>['actor'],
+  ) => {
+    const snap = store.readState();
+    const rejectedEvents = store.listRejectedEventsForActor(actor, {
+      ...(tripId !== undefined ? { tripId } : {}),
+    });
+    const openCases = store.listCasesForActor(actor, {
+      ...(tripId !== undefined ? { tripId } : {}),
+      status: 'open',
+    });
+    const pending = replay
+      ? replay.listPendingSyncForActor(actor, tripId)
+      : { pendingGateParents: [], pendingStopParents: [], pendingReleaseParents: [] };
+
+    const scopedTrips = tripId ? snap.trips.filter((t) => t.id === tripId) : snap.trips;
+    const refusedBatches: { tripId: string; batchId: string; phase: 'H2' | 'H3'; schoolId: string; reasons: string[] }[] = [];
+    for (const t of scopedTrips) {
+      const view = seals.getTripSealView(actor, t.id);
+      if (view.ok) {
+        for (const rb of view.seal.mismatches.refusedBatches) {
+          refusedBatches.push({ tripId: t.id, ...rb });
+        }
+      }
+    }
+
+    const pendingSpends = (snap.preparedSpends ?? []).filter((job) => {
+      if (tripId !== undefined && job.tripId !== tripId) return false;
+      if (job.status === 'confirmed' || job.status === 'submitted') return false;
+      if (actor.role === 'reviewer') return true;
+      const trip = snap.trips.find((t) => t.id === job.tripId);
+      const pass = (snap.collectorPasses ?? []).find((p) => p.passId === job.passId);
+      if (actor.role === 'driver') return trip !== undefined && store.isTripDriver(trip, actor.id);
+      if (actor.role === 'guardian') return pass?.guardianActorId === actor.id;
+      if (actor.role === 'collector') return pass?.collectorActorId === actor.id;
+      if (actor.role === 'gate_staff') {
+        return Boolean(
+          actor.schoolId &&
+            trip &&
+            pass?.riderIds.some((rId) => trip.riders.find((r) => r.id === rId)?.schoolId === actor.schoolId),
+        );
+      }
+      return false;
+    });
+
+    const totalUnresolved =
+      openCases.length +
+      pending.pendingGateParents.length +
+      pending.pendingStopParents.length +
+      pending.pendingReleaseParents.length +
+      refusedBatches.length +
+      pendingSpends.length;
+
+    return {
+      ...(tripId !== undefined ? { tripId } : {}),
+      rejectedEvents,
+      unresolved: {
+        openCases,
+        pendingGateParents: pending.pendingGateParents,
+        pendingStopParents: pending.pendingStopParents,
+        pendingReleaseParents: pending.pendingReleaseParents,
+        refusedBatches,
+        pendingSpends,
+      },
+      counts: {
+        rejected: rejectedEvents.length,
+        openCases: openCases.length,
+        pendingGateParents: pending.pendingGateParents.length,
+        pendingStopParents: pending.pendingStopParents.length,
+        pendingReleaseParents: pending.pendingReleaseParents.length,
+        refusedBatches: refusedBatches.length,
+        pendingSpends: pendingSpends.length,
+        totalUnresolved,
+      },
+    };
+  };
+
+  app.get<{ Params: { tripId: string } }>('/api/trips/:tripId/audit/events', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    const roster = store.getRosterForActor(req.params.tripId, auth.actor);
+    if (!roster) {
+      return reply.code(404).send({
+        error: 'trip_not_found',
+        message: `Trip not found: ${req.params.tripId}`,
+      });
+    }
+    if (auth.actor.role === 'driver' && !store.isDriverOnTrip(req.params.tripId, auth.actor.id)) {
+      return reply.code(403).send({
+        error: 'forbidden',
+        message: 'Driver is not assigned to this trip',
+      });
+    }
+
+    return handleAuditEvents(req.params.tripId, auth.actor);
+  });
+
+  app.get<{ Querystring: { tripId?: string } }>('/api/audit/events', async (req, reply) => {
+    const auth = authenticateActor(req, store);
+    if (!auth.ok) return sendAuthError(reply, auth);
+
+    return handleAuditEvents(req.query.tripId, auth.actor);
   });
 }
