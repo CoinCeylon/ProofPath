@@ -14,14 +14,25 @@ Child 4, school B), `driver-1`, `gate-a`, `gate-b`, `collector-1`,
 
 1. Stop the coordinator. To reset the seeded trips, delete
    `services/api/trip-store.enc.db` (the coordinator re-creates it from the
-   seed on start). Then `npm run dev:api` and `npm run dev:web`.
-2. Two phones (A and B) open the app. Camera scanning needs HTTPS or
-   localhost; on plain `http://` over Wi-Fi use the dev **Copy code / Paste
-   code** buttons under each QR instead.
-3. On each phone, for each account it will use: sign in, **Device Setup** →
+   seed on start; the file is git-ignored). Then start both servers, the web
+   one listening on the Wi-Fi so the phones can reach it:
+   `npm run dev:api` and `npm run dev -w @proofpath/web -- --host`.
+   Note the `Network: http://<pc-ip>:5173/` address Vite prints.
+2. The app needs a **secure page** (HTTPS or `localhost`), not only for the
+   camera: the PIN-protected key (WebCrypto), the service worker and the
+   walkthrough log all refuse to run on a plain `http://` Wi-Fi address. On
+   each Android phone, in Chrome open `chrome://flags`, find **Insecure
+   origins treated as secure**, enter `http://<pc-ip>:5173`, set it to
+   **Enabled** and tap **Relaunch**. iPhones have no such setting: use the PC
+   instead (`http://localhost:5173`, one normal window and one Incognito
+   window as the two phones).
+3. Two phones (A and B) open the app and see **Coordinator OK**. If the
+   camera still cannot scan, use the dev **Copy code / Paste code** buttons
+   under each QR instead.
+4. On each phone, for each account it will use: sign in, **Device Setup** →
    set a PIN, register the key, unlock it. Driver and gate keys need their
    credential (Issuer Controls) before they can sign.
-4. On every phone, clear the old log: **Walkthrough** → *Clear log*.
+5. On every phone, clear the old log: **Walkthrough** → *Clear log*.
 
 At every stop below, on the phone named in **Snapshot**, open
 **Walkthrough**, type the stop label and tap **Take snapshot**. At the end,
