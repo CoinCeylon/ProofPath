@@ -1,5 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { checkDayManifest, type Hex, type ManifestError, type SignedDayManifest, type TripDayEvidence } from '@proofpath/protocol';
+import {
+  checkDayManifest,
+  type BatchRefusal,
+  type Hex,
+  type ManifestError,
+  type SignedDayManifest,
+  type TripDayEvidence,
+  type TripSealBuild,
+} from '@proofpath/protocol';
 
 // A real van day from the coordinator, for the relayer to seal instead of the
 // rehearsal day. The coordinator exports it after the cutoff
@@ -78,6 +86,58 @@ export const DAY_ERROR_TEXT: Readonly<Record<CoordinatorDayError, string>> = {
   evidence_count: 'the evidence does not have one entry per manifest trip',
   evidence_out_of_order: 'the evidence does not follow the manifest trips in order',
 };
+
+/** Plain words for why the validator would refuse a gate batch. */
+export const REFUSAL_TEXT: Readonly<Record<BatchRefusal, string>> = {
+  malformed: 'the signed bytes cannot be encoded',
+  wrong_roles: 'the giver and receiver roles are wrong for this phase',
+  unknown_school: 'the school is not on the trip',
+  other_trip: 'the batch is signed for another trip',
+  stage_not_required: 'this gate stage is not in the signed plan',
+  receiver_signature_invalid: "the receiving phone's signature does not check",
+  giver_signature_invalid: "the giving phone's signature does not check",
+  offer_digest_mismatch: 'the return does not name this offer',
+  same_key_both_sides: 'one key signed both sides',
+  outside_offer_window: 'it was signed outside the 30-second offer window',
+  outside_trip_day: 'it was signed outside the trip day',
+  roster_mismatch: 'the two phones signed different roster sizes',
+  receiver_not_credentialed: 'the receiving key had no live credential for its role at that school',
+  giver_not_credentialed: 'the giving key had no live credential for its role at that school',
+};
+
+/** A gate batch the seal leaves out, because the validator would refuse it: it goes to a reviewer instead. */
+export interface RefusedBatch {
+  tripId: string;
+  batchId: string;
+  phase: 'H2' | 'H3';
+  schoolId: string;
+  reasons: BatchRefusal[];
+}
+
+/** Every batch left out of the seal, by trip in manifest order. */
+export function refusedForReview(day: CoordinatorDay, builds: TripSealBuild[]): RefusedBatch[] {
+  return builds.flatMap((b, i) => {
+    const tripId = day.signed.manifest.trips[i]?.tripId ?? b.redeemer.tripRef;
+    return b.refused.map((r) => ({ tripId, ...r }));
+  });
+}
+
+/** One line per trip (outcome, faults, batches kept and left out), then each left-out batch with its reasons. */
+export function describeBuilds(day: CoordinatorDay, builds: TripSealBuild[]): string[] {
+  const lines = builds.map((b, i) => {
+    const t = day.signed.manifest.trips[i];
+    const faults = b.datum.faults.length ? ` (${b.datum.faults.join(', ')})` : '';
+    return `  ${t?.tripId}: ${b.datum.outcome}${faults}, ${b.redeemer.batches.length} batches sealed, ${b.refused.length} left out, receipts root ${b.datum.receiptsRoot.slice(0, 16)}…`;
+  });
+  const refused = refusedForReview(day, builds);
+  if (refused.length > 0) {
+    lines.push(`${refused.length} gate batch(es) left out of the seal and sent to review:`);
+    for (const r of refused) {
+      lines.push(`  ${r.tripId} ${r.phase} at ${r.schoolId}, batch ${r.batchId}: ${r.reasons.map((x) => `${REFUSAL_TEXT[x]} (${x})`).join('; ')}`);
+    }
+  }
+  return lines;
+}
 
 /** Loads a day export saved to a file (the body the export route returned). */
 export function readDayExportFile(path: string): CoordinatorDay {

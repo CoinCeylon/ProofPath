@@ -5,9 +5,12 @@ import { build } from './aiken.js';
 import {
   checkCoordinatorDay,
   DAY_ERROR_TEXT,
+  describeBuilds,
   fetchDayExport,
   readDayExportFile,
+  refusedForReview,
   type CoordinatorDay,
+  type RefusedBatch,
 } from './coordinator-day.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
 import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, type RehearsalDay } from './rehearsal.js';
@@ -22,14 +25,16 @@ import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealCon
 //   npm run seal:run -- --preprod --yes   submit the seal transaction to Preprod and write preprod-seal-run.json
 //   npm run seal:run -- --recover <tx>    rewrite preprod-seal-run.json for a seal transaction already on Preprod
 //
-// Or loads a real van day the coordinator exported (coordinator-day.ts) and
-// checks it, with nothing sent to any chain:
+// Or seals a real van day the coordinator exported (coordinator-day.ts),
+// after checking it, with each gate batch the validator would refuse left out
+// and listed for review:
 //
-//   npm run seal:run -- --van <vanId>                     fetch the latest export from the coordinator
-//                                                         (--api <url>, default PROOFPATH_API_URL or
-//                                                         http://localhost:8787; --as <reviewer id>,
-//                                                         default reviewer-1)
-//   npm run seal:run -- --van <vanId> --day-file <path>   read a saved export instead
+//   npm run seal:run -- --van <vanId>                     dry run on Lucid's emulator: the real validator seals the day
+//   npm run seal:run -- --van <vanId> --preprod           build the seals against the live registry; submit nothing
+//
+// The day comes from the coordinator's latest export (--api <url>, default
+// PROOFPATH_API_URL or http://localhost:8787; --as <reviewer id>, default
+// reviewer-1), or from a saved export with --day-file <path>.
 //
 // Preprod needs PREPROD_WALLET_SEED in the repo's .env, like deploy:run. The
 // wallet pays the fee and the min-ada locked with each seal (about 2 tADA a
@@ -203,6 +208,40 @@ export async function loadCoordinatorDay(
   return day;
 }
 
+export interface CoordinatorSealReport {
+  prepared: PreparedVan;
+  /** Batches left out of the seal for a reviewer. */
+  refused: RefusedBatch[];
+  /** The emulator's seal report; null for a Preprod check, which submits nothing. */
+  sealed: VanSealReport | null;
+}
+
+/**
+ * Seals a coordinator day on Lucid's emulator with the real validator, after
+ * deploying the planned registry there. Shows the day would seal as built.
+ */
+export async function coordinatorEmulatorSeal(day: CoordinatorDay, log: (line: string) => void = () => {}): Promise<CoordinatorSealReport> {
+  const step = await emulatorContext();
+  await dryRun(() => {}, step);
+  const ctx: SealContext = { lucid: step.lucid, plan: step.plan, seal: loadSealScript(step.plan, 'Custom'), coordinatorSecretHex: coordinatorSecretHex(), now: step.now };
+  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
+  for (const line of describeBuilds(day, prepared.builds)) log(line);
+  const sealed = await sealVan(ctx, prepared);
+  log(sealed.txHash ? `sealed on the emulator in ${sealed.txHash}` : 'every trip was already sealed');
+  return { prepared, refused: refusedForReview(day, prepared.builds), sealed };
+}
+
+/** Builds a coordinator day's seals against the registry as Preprod shows it now. Reads only; submits nothing. */
+async function coordinatorPreprodCheck(day: CoordinatorDay): Promise<CoordinatorSealReport> {
+  const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
+  const { lucid } = await preprodLucid({ needWallet: false });
+  const ctx: SealContext = { lucid, plan, seal: loadSealScript(plan, 'Preprod'), coordinatorSecretHex: coordinatorSecretHex(), now: () => Date.now() };
+  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
+  for (const line of describeBuilds(day, prepared.builds)) console.log(line);
+  console.log('Built against the live registry. Nothing submitted.');
+  return { prepared, refused: refusedForReview(day, prepared.builds), sealed: null };
+}
+
 /** The value after a flag, if the flag is given. */
 function flag(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(name);
@@ -218,8 +257,9 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   const recover = argv[argv.indexOf('--recover') + 1];
   const run = args.has('--van')
     ? Promise.resolve().then(async () => {
+        if (args.has('--yes')) throw new Error('submitting a coordinator day to Preprod is not supported yet: use --preprod to check it');
         const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
-        await loadCoordinatorDay(
+        const day = await loadCoordinatorDay(
           {
             vanId: flag(argv, '--van') ?? '',
             dayFile: flag(argv, '--day-file'),
@@ -230,7 +270,13 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
           },
           console.log,
         );
-        console.log('The day export checks out. Nothing sent to any chain.');
+        build();
+        if (args.has('--preprod')) {
+          await coordinatorPreprodCheck(day);
+        } else {
+          await coordinatorEmulatorSeal(day, console.log);
+          console.log('dry run passed');
+        }
       })
     : Promise.resolve().then(() => {
         build();

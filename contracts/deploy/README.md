@@ -88,14 +88,16 @@ npm run seal:run -- --preprod           # check the manifest and every batch aga
 npm run seal:run -- --preprod --yes     # submit the seal transaction to Preprod
 ```
 
-To check a real van day instead, export it from the coordinator after the cutoff (`POST /api/vans/:vanId/manifest`), then:
+To seal a real van day instead, export it from the coordinator after the cutoff (`POST /api/vans/:vanId/manifest`), then:
 
 ```sh
-npm run seal:run -- --van van-1                        # fetch the latest export (--api <url>, default PROOFPATH_API_URL or http://localhost:8787; --as <reviewer id>, default reviewer-1)
-npm run seal:run -- --van van-1 --day-file day.json    # or read a saved export
+npm run seal:run -- --van van-1              # dry run on Lucid's emulator: the real validator seals the day
+npm run seal:run -- --van van-1 --preprod    # build the seals against the live registry; submit nothing
 ```
 
-It checks the export can be sealed: the right van, signed by the coordinator key the seal script expects, signed after a cutoff that has passed, and evidence that follows the manifest's trips in order (`src/coordinator-day.ts`). It lists every reason it can't, and sends nothing to any chain.
+The day comes from the coordinator's latest export (`--api <url>`, default `PROOFPATH_API_URL` or `http://localhost:8787`; `--as <reviewer id>`, default `reviewer-1`), or from a saved export with `--day-file <path>`.
+
+First it checks the export can be sealed: the right van, signed by the coordinator key the seal script expects, signed after a cutoff that has passed, and evidence that follows the manifest's trips in order (`src/coordinator-day.ts`). It lists every reason it can't. Then it builds each trip's seal with the same `buildTripSeal` as the rehearsal. A gate batch the validator would refuse is left out of the seal and listed for review, with its trip, phase, school and the reasons in plain words. Submitting a coordinator day to Preprod is not supported yet.
 
 A seal can only be made within a day of its cutoff, so the runs seal a **rehearsal day** (`src/rehearsal.ts`) signed fresh by the fixture devices, with the cutoff two minutes before the run. It has three trips for van-1, one per outcome:
 
