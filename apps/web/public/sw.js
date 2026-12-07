@@ -6,7 +6,8 @@
 //   - The network is tried first, so an update shows at once; with no
 //     network, the cached copy is used (any page falls back to the app).
 //   - /api is never cached: custody answers must always come live from the
-//     coordinator.
+//     coordinator. Nor is /chain: seal reads must always come live from the
+//     chain.
 
 const CACHE = 'proofpath-shell-v1';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
@@ -32,12 +33,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/** Only this app's own GET requests are cached, and never the coordinator API. */
+/** Only this app's own GET requests are cached, never the coordinator API or the chain reader. */
 function isShellRequest(request) {
   if (request.method !== 'GET') return false;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return false;
-  return !url.pathname.startsWith('/api/');
+  return !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/chain/');
 }
 
 async function fromCache(request) {

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cardanoscan, checkInclusionAgainst, type InclusionProofView, type TripSealView } from './auditApi.js';
-import { readSealFromChain, type ChainSeal } from './chainSeal.js';
+import { NotSealedYet, readSealFromChain, type ChainSeal } from './chainSeal.js';
 
 // Receipt inclusion, checked against the seal ON CARDANO. The root sent by
 // the coordinator (with each proof, or as its record of the published seal)
-// is never what decides "included": the phone reads the seal transaction
-// itself (chainSeal.ts) and checks every Merkle path against the receipts
-// root in that trip's on-chain datum.
-//   not published  no seal on chain yet: nothing is shown as included
+// is never what decides "included", and neither is the transaction it names:
+// the phone finds the trip's seal token at the pinned seal address itself
+// (chainSeal.ts) and checks every Merkle path against the receipts root in
+// that output's datum.
+//   not published  no seal token for this trip on chain: nothing is included
 //   reading        reading the seal transaction from Cardano
 //   could not read the chain could not be read: nothing is shown as included
 //   checked        INCLUDED or NOT IN THE SEALED ROOT, receipt by receipt
@@ -18,24 +19,24 @@ export type ChainState =
   | { status: 'ok'; chain: ChainSeal }
   | { status: 'error'; message: string };
 
-/** Reads the trip's seal from Cardano whenever the seal view names a published transaction. */
+/** Reads the trip's seal from Cardano by its token, whatever the coordinator says was published. */
 export function useChainSeal(seal: TripSealView | null): { chain: ChainState; reread: () => void } {
   const [chain, setChain] = useState<ChainState>({ status: 'not_published' });
-  const txHash = seal?.publishedSeal?.cardanoTxHash ?? null;
   const tripRef = seal?.tripRef ?? null;
 
   const read = useCallback(async () => {
-    if (!txHash || !tripRef) {
+    if (!tripRef) {
       setChain({ status: 'not_published' });
       return;
     }
     setChain({ status: 'loading' });
     try {
-      setChain({ status: 'ok', chain: await readSealFromChain(txHash, tripRef) });
+      setChain({ status: 'ok', chain: await readSealFromChain(tripRef) });
     } catch (e) {
-      setChain({ status: 'error', message: e instanceof Error ? e.message : String(e) });
+      if (e instanceof NotSealedYet) setChain({ status: 'not_published' });
+      else setChain({ status: 'error', message: e instanceof Error ? e.message : String(e) });
     }
-  }, [txHash, tripRef]);
+  }, [tripRef]);
 
   useEffect(() => {
     void read();
@@ -75,7 +76,7 @@ export function SealedInclusion({
   if (chain.status === 'not_published') {
     return (
       <p className="state-box">
-        The day&apos;s seal is not on Cardano yet, so no receipt can be shown as sealed. The coordinator lists{' '}
+        This trip has no seal token on Cardano yet, so no receipt can be shown as sealed. The coordinator lists{' '}
         {seal.inclusionProofs.length} receipt(s) so far.
       </p>
     );
@@ -98,16 +99,17 @@ export function SealedInclusion({
   return (
     <>
       <p className="muted">
-        Checked on this phone against the receipts root <code>{c.receiptsRoot.slice(0, 16)}…</code> read from the Cardano
-        seal{' '}
+        Checked on this phone against the receipts root <code>{c.receiptsRoot.slice(0, 16)}…</code> in this trip&apos;s
+        seal token at the seal address, locked by{' '}
         <a href={cardanoscan.tx(c.txHash)} target="_blank" rel="noreferrer">
           {c.txHash.slice(0, 12)}…
         </a>{' '}
         ({c.outcome}): {included} of {results.length} included.
       </p>
-      {pub && pub.receiptsRoot !== c.receiptsRoot && (
+      {pub && (pub.receiptsRoot !== c.receiptsRoot || pub.cardanoTxHash !== c.txHash) && (
         <p className="state-box state-error">
-          The coordinator&apos;s record of the sealed root does not match the root on Cardano. Trust the chain.
+          The coordinator&apos;s record of the seal (transaction or root) does not match the seal on Cardano. Trust the
+          chain.
         </p>
       )}
       {seal.receiptsRoot !== c.receiptsRoot && (

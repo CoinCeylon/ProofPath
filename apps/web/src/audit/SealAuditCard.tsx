@@ -9,6 +9,7 @@ import {
   type TripSealView,
 } from './auditApi.js';
 import { GateListsCompare } from './GateListsCompare.js';
+import { TRIP_SEAL } from './sealDeployment.js';
 import { SealedInclusion, useChainSeal } from './SealedInclusion.js';
 
 // The reviewer's audit of one trip, from the coordinator's seal view:
@@ -21,7 +22,8 @@ import { SealedInclusion, useChainSeal } from './SealedInclusion.js';
 //   5. weak attestations (handovers confirmed only by an SMS code);
 //   6. family receipt inclusion: each receipt's Merkle path, re-checked here
 //      against the receipts root read from the Cardano seal itself;
-//   7. the live Cardano and Midnight transactions of the published seal.
+//   7. the live Cardano and Midnight transactions: the seal as read from the
+//      chain at the pinned seal address, next to the coordinator's record.
 
 const OUTCOME_CLS: Readonly<Record<string, string>> = {
   Complete: 'badge-pass',
@@ -172,45 +174,49 @@ export function SealAuditCard({
 
       <section className="audit-section">
         <h3>Live transactions</h3>
-        {pub ? (
-          <ul className="phase-list">
+        <ul className="phase-list">
+          <li>
+            Seal on Cardano, read by this phone:{' '}
+            {chain.status === 'ok' ? (
+              <>
+                root <code>{chain.chain.receiptsRoot.slice(0, 16)}…</code> ({chain.chain.outcome}) locked by{' '}
+                <a href={cardanoscan.tx(chain.chain.txHash)} target="_blank" rel="noreferrer">
+                  {chain.chain.txHash.slice(0, 16)}…
+                </a>
+              </>
+            ) : chain.status === 'not_published' ? (
+              'no seal token for this trip yet'
+            ) : chain.status === 'loading' ? (
+              'reading…'
+            ) : (
+              'could not read the chain'
+            )}
+          </li>
+          <li>
+            Seal validator (pinned in the app): policy{' '}
+            <a href={cardanoscan.policy(TRIP_SEAL.policyId)} target="_blank" rel="noreferrer">
+              {TRIP_SEAL.policyId.slice(0, 16)}…
+            </a>{' '}
+            · seals locked at{' '}
+            <a href={cardanoscan.address(TRIP_SEAL.address)} target="_blank" rel="noreferrer">
+              {TRIP_SEAL.address.slice(0, 20)}…
+            </a>
+          </li>
+          {pub ? (
             <li>
-              Cardano seal ({pub.outcome}):{' '}
-              <a href={pub.explorerUrl || cardanoscan.tx(pub.cardanoTxHash)} target="_blank" rel="noreferrer">
+              Coordinator&apos;s record: {pub.outcome} seal in{' '}
+              <a href={cardanoscan.tx(pub.cardanoTxHash)} target="_blank" rel="noreferrer">
                 {pub.cardanoTxHash.slice(0, 16)}…
               </a>{' '}
               · recorded by {pub.recordedByActorId} at {new Date(pub.recordedAt).toLocaleString()}
+              {chain.status === 'ok' &&
+                (chain.chain.txHash !== pub.cardanoTxHash || chain.chain.receiptsRoot !== pub.receiptsRoot) &&
+                ' · DOES NOT MATCH THE CHAIN'}
             </li>
-            {pub.cardanoPolicyId && (
-              <li>
-                School policy:{' '}
-                <a href={cardanoscan.policy(pub.cardanoPolicyId)} target="_blank" rel="noreferrer">
-                  {pub.cardanoPolicyId.slice(0, 16)}…
-                </a>
-                {pub.cardanoUnit && (
-                  <>
-                    {' '}
-                    · seal token <code>{pub.cardanoUnit.slice(0, 20)}…</code>
-                  </>
-                )}
-              </li>
-            )}
-            {pub.cardanoAddress && (
-              <li>
-                Seal address:{' '}
-                <a href={cardanoscan.address(pub.cardanoAddress)} target="_blank" rel="noreferrer">
-                  {pub.cardanoAddress.slice(0, 20)}…
-                </a>
-              </li>
-            )}
-            <li>
-              Sealed receipts root on Cardano:{' '}
-              {chain.status === 'ok' ? <code>{chain.chain.receiptsRoot.slice(0, 16)}…</code> : 'not read from the chain yet'}
-            </li>
-          </ul>
-        ) : (
-          <p className="state-box">This trip&apos;s seal has not been published on chain yet.</p>
-        )}
+          ) : (
+            <li>The coordinator has not recorded a published seal for this trip.</li>
+          )}
+        </ul>
         <ul className="phase-list">
           <li>
             Midnight contract: {seal.midnightSummary.contractAddress ? <code>{seal.midnightSummary.contractAddress}</code> : 'not deployed'}
