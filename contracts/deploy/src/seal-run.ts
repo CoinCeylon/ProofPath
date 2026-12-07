@@ -1,16 +1,21 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Constr, Data } from '@lucid-evolution/lucid';
+import type { TripSealBuild } from '@proofpath/protocol';
 import { build } from './aiken.js';
 import {
   checkCoordinatorDay,
   DAY_ERROR_TEXT,
   describeBuilds,
+  describeRecorded,
   fetchDayExport,
   readDayExportFile,
+  recordSeals,
   refusedForReview,
   type CoordinatorDay,
+  type RecordedSeal,
   type RefusedBatch,
+  type SealToRecord,
 } from './coordinator-day.js';
 import { PLAN_FILE, type PreprodPlan } from './plan.js';
 import { coordinatorSecretHex, REHEARSAL_DAY_MS, rehearsalDay, type RehearsalDay } from './rehearsal.js';
@@ -31,6 +36,9 @@ import { loadSealScript, prepareVanSeal, sealVan, type PreparedVan, type SealCon
 //
 //   npm run seal:run -- --van <vanId>                     dry run on Lucid's emulator: the real validator seals the day
 //   npm run seal:run -- --van <vanId> --preprod           build the seals against the live registry; submit nothing
+//   npm run seal:run -- --van <vanId> --preprod --yes     seal the day on Preprod, then record each trip's seal on the
+//                                                         coordinator (POST /api/trips/:tripId/seals/record); running
+//                                                         it again seals nothing twice and records again
 //
 // The day comes from the coordinator's latest export (--api <url>, default
 // PROOFPATH_API_URL or http://localhost:8787; --as <reviewer id>, default
@@ -63,10 +71,10 @@ function checkOutcomes(prepared: PreparedVan, day: RehearsalDay): void {
   if (prepared.builds.some((b) => b.refused.length > 0)) throw new Error('a rehearsal batch was refused');
 }
 
-/** Waits until the provider shows every seal with exactly its datum. */
-async function confirmSeals(ctx: SealContext, prepared: PreparedVan, txHash: string): Promise<void> {
+/** Waits until the provider shows each of these seals, made by `txHash`, with exactly its datum. */
+async function confirmSeals(ctx: SealContext, builds: TripSealBuild[], txHash: string): Promise<void> {
   const deadline = Date.now() + INDEX_TIMEOUT_MS;
-  for (const b of prepared.builds) {
+  for (const b of builds) {
     const unit = ctx.seal.policyId + b.redeemer.tripRef;
     for (;;) {
       const held = await ctx.lucid.utxosAtWithUnit(ctx.seal.address, unit);
@@ -115,7 +123,7 @@ async function preprodSeal(submit: boolean): Promise<void> {
   const report = await sealVan(ctx, prepared);
   if (!report.txHash) throw new Error('nothing was sealed');
   console.log(`submitted ${report.txHash}; waiting for the seals to show`);
-  await confirmSeals(ctx, prepared, report.txHash);
+  await confirmSeals(ctx, prepared.builds, report.txHash);
   writeRecord(ctx, prepared, day, report.txHash);
 }
 
@@ -139,7 +147,7 @@ async function recoverRecord(txHash: string): Promise<void> {
   const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
   describe(prepared, day, console.log);
   if (outputs.length !== prepared.builds.length) throw new Error(`${txHash} holds ${outputs.length} seals, the rebuilt day has ${prepared.builds.length}`);
-  await confirmSeals(ctx, prepared, txHash);
+  await confirmSeals(ctx, prepared.builds, txHash);
   writeRecord(ctx, prepared, day, txHash);
 }
 
@@ -212,34 +220,90 @@ export interface CoordinatorSealReport {
   prepared: PreparedVan;
   /** Batches left out of the seal for a reviewer. */
   refused: RefusedBatch[];
-  /** The emulator's seal report; null for a Preprod check, which submits nothing. */
+  /** The seal report; null for a Preprod check, which submits nothing. */
   sealed: VanSealReport | null;
+  /** What the coordinator answered for each sealed trip; empty when nothing was recorded. */
+  recorded: RecordedSeal[];
+}
+
+/**
+ * Builds a coordinator day's seals, then (unless `submit` is false) seals
+ * every trip not sealed yet in one transaction, waits until each new seal
+ * shows with exactly its datum, and records every sealed trip on the
+ * coordinator (when `record` is given), including trips an earlier run
+ * sealed. So if recording fails after the seal landed, running again records
+ * the same transactions and seals nothing twice.
+ */
+export async function coordinatorSeal(
+  ctx: SealContext,
+  day: CoordinatorDay,
+  o: { submit: boolean; record: { apiUrl: string; actorId: string } | null; fetchImpl?: typeof fetch },
+  log: (line: string) => void = () => {},
+): Promise<CoordinatorSealReport> {
+  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
+  for (const line of describeBuilds(day, prepared.builds)) log(line);
+  const refused = refusedForReview(day, prepared.builds);
+  if (!o.submit) return { prepared, refused, sealed: null, recorded: [] };
+
+  const sealed = await sealVan(ctx, prepared);
+  if (sealed.txHash) {
+    log(`submitted ${sealed.txHash}; waiting for the seals to show`);
+    const fresh = new Set(sealed.trips.filter((t) => !t.alreadySealed).map((t) => t.tripRef));
+    await confirmSeals(ctx, prepared.builds.filter((b) => fresh.has(b.redeemer.tripRef)), sealed.txHash);
+    log('every new seal is on chain with the datum the evidence gives');
+  }
+  for (const t of sealed.trips.filter((x) => x.alreadySealed)) log(`  ${t.tripRef.slice(0, 16)}… was already sealed in ${t.txHash}`);
+  if (!o.record) return { prepared, refused, sealed, recorded: [] };
+
+  const trips = day.signed.manifest.trips;
+  const toRecord: SealToRecord[] = sealed.trips.map((t) => {
+    const i = prepared.builds.findIndex((b) => b.redeemer.tripRef === t.tripRef);
+    const build = prepared.builds[i];
+    if (!build) throw new Error(`no build for sealed trip ${t.tripRef}`);
+    return { tripId: trips[i]?.tripId ?? '', txHash: t.txHash, policyId: ctx.seal.policyId, address: ctx.seal.address, unit: t.unit, datum: build.datum };
+  });
+  const recorded = await recordSeals(o.record, toRecord, o.fetchImpl);
+  for (const line of describeRecorded(recorded)) log(line);
+  return { prepared, refused, sealed, recorded };
 }
 
 /**
  * Seals a coordinator day on Lucid's emulator with the real validator, after
  * deploying the planned registry there. Shows the day would seal as built.
+ * Nothing is recorded on the coordinator: an emulator transaction is not on any chain.
  */
 export async function coordinatorEmulatorSeal(day: CoordinatorDay, log: (line: string) => void = () => {}): Promise<CoordinatorSealReport> {
-  const step = await emulatorContext();
-  await dryRun(() => {}, step);
-  const ctx: SealContext = { lucid: step.lucid, plan: step.plan, seal: loadSealScript(step.plan, 'Custom'), coordinatorSecretHex: coordinatorSecretHex(), now: step.now };
-  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
-  for (const line of describeBuilds(day, prepared.builds)) log(line);
-  const sealed = await sealVan(ctx, prepared);
-  log(sealed.txHash ? `sealed on the emulator in ${sealed.txHash}` : 'every trip was already sealed');
-  return { prepared, refused: refusedForReview(day, prepared.builds), sealed };
+  const ctx = await emulatorSealContext();
+  const report = await coordinatorSeal(ctx, day, { submit: true, record: null }, log);
+  log(report.sealed?.txHash ? `sealed on the emulator in ${report.sealed.txHash}` : 'every trip was already sealed');
+  return report;
 }
 
-/** Builds a coordinator day's seals against the registry as Preprod shows it now. Reads only; submits nothing. */
-async function coordinatorPreprodCheck(day: CoordinatorDay): Promise<CoordinatorSealReport> {
+/** An emulator with the planned registry deployed, ready to seal. */
+export async function emulatorSealContext(): Promise<SealContext> {
+  const step = await emulatorContext();
+  await dryRun(() => {}, step);
+  return { lucid: step.lucid, plan: step.plan, seal: loadSealScript(step.plan, 'Custom'), coordinatorSecretHex: coordinatorSecretHex(), now: step.now };
+}
+
+/**
+ * Builds a coordinator day's seals against the registry as Preprod shows it
+ * now. With `submit`, seals it on Preprod and records each trip's seal on the
+ * coordinator; without, reads only.
+ */
+async function coordinatorPreprod(day: CoordinatorDay, submit: boolean, record: { apiUrl: string; actorId: string }): Promise<void> {
   const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
-  const { lucid } = await preprodLucid({ needWallet: false });
+  const { lucid, lovelace } = await preprodLucid({ needWallet: submit });
+  if (submit && lovelace < MIN_WALLET_LOVELACE) throw new Error(`fee wallet needs at least ${Number(MIN_WALLET_LOVELACE) / 1e6} tADA`);
   const ctx: SealContext = { lucid, plan, seal: loadSealScript(plan, 'Preprod'), coordinatorSecretHex: coordinatorSecretHex(), now: () => Date.now() };
-  const prepared = await prepareVanSeal(ctx, day.signed, day.evidence);
-  for (const line of describeBuilds(day, prepared.builds)) console.log(line);
-  console.log('Built against the live registry. Nothing submitted.');
-  return { prepared, refused: refusedForReview(day, prepared.builds), sealed: null };
+  const report = await coordinatorSeal(ctx, day, { submit, record }, console.log);
+  if (!submit) {
+    console.log('Built against the live registry. Nothing submitted: add --yes to seal on Preprod and record it on the coordinator.');
+    return;
+  }
+  if (report.recorded.some((r) => r.error)) {
+    throw new Error('the seals are on Preprod, but the coordinator did not record them all: run the same command again to record them');
+  }
 }
 
 /** The value after a flag, if the flag is given. */
@@ -257,22 +321,19 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   const recover = argv[argv.indexOf('--recover') + 1];
   const run = args.has('--van')
     ? Promise.resolve().then(async () => {
-        if (args.has('--yes')) throw new Error('submitting a coordinator day to Preprod is not supported yet: use --preprod to check it');
+        if (args.has('--yes') && !args.has('--preprod')) throw new Error('--yes submits to Preprod: add --preprod');
         const plan = JSON.parse(readFileSync(PLAN_FILE, 'utf8')) as PreprodPlan;
+        const coordinator = {
+          apiUrl: flag(argv, '--api') ?? process.env.PROOFPATH_API_URL ?? DEFAULT_API_URL,
+          actorId: flag(argv, '--as') ?? DEFAULT_RELAYER_ACTOR,
+        };
         const day = await loadCoordinatorDay(
-          {
-            vanId: flag(argv, '--van') ?? '',
-            dayFile: flag(argv, '--day-file'),
-            apiUrl: flag(argv, '--api') ?? process.env.PROOFPATH_API_URL ?? DEFAULT_API_URL,
-            actorId: flag(argv, '--as') ?? DEFAULT_RELAYER_ACTOR,
-            plan,
-            now: Date.now(),
-          },
+          { vanId: flag(argv, '--van') ?? '', dayFile: flag(argv, '--day-file'), ...coordinator, plan, now: Date.now() },
           console.log,
         );
         build();
         if (args.has('--preprod')) {
-          await coordinatorPreprodCheck(day);
+          await coordinatorPreprod(day, args.has('--yes'), coordinator);
         } else {
           await coordinatorEmulatorSeal(day, console.log);
           console.log('dry run passed');

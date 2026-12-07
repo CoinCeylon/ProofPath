@@ -7,6 +7,7 @@ import {
   type SignedDayManifest,
   type TripDayEvidence,
   type TripSealBuild,
+  type TripSealDatum,
 } from '@proofpath/protocol';
 
 // A real van day from the coordinator, for the relayer to seal instead of the
@@ -172,4 +173,80 @@ export async function fetchDayExport(
     throw new Error(`the coordinator refused the day export for ${o.vanId}: ${reason}${hint}`);
   }
   return parseDayExport(body);
+}
+
+/** One trip sealed on chain, to record on the coordinator. */
+export interface SealToRecord {
+  tripId: string;
+  txHash: string;
+  policyId: string;
+  address: string;
+  unit: string;
+  /** The datum the trip was sealed with: what the coordinator's record must agree with. */
+  datum: TripSealDatum;
+}
+
+export interface RecordedSeal {
+  tripId: string;
+  txHash: string;
+  /** Null when the coordinator recorded it; otherwise why it did not. */
+  error: string | null;
+  /** Where the coordinator's record differs from the sealed datum (it fills these in from its own view). */
+  differs: string[];
+}
+
+/**
+ * Records each sealed trip on the coordinator (POST /api/trips/:tripId/seals/record),
+ * so its seal view and the audit pages name the Cardano transaction. The
+ * coordinator fills in the outcome, faults and receipts root from its own view
+ * of the trip, so each answer is compared with the datum actually sealed.
+ * Recording again replaces the record, so a run can always be repeated.
+ */
+export async function recordSeals(
+  o: { apiUrl: string; actorId: string },
+  seals: SealToRecord[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecordedSeal[]> {
+  const out: RecordedSeal[] = [];
+  for (const s of seals) {
+    const url = `${o.apiUrl.replace(/\/+$/, '')}/api/trips/${encodeURIComponent(s.tripId)}/seals/record`;
+    const base = { tripId: s.tripId, txHash: s.txHash };
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-actor-id': o.actorId, 'x-role': 'reviewer' },
+        body: JSON.stringify({ cardanoTxHash: s.txHash, cardanoPolicyId: s.policyId, cardanoAddress: s.address, cardanoUnit: s.unit }),
+      });
+    } catch (e) {
+      out.push({ ...base, error: `could not reach the coordinator: ${e instanceof Error ? e.message : String(e)}`, differs: [] });
+      continue;
+    }
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = isObject(body) && typeof body.message === 'string' ? body.message : `HTTP ${res.status}`;
+      out.push({ ...base, error: reason, differs: [] });
+      continue;
+    }
+    const rec = isObject(body) && isObject(body.seal) ? body.seal : {};
+    const differs: string[] = [];
+    if (rec.tripRef !== s.datum.tripRef) differs.push('trip reference');
+    if (rec.outcome !== s.datum.outcome) differs.push(`outcome (coordinator ${String(rec.outcome)}, sealed ${s.datum.outcome})`);
+    const faults = Array.isArray(rec.faults) ? [...(rec.faults as string[])].sort().join() : '';
+    if (faults !== [...s.datum.faults].sort().join()) differs.push('faults');
+    if (rec.receiptsRoot !== s.datum.receiptsRoot) differs.push('receipts root');
+    out.push({ ...base, error: null, differs });
+  }
+  return out;
+}
+
+/** One line per recorded trip for the relayer's log. */
+export function describeRecorded(recorded: RecordedSeal[]): string[] {
+  return recorded.map((r) =>
+    r.error
+      ? `  ${r.tripId}: NOT recorded on the coordinator: ${r.error}`
+      : r.differs.length > 0
+        ? `  ${r.tripId}: recorded, but the coordinator's view now differs from the seal in its ${r.differs.join(', ')}; the chain is what counts`
+        : `  ${r.tripId}: recorded on the coordinator (${r.txHash.slice(0, 16)}…)`,
+  );
 }

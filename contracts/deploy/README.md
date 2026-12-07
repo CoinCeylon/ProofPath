@@ -93,11 +93,14 @@ To seal a real van day instead, export it from the coordinator after the cutoff 
 ```sh
 npm run seal:run -- --van van-1              # dry run on Lucid's emulator: the real validator seals the day
 npm run seal:run -- --van van-1 --preprod    # build the seals against the live registry; submit nothing
+npm run seal:run -- --van van-1 --preprod --yes    # seal the day on Preprod and record each trip's seal on the coordinator
 ```
 
 The day comes from the coordinator's latest export (`--api <url>`, default `PROOFPATH_API_URL` or `http://localhost:8787`; `--as <reviewer id>`, default `reviewer-1`), or from a saved export with `--day-file <path>`.
 
-First it checks the export can be sealed: the right van, signed by the coordinator key the seal script expects, signed after a cutoff that has passed, and evidence that follows the manifest's trips in order (`src/coordinator-day.ts`). It lists every reason it can't. Then it builds each trip's seal with the same `buildTripSeal` as the rehearsal. A gate batch the validator would refuse is left out of the seal and listed for review, with its trip, phase, school and the reasons in plain words. Submitting a coordinator day to Preprod is not supported yet.
+First it checks the export can be sealed: the right van, signed by the coordinator key the seal script expects, signed after a cutoff that has passed, and evidence that follows the manifest's trips in order (`src/coordinator-day.ts`). It lists every reason it can't. Then it builds each trip's seal with the same `buildTripSeal` as the rehearsal. A gate batch the validator would refuse is left out of the seal and listed for review, with its trip, phase, school and the reasons in plain words.
+
+With `--yes`, it seals every trip not sealed yet in one transaction, waits until each new seal shows on Preprod with exactly its datum, then records every sealed trip on the coordinator as a reviewer (`POST /api/trips/:tripId/seals/record`: transaction hash, seal policy, address and token), so the seal view and the audit pages name the Cardano transaction. The coordinator fills in the outcome, faults and receipts root from its own view of the trip, so the relayer compares each answer with the datum it sealed and says where they differ (the chain is what counts). If recording fails after the seal landed, run the same command again: it seals nothing twice and records the same transactions. The emulator dry run never records anything.
 
 A seal can only be made within a day of its cutoff, so the runs seal a **rehearsal day** (`src/rehearsal.ts`) signed fresh by the fixture devices, with the cutoff two minutes before the run. It has three trips for van-1, one per outcome:
 
