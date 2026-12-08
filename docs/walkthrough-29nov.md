@@ -165,6 +165,12 @@ Once, on your PC (PowerShell, Node 22 or later):
 1. Install the tunnel client: `winget install --id Cloudflare.cloudflared`.
 2. In the repo, get the latest `main` and its packages: `git pull`, then
    `npm install`.
+3. Compile the collector contract, which the local pass proofs run on:
+   `npm run compact:compile -- --skip-zk`. Compact only runs on Linux and
+   macOS, so on Windows the script runs it inside WSL: install WSL first
+   (`wsl --install`), then the pinned Compact toolchain inside it as in
+   `contracts/compact/README.md`. The output (`contracts/compact/managed/`)
+   is git-ignored, so compile again after a pull that changes the contract.
 
 Each run, from the repo root:
 
@@ -177,7 +183,9 @@ Each run, from the repo root:
 2. Build the app: `npm run build`.
 3. Start the coordinator, which serves the built app on port 8787, and leave
    it running: `npm run start -w @proofpath/api`. It prints
-   `pass proofs: local adapter`.
+   `pass proofs: local adapter`. If it prints `pass proofs: not attached`
+   instead, the contract isn't compiled (once-step 3): stop it, compile, and
+   start it again.
 4. In a second window, start the tunnel and leave it running:
    `cloudflared tunnel --url http://localhost:8787`. Copy the
    `https://….trycloudflare.com` address it prints.
