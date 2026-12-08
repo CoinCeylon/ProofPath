@@ -126,9 +126,9 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
         <div className="check-list">
           <div className="check-row">
             <div className="check-top">
-              <strong>Issuer key</strong>
+              <strong>Issuer Key</strong>
               <span className={`badge ${issuer ? 'badge-pass' : 'badge-idle'}`}>
-                {issuer ? `SIGNING AS ${issuer.id.toUpperCase()}` : 'NO KEY'}
+                {issuer ? `Signing as ${issuer.id}` : 'No Key'}
               </span>
             </div>
             {issuer ? (
@@ -138,13 +138,13 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                   <code>{fingerprint(issuer.publicKey)}</code>
                 </p>
                 <button type="button" onClick={forgetKey}>
-                  Forget key
+                  Forget Key
                 </button>
               </>
             ) : (
               <>
                 <label className="field">
-                  <span>Paste your issuer secret key (64 hex characters)</span>
+                  <span>Paste Your Issuer Secret Key (64 Hex Characters)</span>
                   <input
                     type="password"
                     autoComplete="off"
@@ -154,7 +154,7 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                   />
                 </label>
                 <button type="button" disabled={keyInput.trim().length === 0} onClick={applyKey}>
-                  Use this key
+                  Use This Key
                 </button>
               </>
             )}

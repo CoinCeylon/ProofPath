@@ -74,8 +74,8 @@ function CaseCard({ c, actor, onResolved }: { c: CustodyCase; actor: Actor; onRe
       <p>{c.summary}</p>
 
       <div className="trip-header">
-        <Side title="Giving side" actorId={c.giverActorId} keyHex={c.giverKey} root={c.giverObservedRoot} />
-        <Side title="Receiving side" actorId={c.receiverActorId} keyHex={c.receiverKey} root={c.receiverObservedRoot} />
+        <Side title="Giving Side" actorId={c.giverActorId} keyHex={c.giverKey} root={c.giverObservedRoot} />
+        <Side title="Receiving Side" actorId={c.receiverActorId} keyHex={c.receiverKey} root={c.receiverObservedRoot} />
       </div>
       <p className="muted">
         {c.observedBy && `Observed by: ${c.observedBy} · `}batch receipt <code>{c.batchReceipt.slice(0, 16)}…</code>
@@ -99,7 +99,7 @@ function CaseCard({ c, actor, onResolved }: { c: CustodyCase; actor: Actor; onRe
       {c.status === 'open' && (
         <>
           <label className="field">
-            <span>Who holds the child now (after checking)</span>
+            <span>Who Holds the Child Now (After Checking)</span>
             <select value={holder} onChange={(e) => setHolder(e.target.value as Holder)}>
               {HOLDERS.map((h) => (
                 <option key={h} value={h}>
@@ -109,7 +109,7 @@ function CaseCard({ c, actor, onResolved }: { c: CustodyCase; actor: Actor; onRe
             </select>
           </label>
           <label className="field">
-            <span>What you found and did</span>
+            <span>What You Found and Did</span>
             <input value={summary} maxLength={300} onChange={(e) => setSummary(e.target.value)} />
           </label>
           <button type="button" disabled={!signer || busy || summary.trim().length === 0} onClick={() => void resolve()}>
@@ -147,7 +147,7 @@ export function ReviewerPage({ actor }: { actor: Actor }) {
       <section className="card">
         <div className="trip-header">
           <div>
-            <h2>Safeguarding review</h2>
+            <h2>Safeguarding Review</h2>
             <p className="muted">Cases opened by mismatched headcounts, conflicting receipts and blocked route closes.</p>
           </div>
           <div className="trip-actions">

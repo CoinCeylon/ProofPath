@@ -21,7 +21,7 @@ export function DevCopyCode({ text }: { text: string }) {
             .catch(() => setCopied(false))
         }
       >
-        Copy code (dev only)
+        Copy Code (Dev Only)
       </button>{' '}
       {copied && 'Copied. Paste it into the other window.'}
     </p>
@@ -48,7 +48,7 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
           if (onCode(value.trim())) setValue('');
         }}
       >
-        Use pasted code
+        Use Pasted Code
       </button>
     </div>
   );

@@ -28,12 +28,15 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 16px/1.45 var(--sans);
+  overflow-wrap: anywhere;
 }
 
 button,
 input,
 select,
 textarea {
+  min-width: 0;
+  max-width: 100%;
   font: inherit;
   color: inherit;
   border: 0;
@@ -136,7 +139,7 @@ h3 {
 
 .banner-error {
   background: var(--coral);
-  color: #ffffff;
+  color: var(--navy);
 }
 
 .banner-error button {
@@ -146,6 +149,9 @@ h3 {
 
 /* ---------- Buttons and navigation ---------- */
 button {
+  min-height: 44px;
+  line-height: 1.25;
+  white-space: normal;
   cursor: pointer;
   padding: 10px 16px;
   background: var(--control);
@@ -206,7 +212,7 @@ button:disabled {
 
 .mode-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--gap);
 }
 
@@ -229,21 +235,21 @@ button:disabled {
 .mode-user,
 .mode-user:hover:not(:disabled) {
   background: var(--coral);
-  color: #ffffff;
+  color: var(--navy);
 }
 
 .mode-user .tile-k {
-  color: #ffffff;
+  color: var(--navy);
 }
 
 .tile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 182px), 1fr));
   gap: var(--gap);
 }
 
 .tile {
-  aspect-ratio: 1 / 1;
+  min-height: 112px;
   justify-content: flex-end;
 }
 
@@ -256,12 +262,11 @@ button:disabled {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
 .tile-v {
-  font-size: clamp(24px, 4.5vw, 34px);
+  font-size: clamp(21px, 3.4vw, 30px);
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -269,7 +274,7 @@ button:disabled {
 
 .actor-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: var(--gap);
   margin-top: 8px;
 }
@@ -292,7 +297,6 @@ button:disabled {
   margin: 16px 0 0;
   font-size: 12px;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -343,6 +347,9 @@ button:disabled {
 
 .trip-actions {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   align-items: center;
   gap: var(--gap);
 }
@@ -380,7 +387,7 @@ button:disabled {
 
 .holder-driver {
   background: var(--coral);
-  color: #ffffff;
+  color: var(--navy);
 }
 
 .holder-school {
@@ -425,7 +432,6 @@ button:disabled {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .badge-idle {
@@ -445,7 +451,7 @@ button:disabled {
 
 .badge-fail {
   background: var(--coral);
-  color: #ffffff;
+  color: var(--navy);
 }
 
 .session-actions .badge {
@@ -506,7 +512,6 @@ button:disabled {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .field input,
@@ -561,7 +566,6 @@ select {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -571,4 +575,60 @@ select {
 
 .audit-section h3 {
   margin: 0 0 8px;
+}
+
+:where(.card, .field, .check-list, .check-row, .roster-list, .roster-row, .trip-header,
+  .check-top, .session-bar, .role-nav, .actor-grid, .tile-grid, .mode-grid) > *,
+fieldset {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field, .check-list, .roster-list, .scanner {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+pre {
+  white-space: pre-wrap;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll .audit-table {
+  min-width: 30rem;
+}
+
+@media (max-width: 600px) {
+  .app-shell { padding: 10px 10px 32px; }
+  .top-bar { padding: 16px; align-items: center; gap: 8px; }
+  .brand { gap: 10px; }
+  .brand-mark { width: 34px; height: 34px; }
+  .top-bar h1 { font-size: clamp(30px, 7vw, 40px); }
+  .version { font-size: 12px; }
+  .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mode-tile { min-height: 128px; padding: 14px; }
+  .tile-k { font-size: 13px; letter-spacing: 0; }
+  .mode-tile .tile-v { font-size: clamp(22px, 5.8vw, 30px); }
+  .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { aspect-ratio: auto; min-height: 76px; padding: 14px; }
+  .tile .tile-v { font-size: 21px; }
+  .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .actor-grid { grid-template-columns: 1fr; }
+  .role-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr)); }
+  .nav-btn { padding: 8px 6px; font-size: 14px; }
+  .session-bar, .card, .check-row { padding: 12px; }
+  .card.compact { padding-block: 8px; }
+  .card .check-row .check-row { padding: 8px; }
+  .roster-row { padding: 8px 0; gap: 4px 10px; }
+  .badge { margin-left: 0; }
+  .check-top, .trip-header, .session-bar { gap: 6px 12px; }
+  .state-box { padding: 10px 12px; }
+}
+
+@media (max-width: 340px) {
+  .mode-grid { grid-template-columns: 1fr; }
+  .mode-tile { min-height: 78px; gap: 4px; }
 }

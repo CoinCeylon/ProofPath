@@ -41,7 +41,7 @@ export function ChangePinStep({
       <strong>3. Change PIN</strong>
       <PinField label="Current PIN" value={current} onChange={setCurrent} autoComplete="current-password" />
       <PinField label="New PIN" value={next} onChange={setNext} autoComplete="new-password" />
-      <PinField label="Type the new PIN again" value={next2} onChange={setNext2} autoComplete="new-password" />
+      <PinField label="Type the New PIN Again" value={next2} onChange={setNext2} autoComplete="new-password" />
       {next2.length > 0 && next !== next2 && <p className="state-box state-error">The new PINs do not match.</p>}
       {waitSeconds > 0 && <p className="state-box state-error">Too many wrong PINs. Try again in {waitSeconds}s.</p>}
       <div className="trip-actions">
@@ -56,7 +56,7 @@ export function ChangePinStep({
             setOpen(false);
           }}
         >
-          Save new PIN
+          Save New PIN
         </button>
         <button type="button" onClick={() => setOpen(false)}>
           Cancel
@@ -92,8 +92,8 @@ export function ReplaceKeyStep({
     return (
       <div className="check-row">
         <div className="check-top">
-          <strong>4. Replace this key</strong>
-          <span className="badge badge-running">NEW KEY WAITING</span>
+          <strong>4. Replace This Key</strong>
+          <span className="badge badge-running">New Key Waiting</span>
         </div>
         <ul className="phase-list">
           <li>
@@ -110,10 +110,10 @@ export function ReplaceKeyStep({
         {!actor && <p className="state-box">Pick your account above first.</p>}
         <div className="trip-actions">
           <button type="button" disabled={disabled || !actor} onClick={onFinish}>
-            Register new key and switch
+            Register New Key and Switch
           </button>
           <button type="button" disabled={disabled} onClick={onCancel}>
-            Cancel replacement
+            Cancel Replacement
           </button>
         </div>
       </div>
@@ -124,9 +124,9 @@ export function ReplaceKeyStep({
     return (
       <div className="check-row">
         <div className="check-top">
-          <strong>4. Replace this key</strong>
+          <strong>4. Replace This Key</strong>
           <button type="button" onClick={() => setOpen(true)}>
-            Replace key…
+            Replace Key…
           </button>
         </div>
         <p className="muted">Use this if you forgot the PIN or think the key was copied.</p>
@@ -136,13 +136,13 @@ export function ReplaceKeyStep({
 
   return (
     <div className="check-row">
-      <strong>4. Replace this key</strong>
+      <strong>4. Replace This Key</strong>
       <p className="muted">
         A new key is made under a new PIN and kept waiting. Your current key <code>{fingerprint(oldKey)}</code> is only
         deleted after the coordinator accepts the new one.
       </p>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
-      <PinField label="Type the new PIN again" value={pin2} onChange={setPin2} autoComplete="new-password" />
+      <PinField label="Type the New PIN Again" value={pin2} onChange={setPin2} autoComplete="new-password" />
       <div className="trip-actions">
         <button
           type="button"
@@ -154,7 +154,7 @@ export function ReplaceKeyStep({
             setPin2('');
           }}
         >
-          Make new key
+          Make New Key
         </button>
         <button type="button" onClick={() => setOpen(false)}>
           Cancel

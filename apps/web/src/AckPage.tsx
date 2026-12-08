@@ -43,7 +43,7 @@ export function AckPage() {
 
   return (
     <section className="card">
-      <h2>Acknowledge alert</h2>
+      <h2>Acknowledge Alert</h2>
       {!link && (
         <p className="state-box state-error">
           This link is incomplete. Open the whole link from the SMS, or acknowledge the alert in the app.

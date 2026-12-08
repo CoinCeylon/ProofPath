@@ -224,15 +224,15 @@ export function GateGiverPanel({
         <strong>{title}</strong>
         {ready && !signed && (
           <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+            {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
           </span>
         )}
-        {status.kind === 'done' && <span className="badge badge-pass">BATCH RECORDED</span>}
+        {status.kind === 'done' && <span className="badge badge-pass">Batch Recorded</span>}
       </div>
 
       {!ready && !scanning && (
         <button type="button" onClick={startOver}>
-          Scan the other phone&apos;s offer and list
+          Scan the Other Phone&apos;s Offer and List
         </button>
       )}
       {scanning && (
@@ -248,7 +248,7 @@ export function GateGiverPanel({
             <code>{fingerprint(offer.offer.receiverKey)}</code>, who ticked {offer.offer.observedCount} of{' '}
             {offer.offer.rosterSize}.
           </p>
-          <RiderTicks title="Children I am handing over" riders={riders} ticked={ticked} onChange={setTicked} />
+          <RiderTicks title="Children I Am Handing Over" riders={riders} ticked={ticked} onChange={setTicked} />
           {(onlyTheirs.length > 0 || onlyMine.length > 0) && (
             <p className="state-box">
               The lists differ. {onlyMine.length > 0 && `Only you ticked: ${onlyMine.join(', ')}. `}
@@ -258,10 +258,10 @@ export function GateGiverPanel({
           )}
           <div className="trip-actions">
             <button type="button" onClick={() => void confirm()} disabled={secondsLeft === 0}>
-              Sign my headcount and hand over
+              Sign My Headcount and Hand Over
             </button>
             <button type="button" onClick={startOver}>
-              Scan again
+              Scan Again
             </button>
           </div>
         </>
@@ -273,14 +273,14 @@ export function GateGiverPanel({
             Show both codes to the other phone. They do not expire, and they stay here until you tap Finish.
           </p>
           <p>
-            <strong>1. Return code</strong>
+            <strong>1. Return Code</strong>
           </p>
-          <QrCode text={signed.qr} label="Signed gate return" />
+          <QrCode text={signed.qr} label="Signed Gate Return" />
           <DevCopyCode text={signed.qr} />
           <p>
-            <strong>2. List code</strong>
+            <strong>2. List Code</strong>
           </p>
-          <QrCode text={signed.listQr} label="Gate handover list" />
+          <QrCode text={signed.listQr} label="Gate Handover List" />
           <DevCopyCode text={signed.listQr} />
         </>
       )}
@@ -292,14 +292,14 @@ export function GateGiverPanel({
           <p className="state-box state-error">{status.message}</p>
           {!signed && (
             <button type="button" onClick={startOver}>
-              Scan a new offer
+              Scan a New Offer
             </button>
           )}
         </>
       )}
       {signed && status.kind !== 'committing' && (
         <button type="button" onClick={finish}>
-          Finish: the other phone has scanned both codes
+          Finish Once Both Codes Are Scanned
         </button>
       )}
     </div>

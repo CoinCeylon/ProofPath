@@ -215,15 +215,15 @@ export function ScanOfferPanel({
         <strong>{title}</strong>
         {scanned && !ret && (
           <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+            {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
           </span>
         )}
-        {status.kind === 'done' && <span className="badge badge-pass">CUSTODY MOVED</span>}
+        {status.kind === 'done' && <span className="badge badge-pass">Custody Moved</span>}
       </div>
 
       {!scanned && !scanning && (
         <button type="button" onClick={reset}>
-          Scan the other phone&apos;s offer
+          Scan the Other Phone&apos;s Offer
         </button>
       )}
       {scanning && (
@@ -257,10 +257,10 @@ export function ScanOfferPanel({
               onClick={() => void confirm()}
               disabled={secondsLeft === 0 || unknown.length > 0 || status.kind === 'checking'}
             >
-              Confirm handover and sign
+              Confirm Handover and Sign
             </button>
             <button type="button" onClick={reset}>
-              Scan again
+              Scan Again
             </button>
           </div>
         </>
@@ -271,7 +271,7 @@ export function ScanOfferPanel({
           <p className="muted">
             Show this return to the other phone. It does not expire, and it stays here until you tap Finish.
           </p>
-          <QrCode text={ret.qr} label="Signed handover return" />
+          <QrCode text={ret.qr} label="Signed Handover Return" />
           <DevCopyCode text={ret.qr} />
         </>
       )}
@@ -290,14 +290,14 @@ export function ScanOfferPanel({
           <p className="state-box state-error">{status.message}</p>
           {!ret && (
             <button type="button" onClick={reset}>
-              Scan a new offer
+              Scan a New Offer
             </button>
           )}
         </>
       )}
       {ret && status.kind !== 'committing' && (
         <button type="button" onClick={finish}>
-          Finish: the other phone has scanned the return
+          Finish Once the Return Is Scanned
         </button>
       )}
     </div>

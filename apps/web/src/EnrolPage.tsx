@@ -78,8 +78,7 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
     <section className="card">
       <h2>Device Setup</h2>
       <p className="muted">
-        This phone signs every handover with its own key. The key is created here, never leaves the phone, and is locked
-        under your PIN.
+        Your signing key stays on this phone. Unlock it with your PIN to confirm a handover.
       </p>
 
       {busy && <p className="state-box">{busy}… (this can take a few seconds on a phone)</p>}

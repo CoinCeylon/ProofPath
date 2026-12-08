@@ -86,7 +86,7 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Invite a collector</strong>
+        <strong>Invite a Collector</strong>
       </div>
 
       {!link && (
@@ -96,20 +96,20 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
             after checking them in person.
           </p>
           <RiderTicks
-            title="Children they will collect"
+            title="Children They Will Collect"
             riders={kids.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion}` }))}
             ticked={ticked}
             onChange={setTicked}
           />
           <label className="field">
-            <span>Pickup place</span>
+            <span>Pickup Place</span>
             <select value={location} onChange={(e) => setLocation(e.target.value as PassLocation)}>
               <option value="school_gate">At the school gate (instead of the afternoon van)</option>
               <option value="home_stop">At our home stop (instead of me)</option>
             </select>
           </label>
           <label className="field">
-            <span>Collector&apos;s name</span>
+            <span>Collector&apos;s Name</span>
             <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
           </label>
           {problem && <p className="muted">{problem}</p>}
@@ -125,7 +125,7 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
             Send this link to <strong>{link.collectorName}</strong> only, or let them scan the code with their phone. It
             works once and expires at {new Date(link.expiresAtMs).toLocaleTimeString()}.
           </p>
-          <QrCode text={link.url} label="Collector invite link" />
+          <QrCode text={link.url} label="Collector Invite Link" />
           <p>
             <code style={{ wordBreak: 'break-all' }}>{link.url}</code>
           </p>

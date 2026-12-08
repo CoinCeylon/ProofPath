@@ -97,10 +97,10 @@ export function AlertsCard({ actor }: { actor: Actor }) {
       <section className="card compact">
         <div className="check-top">
           <strong>Alerts</strong>
-          <span className="badge badge-pass">NONE OPEN</span>
+          <span className="badge badge-pass">None Open</span>
           {!soundOn && (
             <button type="button" onClick={turnOnSound}>
-              Turn on alarm sound
+              Enable Alarm Sound
             </button>
           )}
         </div>
@@ -112,10 +112,10 @@ export function AlertsCard({ actor }: { actor: Actor }) {
     <section className="card">
       <div className="check-top">
         <strong>Alerts</strong>
-        {alerts && alerts.length > 0 && <span className="badge badge-fail">{alerts.length} OPEN</span>}
+        {alerts && alerts.length > 0 && <span className="badge badge-fail">{alerts.length} Open</span>}
         {!soundOn && (
           <button type="button" onClick={turnOnSound}>
-            Turn on alarm sound
+            Enable Alarm Sound
           </button>
         )}
       </div>
@@ -136,7 +136,7 @@ export function AlertsCard({ actor }: { actor: Actor }) {
             </div>
             <div className="trip-actions">
               <span className={`badge ${a.status === 'escalated' ? 'badge-fail' : 'badge-running'}`}>
-                {a.status === 'escalated' ? 'ESCALATED' : 'TIER 2'}
+                {a.status === 'escalated' ? 'Escalated' : 'Tier 2'}
               </span>
               {canAck(a) && (
                 <button type="button" disabled={busy !== null} onClick={() => void ack(a)}>

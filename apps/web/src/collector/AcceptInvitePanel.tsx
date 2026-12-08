@@ -97,8 +97,8 @@ export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAc
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Collector invite</strong>
-        <span className={`badge ${claimed ? 'badge-pass' : 'badge-running'}`}>{claimed ? 'ACCEPTED' : 'NEW'}</span>
+        <strong>Collector Invite</strong>
+        <span className={`badge ${claimed ? 'badge-pass' : 'badge-running'}`}>{claimed ? 'Accepted' : 'New'}</span>
       </div>
       <p className="muted">
         <strong>{link.collectorName}</strong>, you have been asked to collect {link.childRefs.length} child(ren){' '}

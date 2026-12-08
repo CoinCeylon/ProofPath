@@ -60,7 +60,7 @@ const APP_VERSION = __APP_VERSION__;
 const USER_ROLES: readonly { role: Role; label: string }[] = [
   { role: 'guardian', label: 'Guardian' },
   { role: 'driver', label: 'Driver' },
-  { role: 'gate_staff', label: 'School gate' },
+  { role: 'gate_staff', label: 'School Gate' },
   { role: 'collector', label: 'Collector' },
   { role: 'reviewer', label: 'Safeguarding' },
 ];
@@ -189,13 +189,19 @@ export function App() {
   function leaveMode() {
     signOut();
     chooseMode(null);
+    setInviteHash(null);
+    navigate('guardian');
   }
 
-  function pickRole(role: Role) {
+  function pickRole(role: Role, stayOn?: RouteKey) {
+    if (role === 'collector' && !stayOn) {
+      navigate('collector');
+      return;
+    }
     const accounts = actorsState.status === 'ready' ? actorsState.actors.filter((a) => a.role === role) : [];
     // One account for the role: straight to its screen.
     const [only] = accounts;
-    if (only && accounts.length === 1) signIn(only);
+    if (only && accounts.length === 1) signIn(only, stayOn);
     else setPickedRole(role);
   }
 
@@ -222,7 +228,7 @@ export function App() {
         />
       );
     }
-    return <RolePicker onPick={pickRole} onBack={() => chooseMode(null)} />;
+    return <RolePicker onPick={(role) => pickRole(role, stayOn)} onBack={() => chooseMode(null)} />;
   }
 
   function signIn(actor: Actor, stayOn?: RouteKey) {
@@ -343,7 +349,7 @@ export function App() {
         </div>
       )}
 
-      {(currentActor || devMode) && (
+      {(currentActor || devMode) && !ackLink && (
         <nav className="role-nav" aria-label="Main navigation">
           {currentActor && (
             <>
@@ -363,7 +369,7 @@ export function App() {
         </nav>
       )}
 
-      {currentActor && (
+      {currentActor && !ackLink && (
         <div className="session-bar">
           <span>
             <strong>{currentActor.displayName}</strong>{' '}
@@ -382,7 +388,7 @@ export function App() {
               </button>
             )}
             <button type="button" onClick={signOut}>
-              Switch account
+              Switch Account
             </button>
           </span>
         </div>
@@ -473,10 +479,10 @@ export function App() {
         )}
       </main>
 
-      {(currentActor || devMode) && !ackLink && (
+      {(currentActor || devMode || route === 'collector') && !ackLink && (
         <footer className="app-footer">
           <button type="button" className="link-btn" onClick={leaveMode}>
-            {devMode ? 'Exit developer mode' : 'Back to start'}
+            {devMode ? 'Exit Developer Mode' : 'Back to Start'}
           </button>
         </footer>
       )}
@@ -488,11 +494,11 @@ function ModePicker({ onPick }: { onPick: (mode: Mode) => void }) {
   return (
     <section className="mode-grid" aria-label="Who is using ProofPath">
       <button type="button" className="mode-tile mode-user" onClick={() => onPick('user')}>
-        <span className="tile-k">Families and staff</span>
+        <span className="tile-k">Families and Staff</span>
         <span className="tile-v">Start</span>
       </button>
       <button type="button" className="mode-tile" onClick={() => onPick('dev')}>
-        <span className="tile-k">Developers and testers</span>
+        <span className="tile-k">Developers and Testers</span>
         <span className="tile-v">Developer</span>
       </button>
     </section>
@@ -503,7 +509,7 @@ function RolePicker({ onPick, onBack }: { onPick: (role: Role) => void; onBack: 
   return (
     <section>
       <div className="section-head">
-        <h2>Who are you?</h2>
+        <h2>Choose Your Role</h2>
         <button type="button" className="link-btn" onClick={onBack}>
           Back
         </button>
@@ -545,6 +551,9 @@ function AccountPicker({ role, state, onSignIn, onBack, onRetry }: AccountPicker
             Retry
           </button>
         </div>
+      )}
+      {state.status === 'ready' && !state.actors.some((actor) => actor.role === role) && (
+        <p className="state-box">No accounts are available for this role.</p>
       )}
       {state.status === 'ready' && (
         <div className="actor-grid">
@@ -702,7 +711,7 @@ function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewPr
       </div>
 
       {/* Roster Rows */}
-      <h3>Riders in your scope ({roster.riders.length})</h3>
+      <h3>Riders in Your Scope ({roster.riders.length})</h3>
       <ul className="roster-list">
         {roster.riders.map((rider) => (
           <li key={rider.id} className="roster-row">

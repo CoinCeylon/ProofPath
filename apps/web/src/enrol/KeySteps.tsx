@@ -15,15 +15,15 @@ export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCre
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. Create this phone&apos;s key</strong>
-        <span className="badge badge-idle">NO KEY</span>
+        <strong>1. Create This Phone&apos;s Key</strong>
+        <span className="badge badge-idle">No Key</span>
       </div>
       <p className="muted">Choose a 6 to 12 digit PIN. You will need it every time you go on duty.</p>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
-      <PinField label="Type the PIN again" value={pin2} onChange={setPin2} autoComplete="new-password" />
+      <PinField label="Type the PIN Again" value={pin2} onChange={setPin2} autoComplete="new-password" />
       {mismatch && <p className="state-box state-error">The two PINs do not match.</p>}
       <button type="button" disabled={disabled || tooShort || pin !== pin2} onClick={() => onCreate(pin)}>
-        Create key
+        Create Key
       </button>
     </div>
   );
@@ -65,8 +65,8 @@ export function KeyStatusStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. This phone&apos;s key</strong>
-        <span className={`badge ${unlocked ? 'badge-pass' : 'badge-idle'}`}>{unlocked ? 'UNLOCKED' : 'LOCKED'}</span>
+        <strong>1. This Phone&apos;s Key</strong>
+        <span className={`badge ${unlocked ? 'badge-pass' : 'badge-idle'}`}>{unlocked ? 'Unlocked' : 'Locked'}</span>
       </div>
       <ul className="phase-list">
         <li>
@@ -92,7 +92,7 @@ export function KeyStatusStep({
               setPin('');
             }}
           >
-            Unlock for duty
+            Unlock for Duty
           </button>
         </>
       )}

@@ -7,7 +7,7 @@ import { flushOutbox, type FlushSummary } from './outbox.js';
 // The outbox is sent:
 //   - when the app opens (or this account signs in),
 //   - when the phone comes back online,
-//   - a few seconds after a NEW pair is kept (one that was never tried),
+//   - a few seconds after a New pair is kept (one that was never tried),
 //   - on a timer while something is waiting,
 //   - and when the person taps "Send now".
 // Only a never-tried pair triggers the quick send. Recording an answer (held,
@@ -126,7 +126,7 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
       <div className="trip-header">
         <div>
           <strong>Outbox</strong>{' '}
-          <span className={`badge ${online ? 'badge-pass' : 'badge-fail'}`}>{online ? 'ONLINE' : 'OFFLINE'}</span>
+          <span className={`badge ${online ? 'badge-pass' : 'badge-fail'}`}>{online ? 'Online' : 'Offline'}</span>
           <p className="muted">
             {counts.total === 0
               ? 'Every signed handover on this phone has reached the coordinator.'

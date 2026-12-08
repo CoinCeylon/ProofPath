@@ -37,10 +37,10 @@ function otherKey(r: WitnessRecord): { label: string; key: string } {
 }
 
 function badge(r: WitnessRecord): { cls: string; text: string } {
-  if (r.status === 'committed') return { cls: 'badge-pass', text: 'COORDINATOR HAS IT' };
-  if (r.sync === 'waiting_parent') return { cls: 'badge-running', text: 'HELD FOR AN EARLIER HANDOVER' };
-  if (r.sync === 'disputed') return { cls: 'badge-fail', text: 'DISPUTED' };
-  return { cls: 'badge-running', text: 'ONLY ON THIS PHONE' };
+  if (r.status === 'committed') return { cls: 'badge-pass', text: 'Synced' };
+  if (r.sync === 'waiting_parent') return { cls: 'badge-running', text: 'Waiting for Earlier Handover' };
+  if (r.sync === 'disputed') return { cls: 'badge-fail', text: 'Disputed' };
+  return { cls: 'badge-running', text: 'On This Phone' };
 }
 
 export function RecordsPage({ actor }: { actor: Actor | null }) {
@@ -107,9 +107,7 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
     <section className="card">
       <h2>My Records</h2>
       <p className="muted">
-        Every handover <strong>{actor.displayName}</strong> signed on this phone, with both phones&apos; signatures. They
-        stay on this phone even after the coordinator has them; any it does not have yet are sent automatically when the
-        phone is online. Other accounts&apos; handovers on this phone are not shown.
+        Your signed handovers stay on this phone and sync when you’re online.
       </p>
       {error && <p className="state-box state-error">Could not read this phone&apos;s records: {error}</p>}
       {records === null && !error && <p className="state-box">Reading records…</p>}

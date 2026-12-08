@@ -7,7 +7,7 @@ export function DutyCard({ duty }: { duty: Duty }) {
     <div className="check-row">
       <div className="check-top">
         <strong>Duty</strong>
-        <span className={`badge ${duty.onDuty ? 'badge-pass' : 'badge-idle'}`}>{duty.onDuty ? 'ON DUTY' : 'OFF DUTY'}</span>
+        <span className={`badge ${duty.onDuty ? 'badge-pass' : 'badge-idle'}`}>{duty.onDuty ? 'On Duty' : 'Off Duty'}</span>
       </div>
       {duty.onDuty ? (
         <>
@@ -16,16 +16,16 @@ export function DutyCard({ duty }: { duty: Duty }) {
           </p>
           <div className="trip-actions">
             <button type="button" onClick={duty.alarm} disabled={!duty.audioReady}>
-              Test alarm
+              Test Alarm
             </button>
             <button type="button" onClick={duty.stop}>
-              End duty
+              End Duty
             </button>
           </div>
         </>
       ) : (
         <button type="button" onClick={() => void duty.start()}>
-          Start duty
+          Start Duty
         </button>
       )}
       {duty.error && <p className="state-box state-error">{duty.error}</p>}

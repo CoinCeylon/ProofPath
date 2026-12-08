@@ -56,7 +56,7 @@ export function ReleaseToCollectorPanel({
     return {
       commit: (a, evidence) => redeemPickup(a, pass.passId, tag, evidence),
       // Worked out here from the key that signed the offer, not taken from the coordinator.
-      note: `Live pass check: READY · ${pass.collectorName} · fingerprint ${collectorFingerprint(offer.receiverKey, pass.passCommitmentHex)}`,
+      note: `Live pass check: Ready · ${pass.collectorName} · fingerprint ${collectorFingerprint(offer.receiverKey, pass.passCommitmentHex)}`,
     };
   }
 
@@ -64,7 +64,7 @@ export function ReleaseToCollectorPanel({
     <ScanOfferPanel
       actor={actor}
       signer={signer}
-      title={event === 'gate_pickup' ? "Gate pickup: scan the collector's code" : "H4 · Home stop: scan the collector's code"}
+      title={event === 'gate_pickup' ? "Gate Pickup: Scan the Collector's Code" : "H4 · Home Stop: Scan the Collector's Code"}
       expect={{ event, tripId, giverRole: event === 'gate_pickup' ? 'gate_staff' : 'driver' }}
       childName={(ref) => kids.find((k) => k.saltedRef === ref)?.displayName ?? null}
       onCommitted={onCommitted}

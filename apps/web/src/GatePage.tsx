@@ -79,14 +79,14 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
     <section className="card">
       <div className="trip-header">
         <div>
-          <h2>{schoolName} gate</h2>
+          <h2>{schoolName} Gate</h2>
           <p className="muted">
             {trip.vanLabel} · trip <code>{trip.id}</code> · {trip.date}
           </p>
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh (after the open handover)' : 'Refresh'}
+            {held ? 'Refresh After Handover' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -144,7 +144,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                 key={key}
                 actor={actor}
                 signer={signer}
-                title={`Direct drop-off: show this to the guardian of ${family.map((k) => k.displayName).join(', ')}`}
+                title={`Direct Drop-Off: Show This Code to the Guardian of ${family.map((k) => k.displayName).join(', ')}`}
                 makeOffer={(s) =>
                   makeStopOffer(s, {
                     event: 'direct_dropoff',

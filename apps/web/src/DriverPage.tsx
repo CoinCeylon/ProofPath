@@ -124,7 +124,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh (after the open handover)' : 'Refresh'}
+            {held ? 'Refresh After Handover' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -174,7 +174,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   key={`h1-${guardianId}-${h1.map((k) => k.riderId).join()}`}
                   actor={actor}
                   signer={signer}
-                  title="H1 · Morning boarding: show this to the guardian"
+                  title="H1 · Morning Boarding: Show This to the Guardian"
                   makeOffer={(s) =>
                     makeStopOffer(s, {
                       event: 'H1',
@@ -215,7 +215,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   key={`h4-${guardianId}-${h4.map((k) => k.riderId).join()}`}
                   actor={actor}
                   signer={signer}
-                  title="H4 · Home stop: scan the guardian's offer"
+                  title="H4 · Home Stop: Scan the Guardian's Offer"
                   expect={{ event: 'H4', tripId: trip.id, giverRole: 'driver' }}
                   childName={(ref) => h4.find((k) => k.saltedRef === ref)?.displayName ?? null}
                   onCommitted={(r) => {

@@ -7,10 +7,10 @@ import { riderSyncStates, useTripRecords, type RiderSyncState } from './riderSyn
 // guardian pages, so everyone can see what is still waiting to sync.
 
 const BADGE: Readonly<Record<RiderSyncState, { cls: string; text: string }>> = {
-  committed: { cls: 'badge-pass', text: 'COMMITTED' },
-  pending: { cls: 'badge-running', text: 'PENDING' },
-  disputed: { cls: 'badge-fail', text: 'DISPUTED' },
-  not_started: { cls: 'badge-idle', text: 'NO HANDOVER YET' },
+  committed: { cls: 'badge-pass', text: 'Committed' },
+  pending: { cls: 'badge-running', text: 'Pending' },
+  disputed: { cls: 'badge-fail', text: 'Disputed' },
+  not_started: { cls: 'badge-idle', text: 'No Handover Yet' },
 };
 
 export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: string; plans: ChildPlan[] }) {
@@ -21,7 +21,7 @@ export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: 
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Sync status</strong>
+        <strong>Sync Status</strong>
         <span className="muted">
           {count('committed')} committed · {count('pending')} pending · {count('disputed')} disputed
         </span>

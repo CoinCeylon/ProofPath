@@ -79,8 +79,8 @@ export function SelfReleasePanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Self-release · {names}</strong>
-        <span className="badge badge-running">GUARDIAN PERMISSION</span>
+        <strong>Self-Release · {names}</strong>
+        <span className="badge badge-running">Guardian Permission</span>
       </div>
       <p className="muted">
         The guardian signed that {names} may leave the van alone at {stopId} today. No adult receives them; only this

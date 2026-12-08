@@ -37,7 +37,7 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
           {claim.phase} · {claim.schoolId} · batch {claim.batchId}
         </strong>
         <span className={`badge ${oneSided === 0 ? 'badge-pass' : 'badge-fail'}`}>
-          {oneSided === 0 ? 'LISTS AGREE' : `${oneSided} ON ONE LIST ONLY`}
+          {oneSided === 0 ? 'Lists Agree' : `${oneSided} On One List Only`}
         </span>
       </div>
       <p className="muted">
@@ -51,31 +51,33 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
           ? 'Checked on this phone: both signatures are valid and each signed list root matches the list shown.'
           : `This batch did NOT check out on this phone: ${check.errors.join(', ')}.`}
       </p>
-      <table className="audit-table">
-        <thead>
-          <tr>
-            <th>Child</th>
-            <th>Receiving phone</th>
-            <th>Giving phone</th>
-            <th>Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const v = verdict(r);
-            return (
-              <tr key={r.ref}>
-                <td>{nameOf(r.ref)}</td>
-                <td>{r.receiver ? '✓' : '—'}</td>
-                <td>{r.giver ? '✓' : '—'}</td>
-                <td>
-                  <span className={`badge ${v.cls}`}>{v.text}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-scroll" role="region" aria-label="Gate List Comparison" tabIndex={0}>
+        <table className="audit-table">
+          <thead>
+            <tr>
+              <th>Child</th>
+              <th>Receiving Phone</th>
+              <th>Giving Phone</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const v = verdict(r);
+              return (
+                <tr key={r.ref}>
+                  <td>{nameOf(r.ref)}</td>
+                  <td>{r.receiver ? '✓' : '—'}</td>
+                  <td>{r.giver ? '✓' : '—'}</td>
+                  <td>
+                    <span className={`badge ${v.cls}`}>{v.text}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {claim.caseIds.length > 0 && <p className="muted">Review case(s) opened: {claim.caseIds.join(', ')}</p>}
     </div>
   );

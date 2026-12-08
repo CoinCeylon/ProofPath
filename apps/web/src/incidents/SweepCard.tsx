@@ -63,10 +63,10 @@ export function SweepCard({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>End of route</strong>
+        <strong>End of Route</strong>
         {sweep && (
           <span className={`badge ${closed ? 'badge-idle' : blocked.length > 0 ? 'badge-fail' : 'badge-pass'}`}>
-            {closed ? 'CLOSED' : blocked.length > 0 ? `${blocked.length} STILL ON VAN` : 'VAN EMPTY'}
+            {closed ? 'Closed' : blocked.length > 0 ? `${blocked.length} Still on Van` : 'Van Empty'}
           </span>
         )}
       </div>
@@ -97,7 +97,7 @@ export function SweepCard({
       {sweep && !closed && (
         <div className="trip-actions">
           <button type="button" onClick={() => void load()}>
-            Check again
+            Check Again
           </button>
           <button type="button" disabled={!signer || busy} onClick={() => void close()}>
             {busy ? 'Closing…' : 'Sign and close the route'}

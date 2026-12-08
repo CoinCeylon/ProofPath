@@ -18,10 +18,10 @@ import {
 
 function enrolmentBadge(check: KeyCheck<EnrolledKey> | null): { text: string; css: string } {
   if (!check) return { text: 'CHECKING…', css: 'badge-idle' };
-  if (check.state === 'unavailable') return { text: 'CANNOT CHECK', css: 'badge-fail' };
-  if (check.state === 'missing') return { text: 'NOT REGISTERED', css: 'badge-idle' };
+  if (check.state === 'unavailable') return { text: 'Cannot Check', css: 'badge-fail' };
+  if (check.state === 'missing') return { text: 'Not Registered', css: 'badge-idle' };
   return check.value.status === 'active'
-    ? { text: 'REGISTERED', css: 'badge-pass' }
+    ? { text: 'Registered', css: 'badge-pass' }
     : { text: check.value.status.toUpperCase(), css: 'badge-fail' };
 }
 
@@ -83,7 +83,7 @@ export function RegisterStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>2. Register with the coordinator</strong>
+        <strong>2. Register with the Coordinator</strong>
         <span className={`badge ${badge.css}`}>{badge.text}</span>
       </div>
 
@@ -107,7 +107,7 @@ export function RegisterStep({
       {actor && !registered && (
         <>
           <label className="field">
-            <span>Device name</span>
+            <span>Device Name</span>
             <input type="text" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
           <button type="button" disabled={disabled} onClick={() => onRegister(label)}>
@@ -132,10 +132,10 @@ export function RegisterStep({
           </p>
           <div className="trip-actions">
             <button type="button" disabled={disabled} onClick={() => void recheck()}>
-              Check again
+              Check Again
             </button>
             <button type="button" onClick={onOpenIssuer}>
-              Open issuer controls
+              Open Issuer Controls
             </button>
           </div>
         </div>

@@ -49,10 +49,9 @@ export function TripAuditSection({ actor }: { actor: Actor }) {
     <section className="card">
       <div className="trip-header">
         <div>
-          <h2>Trip audit</h2>
+          <h2>Trip Audit</h2>
           <p className="muted">
-            The day&apos;s seal for one trip: missing evidence and mismatches kept apart, both gate lists side by side, weak
-            attestations, family receipt inclusion and the live transactions.
+            Check the trip seal, compare gate lists, and review missing evidence.
           </p>
         </div>
         <div className="trip-actions">

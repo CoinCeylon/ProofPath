@@ -17,11 +17,11 @@ import { approvePass, explainPassError, listTripPasses, type CollectorPass, type
 // if the coordinator's differs, approval is blocked.
 
 const STATUS_TEXT: Readonly<Record<PassStatus, string>> = {
-  awaiting_guardian_approval: 'WAITING FOR YOU',
-  pending: 'PENDING',
-  ready: 'READY',
-  stale: 'STALE',
-  used: 'USED',
+  awaiting_guardian_approval: 'Waiting for You',
+  pending: 'Pending',
+  ready: 'Ready',
+  stale: 'Stale',
+  used: 'Used',
 };
 
 const STATUS_BADGE: Readonly<Record<PassStatus, string>> = {
@@ -96,7 +96,7 @@ export function ApprovePassPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Collector passes</strong>
+        <strong>Collector Passes</strong>
         <button type="button" onClick={() => void load()}>
           Refresh
         </button>

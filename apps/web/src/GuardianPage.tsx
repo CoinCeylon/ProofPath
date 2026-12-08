@@ -56,12 +56,12 @@ function CaseNotes({ child }: { child: ChildPlan }) {
     <ul className="phase-list">
       {child.openCases.map((c) => (
         <li key={c.id}>
-          <span className="badge badge-running">OPEN CASE</span> {c.summary}
+          <span className="badge badge-running">Open Case</span> {c.summary}
         </li>
       ))}
       {child.resolutions.map((r) => (
         <li key={r.resolutionId}>
-          <span className="badge badge-pass">RESOLVED</span> {new Date(r.resolvedAt).toLocaleString()} · reviewer{' '}
+          <span className="badge badge-pass">Resolved</span> {new Date(r.resolvedAt).toLocaleString()} · reviewer{' '}
           {r.reviewerActorId} (<code>{fingerprint(r.reviewerKeyHex)}</code>), signed · now with{' '}
           <strong>{r.resolvedHolder}</strong> · {r.resolutionSummary}
         </li>
@@ -122,7 +122,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
         </div>
         <div className="trip-actions">
           <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh (after the open handover)' : 'Refresh'}
+            {held ? 'Refresh After Handover' : 'Refresh'}
           </button>
         </div>
       </div>
@@ -146,7 +146,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             key={`h1-${h1.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="H1 · Morning boarding: scan the driver's offer"
+            title="H1 · Morning Boarding: Scan the Driver's Offer"
             expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
             childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
             onCommitted={(r) => {
@@ -162,7 +162,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="Direct drop-off at the school gate: scan the gate staff's offer"
+            title="Direct Drop-Off at the School Gate: Scan the Gate Staff's Offer"
             expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
             childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
             onCommitted={(r) => {
@@ -178,7 +178,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             key={`h4-${h4.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="H4 · Home stop: show this to the driver"
+            title="H4 · Home Stop: Show This to the Driver"
             makeOffer={(s) =>
               makeStopOffer(s, {
                 event: 'H4',

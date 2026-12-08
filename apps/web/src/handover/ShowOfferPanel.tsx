@@ -124,15 +124,15 @@ export function ShowOfferPanel({
         <strong>{title}</strong>
         {shown && status.kind === 'idle' && (
           <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+            {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
           </span>
         )}
-        {status.kind === 'done' && <span className="badge badge-pass">CUSTODY MOVED</span>}
+        {status.kind === 'done' && <span className="badge badge-pass">Custody Moved</span>}
       </div>
 
       {!shown && (
         <button type="button" onClick={newOffer}>
-          Show signed offer
+          Show Signed Offer
         </button>
       )}
 
@@ -145,7 +145,7 @@ export function ShowOfferPanel({
           </p>
           {secondsLeft > 0 ? (
             <>
-              <QrCode text={shown.qr} label="Signed handover offer" />
+              <QrCode text={shown.qr} label="Signed Handover Offer" />
               <DevCopyCode text={shown.qr} />
             </>
           ) : (
@@ -156,10 +156,10 @@ export function ShowOfferPanel({
           )}
           <div className="trip-actions">
             <button type="button" onClick={() => setScanning(true)} disabled={scanning}>
-              Scan the other phone&apos;s return
+              Scan the Other Phone&apos;s Return
             </button>
             <button type="button" onClick={newOffer}>
-              New offer
+              New Offer
             </button>
             <button type="button" onClick={close}>
               Close
@@ -190,7 +190,7 @@ export function ShowOfferPanel({
           <p className="state-box state-error">{status.message}</p>
           <div className="trip-actions">
             <button type="button" onClick={newOffer}>
-              Show a new offer
+              Show a New Offer
             </button>
             <button type="button" onClick={close}>
               Close

@@ -10,7 +10,7 @@ import { confirmSmsCode, explainFallbackError, requestSmsCode, type FallbackComm
 // coordinator sends a one-time code by SMS straight to the guardian's
 // registered phone (the code never comes back to this phone). The guardian
 // reads the code out, the driver types it in and signs the confirmation.
-// The handover is recorded as the WEAKER `sms_otp` attestation, counted
+// The handover is recorded as the Weaker `sms_otp` attestation, counted
 // separately in the day's seal and shown to the reviewer.
 // While a code is waiting to be typed in, the page does not refresh.
 
@@ -97,7 +97,7 @@ export function SmsFallbackPanel({
         <strong>
           {event} by SMS code · {names}
         </strong>
-        <span className="badge badge-running">WEAKER</span>
+        <span className="badge badge-running">Weaker</span>
       </div>
       <p className="muted">
         Use this only when the guardian cannot scan. It is recorded as a weaker SMS-code handover, and the reviewer sees
@@ -122,7 +122,7 @@ export function SmsFallbackPanel({
             {new Date(challenge.expiresAt).toLocaleTimeString()}. Ask the guardian to read it to you.
           </p>
           <label className="field">
-            <span>Code the guardian reads out</span>
+            <span>Code the Guardian Reads Out</span>
             <input
               value={code}
               inputMode="numeric"
@@ -136,7 +136,7 @@ export function SmsFallbackPanel({
               {busy ? 'Signing…' : 'Confirm the handover'}
             </button>
             <button type="button" disabled={busy} onClick={() => void send()}>
-              Send a new code
+              Send a New Code
             </button>
           </div>
         </>

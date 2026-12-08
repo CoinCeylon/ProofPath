@@ -66,16 +66,16 @@ export function AbsencePanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Mark absent (school)</strong>
+        <strong>Mark Absent (School)</strong>
       </div>
       <RiderTicks
-        title="Absent today"
+        title="Absent Today"
         riders={candidates.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion}` }))}
         ticked={ticked}
         onChange={setTicked}
       />
       <label className="field">
-        <span>How the school knows (required)</span>
+        <span>How the School Knows (Required)</span>
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
       <p className="muted">

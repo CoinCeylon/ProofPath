@@ -125,7 +125,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
         }}
       />
       <button type="button" onClick={end}>
-        Lock the pass
+        Lock the Pass
       </button>
     </div>
   );

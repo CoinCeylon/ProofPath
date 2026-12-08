@@ -50,7 +50,7 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
   if (!actor) {
     return (
       <section className="card">
-        <h2>Walkthrough log</h2>
+        <h2>Walkthrough Log</h2>
         <p className="state-box">Sign in to see the holder and receipt of each child in your scope.</p>
       </section>
     );
@@ -98,10 +98,9 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
     <section className="card">
       <div className="trip-header">
         <div>
-          <h2>Walkthrough log</h2>
+          <h2>Walkthrough Log</h2>
           <p className="muted">
-            Holder and last receipt of every child <strong>{actor.displayName}</strong> can see, as the coordinator records
-            them. Take a snapshot at every stop of the rehearsal route.
+            Save each rider’s holder and latest receipt at every rehearsal stop.
           </p>
         </div>
         <div className="trip-actions">
@@ -124,47 +123,49 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
       {trips !== null && trips.length === 0 && <p className="state-box">No trips in this account&apos;s scope.</p>}
 
       {plans && (
-        <table className="audit-table">
-          <thead>
-            <tr>
-              <th>Child</th>
-              <th>Holder now</th>
-              <th>Last event</th>
-              <th>Last receipt</th>
-              <th>Plan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rowsFrom(plans).map((r, i) => (
-              <tr key={`${r.child}-${i}`}>
-                <td>{r.child}</td>
-                <td>{r.holder}</td>
-                <td>{r.lastEvent}</td>
-                <td>{r.receipt ? <code>{r.receipt.slice(0, 16)}…</code> : '—'}</td>
-                <td>
-                  v{r.planVersion}
-                  {r.openCases ? ` · ${r.openCases} open case(s)` : ''}
-                </td>
+        <div className="table-scroll" role="region" aria-label="Rider Snapshot" tabIndex={0}>
+          <table className="audit-table">
+            <thead>
+              <tr>
+                <th>Child</th>
+                <th>Holder Now</th>
+                <th>Last Event</th>
+                <th>Last Receipt</th>
+                <th>Plan</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rowsFrom(plans).map((r, i) => (
+                <tr key={`${r.child}-${i}`}>
+                  <td>{r.child}</td>
+                  <td>{r.holder}</td>
+                  <td>{r.lastEvent}</td>
+                  <td>{r.receipt ? <code>{r.receipt.slice(0, 16)}…</code> : '—'}</td>
+                  <td>
+                    v{r.planVersion}
+                    {r.openCases ? ` · ${r.openCases} open case(s)` : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <div className="check-row">
         <label className="field">
-          <span>Stop label (for example: after H1 at home:guardian-1)</span>
+          <span>Stop Label</span>
           <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
         </label>
         <div className="trip-actions">
           <button type="button" disabled={!tripId} onClick={() => void snapshot()}>
-            Take snapshot
+            Take Snapshot
           </button>
           <button type="button" disabled={log.length === 0} onClick={exportLog}>
-            Export log (.md)
+            Export Log (.md)
           </button>
           <button type="button" disabled={log.length === 0} onClick={clearLog}>
-            Clear log
+            Clear Log
           </button>
         </div>
         {note && <p className="muted">{note}</p>}

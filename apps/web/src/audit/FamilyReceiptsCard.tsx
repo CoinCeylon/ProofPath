@@ -38,25 +38,25 @@ export function FamilyReceiptsCard({
   const results = seal ? inclusionResults(seal, chain) : [];
   const badge =
     chain.status === 'not_published'
-      ? { cls: 'badge-idle', text: 'NOT SEALED YET' }
+      ? { cls: 'badge-idle', text: 'Not Sealed Yet' }
       : chain.status === 'loading'
-        ? { cls: 'badge-idle', text: 'READING CARDANO' }
+        ? { cls: 'badge-idle', text: 'Reading Cardano' }
         : chain.status === 'error'
-          ? { cls: 'badge-running', text: 'CHAIN NOT READ' }
+          ? { cls: 'badge-running', text: 'Chain Not Read' }
           : results.length === 0
-            ? { cls: 'badge-idle', text: 'NO RECEIPTS' }
+            ? { cls: 'badge-idle', text: 'No Receipts' }
             : results.every((r) => r.included)
-              ? { cls: 'badge-pass', text: 'ALL INCLUDED' }
-              : { cls: 'badge-fail', text: 'NOT ALL SEALED' };
+              ? { cls: 'badge-pass', text: 'All Included' }
+              : { cls: 'badge-fail', text: 'Not All Sealed' };
 
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>My children&apos;s receipts in the day&apos;s seal</strong>
+        <strong>My Children&apos;s Receipts in the Day&apos;s Seal</strong>
         {seal && <span className={`badge ${badge.cls}`}>{badge.text}</span>}
       </div>
       <button type="button" disabled={busy} onClick={() => void check()}>
-        {busy ? 'Checking…' : seal ? 'Check again' : 'Check my receipts'}
+        {busy ? 'Checking…' : seal ? 'Check Again' : 'Check My Receipts'}
       </button>
       {error && <p className="state-box state-error">{error}</p>}
       {seal && (

@@ -14,7 +14,7 @@ import { SealedInclusion, useChainSeal } from './SealedInclusion.js';
 
 // The reviewer's audit of one trip, from the coordinator's seal view:
 //   1. the seal outcome (Complete, Discrepancy or Incomplete) and its faults;
-//   2. MISSING evidence (a required gate batch or stop that never arrived),
+//   2. Missing evidence (a required gate batch or stop that never arrived),
 //      shown apart from
 //   3. MISMATCHES (signed lists that disagree, batches the validator refused,
 //      open cases): a missing proof and a disputed proof are different faults;
@@ -99,19 +99,19 @@ export function SealAuditCard({
       </div>
 
       <section className="audit-section">
-        <h3>Missing evidence</h3>
+        <h3>Missing Evidence</h3>
         {m.missingGates.length === 0 && m.missingStops === 0 ? (
           <p className="state-box">Nothing required is missing: every expected gate batch and stop handover arrived.</p>
         ) : (
           <ul className="phase-list">
             {m.missingGates.map((g) => (
               <li key={`${g.schoolId}-${g.phase}`}>
-                <span className="badge badge-fail">MISSING</span> {g.phase} gate batch at {g.schoolId}
+                <span className="badge badge-fail">Missing</span> {g.phase} gate batch at {g.schoolId}
               </li>
             ))}
             {m.missingStops > 0 && (
               <li>
-                <span className="badge badge-fail">MISSING</span> {m.missingStops} required stop handover(s) with no receipt
+                <span className="badge badge-fail">Missing</span> {m.missingStops} required stop handover(s) with no receipt
               </li>
             )}
           </ul>
@@ -126,17 +126,17 @@ export function SealAuditCard({
           <ul className="phase-list">
             {mm.mismatchedBatchIds.map((id) => (
               <li key={id}>
-                <span className="badge badge-fail">LISTS DIFFER</span> batch {id} (see the gate lists below)
+                <span className="badge badge-fail">Lists Differ</span> batch {id} (see the gate lists below)
               </li>
             ))}
             {mm.refusedBatches.map((b) => (
               <li key={b.batchId}>
-                <span className="badge badge-fail">REFUSED</span> {b.phase} batch {b.batchId} at {b.schoolId}: {b.reasons.join(', ')}
+                <span className="badge badge-fail">Refused</span> {b.phase} batch {b.batchId} at {b.schoolId}: {b.reasons.join(', ')}
               </li>
             ))}
             {mm.openCaseCount > 0 && (
               <li>
-                <span className="badge badge-running">OPEN CASES</span> {mm.openCaseCount}
+                <span className="badge badge-running">Open Cases</span> {mm.openCaseCount}
                 {mm.openCaseIds.length ? `: ${mm.openCaseIds.join(', ')}` : ''}
               </li>
             )}
@@ -146,20 +146,20 @@ export function SealAuditCard({
 
       {claims !== null && (
         <section className="audit-section">
-          <h3>Independent gate lists</h3>
+          <h3>Independent Gate Lists</h3>
           <GateListsCompare claims={claims} nameOf={refName} />
         </section>
       )}
 
       <section className="audit-section">
-        <h3>Weak attestations</h3>
+        <h3>Weak Attestations</h3>
         {seal.weakAttestations.length === 0 ? (
           <p className="state-box">None: every handover was confirmed by two signing phones.</p>
         ) : (
           <ul className="phase-list">
             {seal.weakAttestations.map((w) => (
               <li key={w.receiptHash}>
-                <span className="badge badge-running">SMS CODE</span> {w.event} · {names(w.riderIds)} ·{' '}
+                <span className="badge badge-running">SMS Code</span> {w.event} · {names(w.riderIds)} ·{' '}
                 {new Date(w.committedAt).toLocaleString()} · receipt <code>{w.receiptHash.slice(0, 12)}…</code>
               </li>
             ))}
@@ -168,12 +168,12 @@ export function SealAuditCard({
       </section>
 
       <section className="audit-section">
-        <h3>Family receipt inclusion</h3>
+        <h3>Family Receipt Inclusion</h3>
         <SealedInclusion seal={seal} chain={chain} reread={reread} riderName={riderName} />
       </section>
 
       <section className="audit-section">
-        <h3>Live transactions</h3>
+        <h3>Live Transactions</h3>
         <ul className="phase-list">
           <li>
             Seal on Cardano, read by this phone:{' '}

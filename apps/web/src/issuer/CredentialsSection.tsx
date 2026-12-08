@@ -20,7 +20,7 @@ export function CredentialsSection({
 }) {
   return (
     <div className="check-row">
-      <strong>Credentials in the coordinator&apos;s registry ({reg.credentials.length})</strong>
+      <strong>Credentials in the Coordinator&apos;s Registry ({reg.credentials.length})</strong>
       <p className="muted">Only the issuer of a credential can revoke it; trying another issuer&apos;s is refused.</p>
       <ul className="roster-list">
         {reg.credentials.map((c) => (

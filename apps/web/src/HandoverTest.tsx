@@ -133,13 +133,13 @@ export function HandoverTest() {
           <p className="muted">{example.description}</p>
           <div className="actor-grid">
             <button type="button" className="actor-btn" onClick={() => setSide('receiver')}>
-              <strong>This device receives</strong>
+              <strong>This Device Receives</strong>
               <span className="muted">
                 {offer.receiverRole} · {keyLabel(receiverKey)} · shows the offer
               </span>
             </button>
             <button type="button" className="actor-btn" onClick={() => setSide('giver')}>
-              <strong>This device gives</strong>
+              <strong>This Device Gives</strong>
               <span className="muted">
                 {offer.giverRole} · {keyLabel(giverKey)} · scans the offer
               </span>
@@ -152,7 +152,7 @@ export function HandoverTest() {
             <strong>{example.name}</strong> · this device is the <strong>{side}</strong> (
             {side === 'receiver' ? keyLabel(receiverKey) : keyLabel(giverKey)}){' '}
             <button type="button" onClick={() => setSide(null)}>
-              Start over
+              Start Over
             </button>
           </p>
           {side === 'receiver' ? (
@@ -232,7 +232,7 @@ function ReceiverSide({ example }: { example: Example }) {
     <div className="check-list">
       {isGate && !shown && (
         <RiderChecklist
-          title="Riders this device observed"
+          title="Riders This Device Observed"
           roster={roster}
           ticked={ticked}
           onChange={setTicked}
@@ -241,20 +241,20 @@ function ReceiverSide({ example }: { example: Example }) {
 
       {!shown && (
         <button type="button" onClick={showOffer}>
-          Show signed offer
+          Show Signed Offer
         </button>
       )}
 
       {shown && !result && (
         <div className="check-row">
           <div className="check-top">
-            <strong>1. Offer for the giver to scan</strong>
+            <strong>1. Offer for the Giver to Scan</strong>
             <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-              {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+              {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
             </span>
           </div>
           {secondsLeft > 0 ? (
-            <QrCode text={shown.text} label="Signed handover offer" />
+            <QrCode text={shown.text} label="Signed Handover Offer" />
           ) : (
             <p className="muted">
               The offer expired. A giver who scanned it in time can still show you the return; otherwise show a new one.
@@ -266,10 +266,10 @@ function ReceiverSide({ example }: { example: Example }) {
           </p>
           <div className="trip-actions">
             <button type="button" onClick={() => setScanning(true)} disabled={scanning}>
-              2. Scan the giver&apos;s return
+              2. Scan the Giver&apos;s Return
             </button>
             <button type="button" onClick={showOffer}>
-              New offer
+              New Offer
             </button>
           </div>
           {scanning && (
@@ -373,21 +373,21 @@ function GiverSide({ example }: { example: Example }) {
       )}
       {!scanning && !scanned && (
         <button type="button" onClick={again}>
-          Scan offer
+          Scan Offer
         </button>
       )}
 
       {scanned && !ret && (
         <div className="check-row">
           <div className="check-top">
-            <strong>2. Check the offer, then confirm</strong>
+            <strong>2. Check the Offer, Then Confirm</strong>
             <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-              {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+              {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
             </span>
           </div>
           <OfferDetails scanned={scanned} />
           {scanned.kind === 'gate' && (
-            <RiderChecklist title="Riders this device observed" roster={roster} ticked={ticked} onChange={setTicked} />
+            <RiderChecklist title="Riders This Device Observed" roster={roster} ticked={ticked} onChange={setTicked} />
           )}
           {scanned.kind === 'gate' && scanned.offer.rosterSize !== roster.length && (
             <p className="state-box state-error">
@@ -396,10 +396,10 @@ function GiverSide({ example }: { example: Example }) {
           )}
           <div className="trip-actions">
             <button type="button" onClick={confirm} disabled={secondsLeft === 0}>
-              Confirm handover and sign
+              Confirm Handover and Sign
             </button>
             <button type="button" onClick={again}>
-              Scan again
+              Scan Again
             </button>
           </div>
           {confirmError && <p className="state-box state-error">{confirmError}</p>}
@@ -409,8 +409,8 @@ function GiverSide({ example }: { example: Example }) {
       {ret && (
         <>
           <div className="check-row">
-            <strong>3. Return for the receiver to scan</strong>
-            <QrCode text={ret.text} label="Signed handover return" />
+            <strong>3. Return for the Receiver to Scan</strong>
+            <QrCode text={ret.text} label="Signed Handover Return" />
             <p className="muted">
               {ret.text.length} characters. Keep this on screen until the receiver has scanned it; it doesn't expire.
             </p>
@@ -494,8 +494,8 @@ function ResultBox({ result, onAgain, againLabel = 'Run again' }: { result: Resu
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Handover pair</strong>
-        <span className={`badge ${v.ok ? 'badge-pass' : 'badge-fail'}`}>{v.ok ? 'VERIFIED' : 'REJECTED'}</span>
+        <strong>Handover Pair</strong>
+        <span className={`badge ${v.ok ? 'badge-pass' : 'badge-fail'}`}>{v.ok ? 'Verified' : 'Rejected'}</span>
       </div>
       {v.ok ? (
         <p className="muted">

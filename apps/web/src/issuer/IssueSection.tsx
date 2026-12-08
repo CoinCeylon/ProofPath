@@ -31,7 +31,7 @@ export function IssueSection({
 
   return (
     <div className="check-row">
-      <strong>Issue a {role === 'driver' ? 'driver' : 'gate staff'} credential</strong>
+      <strong>Issue a {role === 'driver' ? 'Driver' : 'Gate Staff'} Credential</strong>
       <p className="muted">
         {ROLE_ISSUER[role] === 'operator'
           ? 'Van operators issue driver credentials. Use a day key for a substitute driver.'
@@ -39,7 +39,7 @@ export function IssueSection({
         Check the fingerprint matches the one on the holder&apos;s phone before you sign.
       </p>
       <label className="field">
-        <span>Device public key (64 hex characters)</span>
+        <span>Device Public Key (64 Hex Characters)</span>
         <input type="text" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
       {validKey && (
@@ -86,7 +86,7 @@ export function IssueSection({
           setKey('');
         }}
       >
-        Sign and issue
+        Sign and Issue
       </button>
     </div>
   );

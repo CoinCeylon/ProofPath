@@ -289,9 +289,9 @@ export function PhoneChecks() {
 
       <div className="check-list">
         <CheckRow
-          title="1. Camera (QR scanning)"
+          title="1. Camera (QR Scanning)"
           result={camera}
-          actionLabel={cameraActive ? 'Stop camera' : 'Test camera'}
+          actionLabel={cameraActive ? 'Stop Camera' : 'Test Camera'}
           onAction={cameraActive ? stopCamera : () => void testCamera()}
         >
           {cameraActive && (
@@ -302,14 +302,14 @@ export function PhoneChecks() {
         <CheckRow
           title="2. WebCrypto & Protocol Signing"
           result={cryptoCheck}
-          actionLabel="Test signing"
+          actionLabel="Test Signing"
           onAction={() => void testWebCrypto()}
         />
 
         <CheckRow
           title="3. Device Key & Signature Vector"
           result={signerCheck}
-          actionLabel="Test device key"
+          actionLabel="Test Device Key"
           onAction={() => void testDeviceSigner()}
         />
 
@@ -326,21 +326,21 @@ export function PhoneChecks() {
         <CheckRow
           title="5. Web Push Notifications"
           result={pushCheck}
-          actionLabel="Test push"
+          actionLabel="Test Push"
           onAction={() => void testPush()}
         />
 
         <CheckRow
           title="6. In-App Audio Alarm"
           result={audioCheck}
-          actionLabel="Play beep"
+          actionLabel="Play Beep"
           onAction={() => void testAudio()}
         />
 
         <CheckRow
           title="7. Screen Wake Lock"
           result={wakeCheck}
-          actionLabel={wakeActive ? 'Release lock' : 'Hold wake lock'}
+          actionLabel={wakeActive ? 'Release Lock' : 'Hold Wake Lock'}
           onAction={wakeActive ? () => void releaseWakeLock() : () => void testWakeLock()}
         />
       </div>

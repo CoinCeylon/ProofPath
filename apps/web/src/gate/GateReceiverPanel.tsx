@@ -165,17 +165,17 @@ export function GateReceiverPanel({
         <strong>{title}</strong>
         {shown && status.kind === 'idle' && (
           <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
+            {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
           </span>
         )}
-        {status.kind === 'done' && <span className="badge badge-pass">BATCH RECORDED</span>}
+        {status.kind === 'done' && <span className="badge badge-pass">Batch Recorded</span>}
       </div>
 
       {!shown && (
         <>
-          <RiderTicks title="Children I can see now" riders={riders} ticked={ticked} onChange={setTicked} />
+          <RiderTicks title="Children I Can See Now" riders={riders} ticked={ticked} onChange={setTicked} />
           <button type="button" onClick={showOffer}>
-            Sign my headcount and show offer
+            Sign My Headcount and Show Offer
           </button>
         </>
       )}
@@ -189,14 +189,14 @@ export function GateReceiverPanel({
           {secondsLeft > 0 ? (
             <>
               <p>
-                <strong>1. Offer code</strong>
+                <strong>1. Offer Code</strong>
               </p>
-              <QrCode text={shown.signed.qr} label="Signed gate offer" />
+              <QrCode text={shown.signed.qr} label="Signed Gate Offer" />
               <DevCopyCode text={shown.signed.qr} />
               <p>
-                <strong>2. List code</strong>
+                <strong>2. List Code</strong>
               </p>
-              <QrCode text={shown.signed.listQr} label="Gate headcount list" />
+              <QrCode text={shown.signed.listQr} label="Gate Headcount List" />
               <DevCopyCode text={shown.signed.listQr} />
             </>
           ) : (
@@ -207,10 +207,10 @@ export function GateReceiverPanel({
           )}
           <div className="trip-actions">
             <button type="button" onClick={() => setScanning(true)} disabled={scanning}>
-              Scan the other phone&apos;s return and list
+              Scan the Other Phone&apos;s Return and List
             </button>
             <button type="button" onClick={startOver}>
-              Change ticks / new offer
+              Change Ticks / New Offer
             </button>
           </div>
           {scanning && (
@@ -227,7 +227,7 @@ export function GateReceiverPanel({
         <>
           <p className="state-box state-error">{status.message}</p>
           <button type="button" onClick={startOver}>
-            Start again
+            Start Again
           </button>
         </>
       )}

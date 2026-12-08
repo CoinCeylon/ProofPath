@@ -89,7 +89,7 @@ export function SchoolGate({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Gate checklist · {schoolName}</strong>
+        <strong>Gate Checklist · {schoolName}</strong>
       </div>
       {arriving.length === 0 && boarding.length === 0 && (
         <p className="muted">Nothing to sign at this gate right now.</p>
@@ -102,7 +102,7 @@ export function SchoolGate({
           <GateGiverPanel
             key={keyOf('H2', v, these)}
             {...common}
-            title={titleOf("H2 · School arrival: scan the gate staff's offer", v, arrivingVersions)}
+            title={titleOf("H2 · School Arrival: Scan the Gate Staff's Offer", v, arrivingVersions)}
             phase="H2"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
@@ -114,7 +114,7 @@ export function SchoolGate({
           <GateReceiverPanel
             key={keyOf('H2', v, these)}
             {...common}
-            title={titleOf('H2 · School arrival: tick who you see, then show the driver', v, arrivingVersions)}
+            title={titleOf('H2 · School Arrival: Check Riders and Show the Driver', v, arrivingVersions)}
             phase="H2"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}
@@ -131,7 +131,7 @@ export function SchoolGate({
           <GateGiverPanel
             key={keyOf('H3', v, these)}
             {...common}
-            title={titleOf("H3 · Afternoon boarding: scan the driver's offer", v, boardingVersions)}
+            title={titleOf("H3 · Afternoon Boarding: Scan the Driver's Offer", v, boardingVersions)}
             phase="H3"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
@@ -143,7 +143,7 @@ export function SchoolGate({
           <GateReceiverPanel
             key={keyOf('H3', v, these)}
             {...common}
-            title={titleOf('H3 · Afternoon boarding: tick who boards, then show the gate staff', v, boardingVersions)}
+            title={titleOf('H3 · Afternoon Boarding: Check Riders and Show Gate Staff', v, boardingVersions)}
             phase="H3"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}

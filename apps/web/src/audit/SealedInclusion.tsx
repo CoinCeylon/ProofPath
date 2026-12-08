@@ -11,7 +11,7 @@ import { NotSealedYet, readSealFromChain, type ChainSeal } from './chainSeal.js'
 //   not published  no seal token for this trip on chain: nothing is included
 //   reading        reading the seal transaction from Cardano
 //   could not read the chain could not be read: nothing is shown as included
-//   checked        INCLUDED or NOT IN THE SEALED ROOT, receipt by receipt
+//   checked        Included or Not in the Sealed Root, receipt by receipt
 
 export type ChainState =
   | { status: 'not_published' }
@@ -89,7 +89,7 @@ export function SealedInclusion({
           Could not read the seal from Cardano: {chain.message} Nothing is shown as included until the chain can be read.
         </p>
         <button type="button" onClick={reread}>
-          Try again
+          Try Again
         </button>
       </div>
     );
@@ -120,7 +120,7 @@ export function SealedInclusion({
       <ul className="phase-list">
         {results.map(({ proof, included: ok }) => (
           <li key={`${proof.kind}-${proof.receiptHash}`}>
-            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'INCLUDED' : 'NOT IN THE SEALED ROOT'}</span>{' '}
+            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'Included' : 'Not in the Sealed Root'}</span>{' '}
             {label(proof)} · receipt <code>{proof.receiptHash.slice(0, 10)}…</code>
           </li>
         ))}

@@ -116,7 +116,7 @@ export function QrScanner({ onScan, onCancel, prompt }: Props) {
       <video ref={videoRef} className="camera-preview" playsInline muted />
       <p className={failed ? 'state-box state-error' : 'muted'}>{status}</p>
       <button type="button" onClick={onCancel}>
-        Cancel scan
+        Cancel Scan
       </button>
     </div>
   );

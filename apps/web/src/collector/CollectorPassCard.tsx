@@ -135,15 +135,15 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
   const fingerprintMismatch = view?.fingerprint !== undefined && entry.fingerprint !== undefined && view.fingerprint !== entry.fingerprint;
   const badge =
     status === 'ready'
-      ? ['badge-pass', 'READY']
+      ? ['badge-pass', 'Ready']
       : status === 'stale'
-        ? ['badge-fail', 'STALE']
+        ? ['badge-fail', 'Stale']
         : status === 'used'
-          ? ['badge-idle', 'USED']
+          ? ['badge-idle', 'Used']
           : status === 'pending'
-            ? ['badge-running', 'PENDING']
+            ? ['badge-running', 'Pending']
             : live.kind === 'not_approved'
-              ? ['badge-idle', 'WAITING FOR GUARDIAN']
+              ? ['badge-idle', 'Waiting for Guardian']
               : ['badge-idle', '…'];
 
   return (
@@ -192,7 +192,7 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
       )}
       {retrying && (
         <button type="button" onClick={stopSending}>
-          Stop sending
+          Stop Sending
         </button>
       )}
       {view?.stage === 'proving' && <p className="muted">Pass secret received. The pass is being prepared.</p>}
@@ -205,7 +205,7 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
               : 'This pass has been used.'}
           </p>
           <button type="button" onClick={() => void remove()}>
-            Remove from this phone
+            Remove from This Phone
           </button>
         </>
       )}

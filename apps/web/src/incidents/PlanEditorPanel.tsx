@@ -105,7 +105,7 @@ export function PlanEditorPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Change today&apos;s plan</strong>
+        <strong>Change Today&apos;s Plan</strong>
       </div>
       <RiderTicks
         title="Children"
