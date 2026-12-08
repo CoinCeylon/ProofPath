@@ -201,7 +201,7 @@ and say it was a local run.
 
 | Date | Revision | Trip | Sections run | Passed | Failed | Notes / issue links |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 2026-12-08 | 215ba0b | trip-20261208-3 (local) | 1. Normal route | 10 (rows 1–10) | 0 | Laptop on Wi-Fi as phone B (one Chrome profile per account: a browser holds one key, so one browser can't sign as all five), phone on mobile data as phone A, over a quick tunnel; scanned laptop webcam ↔ phone camera. Every handover COMMITTED, same receipt on both sides; route closed 23:27. Only 2 of 10 snapshots taken, both unlabelled ("Stop 1"): after row 1 on phone A, after row 9 on phone B. Sections 2 and 3 not run yet (pass proofs not attached locally: the Compact contract isn't compiled on this PC). Logs: `docs/walkthrough-logs/local-trip-20261208-3-phone-a.md`, `…-phone-b.md` |
 
 ## Results
 
