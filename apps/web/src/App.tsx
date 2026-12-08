@@ -49,6 +49,24 @@ const ROLE_LABELS: Readonly<Record<Role, string>> = {
 };
 
 const STORAGE_ACTOR_KEY = 'proofpath.actorId';
+const STORAGE_MODE_KEY = 'proofpath.mode';
+
+type Mode = 'user' | 'dev';
+
+// The build's version, from apps/web/package.json (vite.config.ts).
+const APP_VERSION = __APP_VERSION__;
+
+// The "who are you" tiles for families and staff, in the order a day runs.
+const USER_ROLES: readonly { role: Role; label: string }[] = [
+  { role: 'guardian', label: 'Guardian' },
+  { role: 'driver', label: 'Driver' },
+  { role: 'gate_staff', label: 'School gate' },
+  { role: 'collector', label: 'Collector' },
+  { role: 'reviewer', label: 'Safeguarding' },
+];
+
+// Screens for testers and pilots, kept out of the everyday navigation.
+const TOOL_ROUTES: readonly RouteKey[] = ['issuer', 'walkthrough', 'checks', 'handover'];
 
 function parseRoute(hash: string): RouteKey {
   // A collector invite link (#invite=...) opens the collector page.
@@ -97,6 +115,14 @@ export function App() {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const [rosterState, setRosterState] = useState<RosterState>({ status: 'idle' });
   const signer = useActiveSigner();
+  // Families and staff, or developers. An account signed in before modes existed counts as a user.
+  const [mode, setMode] = useState<Mode | null>(() => {
+    const saved = localStorage.getItem(STORAGE_MODE_KEY);
+    if (saved === 'user' || saved === 'dev') return saved;
+    return localStorage.getItem(STORAGE_ACTOR_KEY) ? 'user' : null;
+  });
+  // The role picked on the "who are you" screen, before its account is chosen.
+  const [pickedRole, setPickedRole] = useState<Role | null>(null);
 
   const currentActor =
     actorsState.status === 'ready'
@@ -135,10 +161,75 @@ export function App() {
     setRoute(next);
   }
 
+  function navButton(key: RouteKey, label: string) {
+    return (
+      <button
+        key={key}
+        type="button"
+        className={route === key ? 'nav-btn active' : 'nav-btn'}
+        aria-current={route === key ? 'page' : undefined}
+        onClick={() => navigate(key)}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  // A tool page reached by link opens developer mode with it.
+  const devMode = mode === 'dev' || TOOL_ROUTES.includes(route);
+
+  function chooseMode(next: Mode | null) {
+    if (next) localStorage.setItem(STORAGE_MODE_KEY, next);
+    else localStorage.removeItem(STORAGE_MODE_KEY);
+    setMode(next);
+    setPickedRole(null);
+    if (next !== 'dev' && TOOL_ROUTES.includes(route)) navigate(currentActor?.role ?? 'guardian');
+  }
+
+  function leaveMode() {
+    signOut();
+    chooseMode(null);
+  }
+
+  function pickRole(role: Role) {
+    const accounts = actorsState.status === 'ready' ? actorsState.actors.filter((a) => a.role === role) : [];
+    // One account for the role: straight to its screen.
+    const [only] = accounts;
+    if (only && accounts.length === 1) signIn(only);
+    else setPickedRole(role);
+  }
+
+  // Who is signing in, when nobody is: the start screen, then a role, then its account.
+  function signInFlow(stayOn?: RouteKey) {
+    if (devMode) {
+      return (
+        <SignInCard
+          state={actorsState}
+          onSignIn={(a) => signIn(a, stayOn)}
+          onRetry={() => void loadBootstrap()}
+        />
+      );
+    }
+    if (mode !== 'user') return <ModePicker onPick={chooseMode} />;
+    if (pickedRole) {
+      return (
+        <AccountPicker
+          role={pickedRole}
+          state={actorsState}
+          onSignIn={(a) => signIn(a, stayOn)}
+          onBack={() => setPickedRole(null)}
+          onRetry={() => void loadBootstrap()}
+        />
+      );
+    }
+    return <RolePicker onPick={pickRole} onBack={() => chooseMode(null)} />;
+  }
+
   function signIn(actor: Actor, stayOn?: RouteKey) {
     localStorage.setItem(STORAGE_ACTOR_KEY, actor.id);
     setActorId(actor.id);
     setSelectedTripId(null);
+    setPickedRole(null);
     navigate(stayOn ?? actor.role);
   }
 
@@ -147,6 +238,7 @@ export function App() {
     localStorage.removeItem(STORAGE_ACTOR_KEY);
     setActorId(null);
     setSelectedTripId(null);
+    setPickedRole(null);
     setRosterState({ status: 'idle' });
   }
 
@@ -220,102 +312,79 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <header className="top-bar">
+        <div className="brand">
+          <img className="brand-mark" src="/favicon.svg" alt="" width={56} height={56} />
+          <h1>ProofPath</h1>
+        </div>
+        <span className="version">
+          v{APP_VERSION}
+          {devMode && ' · Developer'}
+        </span>
+      </header>
+
+      {/* Problems only: nothing shows while the coordinator answers. */}
       {!online && (
         <div className="banner banner-offline" role="status">
-          You are offline. Live API requests will fail until connection returns.
+          Offline. Handovers are kept on this phone and sent when you reconnect.
+        </div>
+      )}
+      {health.status === 'error' && (
+        <div className="banner banner-error" role="alert">
+          Can&apos;t reach ProofPath.
+          <button type="button" onClick={() => void loadBootstrap()}>
+            Retry
+          </button>
+        </div>
+      )}
+      {mismatch && (
+        <div className="banner banner-error" role="alert">
+          This app is out of date. Reload the page.
         </div>
       )}
 
-      <header className="top-bar">
-        <div>
-          <h1>ProofPath</h1>
-          <p className="muted">Verifiable custody for school transport</p>
-        </div>
+      {(currentActor || devMode) && (
+        <nav className="role-nav" aria-label="Main navigation">
+          {currentActor && (
+            <>
+              {navButton(currentActor.role, 'Home')}
+              {navButton('records', 'My Records')}
+              {navButton('enrol', 'Device Setup')}
+            </>
+          )}
+          {devMode && (
+            <>
+              {navButton('issuer', 'Issuer Controls')}
+              {navButton('walkthrough', 'Walkthrough')}
+              {navButton('checks', 'Phone Checks')}
+              {HandoverTest && navButton('handover', 'QR Handover Test')}
+            </>
+          )}
+        </nav>
+      )}
 
-        <div className="status-pill">
-          {health.status === 'loading' && 'Connecting…'}
-          {health.status === 'error' && `API offline (${health.message})`}
-          {health.status === 'ok' && !mismatch && `Coordinator OK · v${health.protocolVersion}`}
-          {mismatch && `Protocol mismatch (app v${PROTOCOL_VERSION})`}
-        </div>
-      </header>
-
-      {/* Role navigation: 5 roles + Phone Checks */}
-      <nav className="role-nav" aria-label="Role navigation">
-        {ROLES.map((r) => (
-          <button
-            key={r}
-            type="button"
-            className={route === r ? 'nav-btn active' : 'nav-btn'}
-            onClick={() => navigate(r)}
-          >
-            {ROLE_LABELS[r]}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={route === 'enrol' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('enrol')}
-        >
-          Device Setup
-        </button>
-        <button
-          type="button"
-          className={route === 'issuer' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('issuer')}
-        >
-          Issuer Controls
-        </button>
-        <button
-          type="button"
-          className={route === 'records' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('records')}
-        >
-          My Records
-        </button>
-        <button
-          type="button"
-          className={route === 'walkthrough' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('walkthrough')}
-        >
-          Walkthrough
-        </button>
-        <button
-          type="button"
-          className={route === 'checks' ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => navigate('checks')}
-        >
-          Phone Checks
-        </button>
-        {HandoverTest && (
-          <button
-            type="button"
-            className={route === 'handover' ? 'nav-btn active' : 'nav-btn'}
-            onClick={() => navigate('handover')}
-          >
-            QR Handover Test (dev only)
-          </button>
-        )}
-      </nav>
-
-      {/* Signed-in account strip */}
       {currentActor && (
         <div className="session-bar">
           <span>
-            Signed in as <strong>{currentActor.displayName}</strong> ({ROLE_LABELS[currentActor.role]}
-            {currentActor.schoolId ? ` · ${currentActor.schoolId}` : ''})
+            <strong>{currentActor.displayName}</strong>{' '}
+            <span className="muted">
+              {ROLE_LABELS[currentActor.role]}
+              {currentActor.schoolId ? ` · ${currentActor.schoolId}` : ''}
+            </span>
           </span>
-          <span className={`badge ${signer ? 'badge-pass' : 'badge-idle'}`}>
-            {signer ? 'Key unlocked' : 'Key locked'}
-          </span>
-          {signer && (
-            <button type="button" onClick={lockActiveSigner}>
-              Lock
+          <span className="session-actions">
+            <span className={`badge ${signer ? 'badge-pass' : 'badge-idle'}`}>
+              {signer ? 'Unlocked' : 'Locked'}
+            </span>
+            {signer && (
+              <button type="button" onClick={lockActiveSigner}>
+                Lock
+              </button>
+            )}
+            <button type="button" onClick={signOut}>
+              Switch account
             </button>
-          )}
-          <button type="button" onClick={signOut}>
-            Switch account
-          </button>
+          </span>
         </div>
       )}
 
@@ -345,36 +414,21 @@ export function App() {
           <WalkthroughPage key={currentActor?.id ?? 'none'} actor={currentActor} />
         ) : route === 'issuer' ? (
           <>
-            {!currentActor && (
-              <SignInCard
-                state={actorsState}
-                onSignIn={(a) => signIn(a, 'issuer')}
-                onRetry={() => void loadBootstrap()}
-              />
-            )}
+            {!currentActor && signInFlow('issuer')}
             <IssuerPage actor={currentActor} />
           </>
         ) : route === 'enrol' ? (
-          <>
-            {!currentActor && (
-              <SignInCard
-                state={actorsState}
-                onSignIn={(a) => signIn(a, 'enrol')}
-                onRetry={() => void loadBootstrap()}
-              />
-            )}
+          currentActor ? (
             <EnrolPage actor={currentActor} onOpenIssuer={() => navigate('issuer')} />
-          </>
+          ) : (
+            signInFlow('enrol')
+          )
         ) : !currentActor ? (
-          <SignInCard state={actorsState} onSignIn={signIn} onRetry={() => void loadBootstrap()} />
+          signInFlow()
         ) : currentActor.role !== route ? (
           <section className="card">
-            <h2>{ROLE_LABELS[route]} View</h2>
-            <p className="muted">
-              You are currently signed in as <strong>{currentActor.displayName}</strong> (
-              {ROLE_LABELS[currentActor.role]}). Pick a {ROLE_LABELS[route]} account to view this
-              route&apos;s scoped roster:
-            </p>
+            <h2>{ROLE_LABELS[route]}</h2>
+            <p className="muted">Switch to a {ROLE_LABELS[route]} account:</p>
             <div className="actor-grid">
               {actorsState.status === 'ready' &&
                 actorsState.actors
@@ -404,19 +458,107 @@ export function App() {
           />
         )}
 
-        <section className="card compact">
-          <h3>Standard Custody Path</h3>
-          <ol className="phase-list">
-            {PHASES.map((p) => (
-              <li key={p}>
-                <strong>{p}</strong> {PHASE_RULES[p].name} ({PHASE_RULES[p].giver.join('/')} →{' '}
-                {PHASE_RULES[p].receiver.join('/')})
-              </li>
-            ))}
-          </ol>
-        </section>
+        {route === 'walkthrough' && (
+          <section className="card compact">
+            <h3>Standard Custody Path</h3>
+            <ol className="phase-list">
+              {PHASES.map((p) => (
+                <li key={p}>
+                  <strong>{p}</strong> {PHASE_RULES[p].name} ({PHASE_RULES[p].giver.join('/')} →{' '}
+                  {PHASE_RULES[p].receiver.join('/')})
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </main>
+
+      {(currentActor || devMode) && !ackLink && (
+        <footer className="app-footer">
+          <button type="button" className="link-btn" onClick={leaveMode}>
+            {devMode ? 'Exit developer mode' : 'Back to start'}
+          </button>
+        </footer>
+      )}
     </div>
+  );
+}
+
+function ModePicker({ onPick }: { onPick: (mode: Mode) => void }) {
+  return (
+    <section className="mode-grid" aria-label="Who is using ProofPath">
+      <button type="button" className="mode-tile mode-user" onClick={() => onPick('user')}>
+        <span className="tile-k">Families and staff</span>
+        <span className="tile-v">Start</span>
+      </button>
+      <button type="button" className="mode-tile" onClick={() => onPick('dev')}>
+        <span className="tile-k">Developers and testers</span>
+        <span className="tile-v">Developer</span>
+      </button>
+    </section>
+  );
+}
+
+function RolePicker({ onPick, onBack }: { onPick: (role: Role) => void; onBack: () => void }) {
+  return (
+    <section>
+      <div className="section-head">
+        <h2>Who are you?</h2>
+        <button type="button" className="link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+      <div className="tile-grid">
+        {USER_ROLES.map(({ role, label }) => (
+          <button key={role} type="button" className="tile" onClick={() => onPick(role)}>
+            <span className="tile-v">{label}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+interface AccountPickerProps {
+  role: Role;
+  state: ActorsState;
+  onSignIn: (actor: Actor) => void;
+  onBack: () => void;
+  onRetry: () => void;
+}
+
+function AccountPicker({ role, state, onSignIn, onBack, onRetry }: AccountPickerProps) {
+  const label = USER_ROLES.find((r) => r.role === role)?.label ?? ROLE_LABELS[role];
+  return (
+    <section>
+      <div className="section-head">
+        <h2>{label}</h2>
+        <button type="button" className="link-btn" onClick={onBack}>
+          Back
+        </button>
+      </div>
+      {state.status === 'loading' && <p className="state-box">Loading…</p>}
+      {state.status === 'error' && (
+        <div className="state-box state-error">
+          <p>Could not load accounts.</p>
+          <button type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      )}
+      {state.status === 'ready' && (
+        <div className="actor-grid">
+          {state.actors
+            .filter((a) => a.role === role)
+            .map((actor) => (
+              <button key={actor.id} type="button" className="actor-btn" onClick={() => onSignIn(actor)}>
+                <strong>{actor.displayName}</strong>
+                {actor.schoolId && <span className="muted">{actor.schoolId}</span>}
+              </button>
+            ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -429,8 +571,7 @@ interface SignInCardProps {
 function SignInCard({ state, onSignIn, onRetry }: SignInCardProps) {
   return (
     <section className="card">
-      <h2>Sign In (Demo Accounts)</h2>
-      <p className="muted">Choose a role account to inspect its scoped trip and roster.</p>
+      <h2>Accounts</h2>
 
       {state.status === 'loading' && <p className="state-box">Loading demo accounts…</p>}
 
@@ -447,25 +588,33 @@ function SignInCard({ state, onSignIn, onRetry }: SignInCardProps) {
         <p className="state-box">No demo accounts returned by the coordinator.</p>
       )}
 
-      {state.status === 'ready' && state.actors.length > 0 && (
-        <div className="actor-grid">
-          {state.actors.map((actor) => (
-            <button
-              key={actor.id}
-              type="button"
-              className="actor-btn"
-              onClick={() => onSignIn(actor)}
-            >
-              <strong>{actor.displayName}</strong>
-              <span className="muted">
-                {ROLE_LABELS[actor.role]}
-                {actor.schoolId ? ` · ${actor.schoolId}` : ''}
-                {actor.vanId ? ` · ${actor.vanId}` : ''}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+      {state.status === 'ready' &&
+        ROLES.map((role) => {
+          const actors = state.actors.filter((a) => a.role === role);
+          if (actors.length === 0) return null;
+          return (
+            <div key={role} className="sign-in-group">
+              <h3>{ROLE_LABELS[role]}</h3>
+              <div className="actor-grid">
+                {actors.map((actor) => (
+                  <button
+                    key={actor.id}
+                    type="button"
+                    className="actor-btn"
+                    onClick={() => onSignIn(actor)}
+                  >
+                    <strong>{actor.displayName}</strong>
+                    <span className="muted">
+                      {actor.id}
+                      {actor.schoolId ? ` · ${actor.schoolId}` : ''}
+                      {actor.vanId ? ` · ${actor.vanId}` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
     </section>
   );
 }

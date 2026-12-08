@@ -9,8 +9,8 @@
 //     coordinator. Nor is /chain: seal reads must always come live from the
 //     chain.
 
-const CACHE = 'proofpath-shell-v1';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE = 'proofpath-shell-v2';
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
