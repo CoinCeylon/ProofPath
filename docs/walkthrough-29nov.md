@@ -10,6 +10,10 @@ served by the coordinator at `PUBLIC_ORIGIN`, from a committed revision. No dev
 server, no dev-only Copy / Paste code buttons, no browser flags. If a step only
 works with one of those, it fails.
 
+To practise on your own PC first, see [Local practice runs](#local-practice-runs).
+Those runs give you logs to check against, but they don't go in the Results
+table.
+
 Accounts are the seeded demo accounts (`fixtures/seed.json`):
 `guardian-1` (Child 1 and Child 2, school A), `guardian-2` (Child 3 and
 Child 4, school B), `driver-1`, `gate-a`, `gate-b`, `collector-1`,
@@ -141,6 +145,63 @@ Preprod after its cutoff, before any receipt is shown.
 Anything not live on the day (an undelivered SMS channel, a seal still
 pending, a missing receipt) is labelled as such in the demo, as the plan's
 fallback says.
+
+## Local practice runs
+
+Sections 1 to 3 run on your own PC with no `.env` secrets: the same app and
+coordinator, on the seeded test accounts, with collector passes proved by the
+local adapter instead of Midnight Preprod and SMS in mock mode. Use it to
+rehearse the routes and catch bugs before the staging run. A quick tunnel
+gives the phones a real `https://` address, so the camera, the phone key and
+offline mode work as on staging, with no browser flags.
+
+**What it can't do.** No real Midnight pass (disputed row 1 passes on the
+local adapter only), no Cardano seal or `deploy:phones` (section 4 steps 3 to
+8), and no live SMS (disputed row 6 and section 4 step 9 stay blocked). Those
+need the staging PC's `.env`; never copy it, since it holds the wallet seed.
+
+Once, on your PC (PowerShell, Node 22 or later):
+
+1. Install the tunnel client: `winget install --id Cloudflare.cloudflared`.
+2. In the repo, get the latest `main` and its packages: `git pull`, then
+   `npm install`.
+
+Each run, from the repo root:
+
+1. Make the run's trip, as on staging but on your PC. Use `local` in your own
+   note of the run, since the trip id looks the same:
+   `node --import tsx staging/dated-seed.ts 2026-12-09 1`.
+   It prints two lines, `FIXTURES_PATH=…` and `STORE_FILE=…`. Put both in a
+   `.env` file at the repo root (create it if needed, it's git-ignored),
+   replacing any earlier ones. They are the only lines it needs.
+2. Build the app: `npm run build`.
+3. Start the coordinator, which serves the built app on port 8787, and leave
+   it running: `npm run start -w @proofpath/api`. It prints
+   `pass proofs: local adapter`.
+4. In a second window, start the tunnel and leave it running:
+   `cloudflared tunnel --url http://localhost:8787`. Copy the
+   `https://….trycloudflare.com` address it prints.
+5. Both phones open that address. Then setup steps 4 and 5 from section 0
+   (Device Setup, Issuer Controls with the keys from `fixtures/keys.json`,
+   Clear log). Skip `deploy:phones`: nothing is sealed locally.
+6. Run sections 1, 2 and 3 as written, with the same snapshots.
+7. Export the log on each phone and save it as
+   `docs/walkthrough-logs/local-<trip>-<phone>.md`.
+
+**Reset** = a new run number in step 1, the two new lines in `.env`, then stop
+the coordinator (Ctrl+C) and start it again (step 3). The tunnel can stay
+running and keeps its address. The new store means setting up the phones'
+keys again. The tunnel address changes whenever `cloudflared` restarts, and a
+new address is a new site to the phone: set the keys up again there too.
+
+**Recording.** Note each practice run in the table below, with the revision
+(`git rev-parse --short HEAD`), not in Results. A row that fails locally will
+most likely fail on staging too: report it the same way (see the run sheet),
+and say it was a local run.
+
+| Date | Revision | Trip | Sections run | Passed | Failed | Notes / issue links |
+|---|---|---|---|---|---|---|
+| | | | | | | |
 
 ## Results
 
