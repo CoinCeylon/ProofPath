@@ -82,7 +82,7 @@ export function SchoolGate({
   const holdFor = (key: string) => (on: boolean) => onHold?.(key, on);
   const keyOf = (phase: string, v: number, list: ChildPlan[]) =>
     `${batchKey(phase, v)}-${list.map((k) => k.riderId).join()}`;
-  const titleOf = (text: string, v: number, versions: number[]) => (versions.length > 1 ? `${text} (plan v${v})` : text);
+  const titleOf = (text: string, v: number, versions: number[]) => (versions.length > 1 ? `${text} (Plan v${v})` : text);
   const arrivingVersions = versionsOf(arriving);
   const boardingVersions = versionsOf(boarding);
 

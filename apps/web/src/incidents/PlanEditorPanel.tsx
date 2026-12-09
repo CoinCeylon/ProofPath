@@ -6,6 +6,7 @@ import type { DeviceSigner } from '../device/deviceKey.js';
 import { RiderTicks } from '../gate/RiderTicks.js';
 import type { ChildPlan } from '../handover/coordinator.js';
 import { explainIncidentError, submitPlanEdit } from './incidentApi.js';
+import { Button } from '../ui/primitives.js';
 
 // The signed plan editor. Every change to a child's day is signed with this
 // phone's key and moves the child to a new plan version; any collector pass
@@ -140,14 +141,10 @@ export function PlanEditorPanel({
         <span>Note {kind === 'schedule_edit' ? '(required)' : '(optional)'}</span>
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {actor.role === 'guardian' && (
-        <p className="muted">To name someone else to collect a child, use Invite a collector instead.</p>
-      )}
-      <p className="muted">Signing moves these children to a new plan version. Any collector pass for them stops working.</p>
       {problem && <p className="muted">{problem}</p>}
-      <button type="button" disabled={busy || problem !== null} onClick={() => void save()}>
-        {busy ? 'Signing…' : 'Sign and save the change'}
-      </button>
+      <Button size="full" variant="primary" disabled={busy || problem !== null} onClick={() => void save()}>
+        {busy ? 'Signing…' : 'Sign & Save Plan Change'}
+      </Button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>
   );

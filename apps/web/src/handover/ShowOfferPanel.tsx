@@ -167,7 +167,7 @@ export function ShowOfferPanel({
           </div>
           {scanning && (
             <QrScanner
-              prompt="Scan the return code on the other phone"
+              prompt="Scan the Return Code on the Other Phone"
               onScan={onScan}
               onCancel={() => setScanning(false)}
             />

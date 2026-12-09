@@ -1,7 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="ProofPath">
-  <rect width="120" height="120" fill="#0B1F4B"/>
-  <g transform="translate(-8 -1)">
-    <path d="M38 98V24H78V62H38" fill="none" stroke="#FFC400" stroke-width="16" stroke-linejoin="miter"/>
-    <polyline points="62,86 74,98 100,72" fill="none" stroke="#FF4D2E" stroke-width="12" stroke-linejoin="miter" stroke-linecap="square"/>
-  </g>
+  <rect width="120" height="120" fill="#84bff0"/>
+  <path fill="white" fill-rule="evenodd" d="M27 95V24h37c16 0 26 9 26 23S80 70 64 70H43v25zm16-40h20c7 0 11-3 11-8s-4-8-11-8H43z"/>
+  <path d="m65 84 11 11 24-27" fill="none" stroke="#16724f" stroke-width="10" stroke-linecap="square"/>
 </svg>

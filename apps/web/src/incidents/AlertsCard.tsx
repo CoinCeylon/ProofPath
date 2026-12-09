@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actor } from '../api.js';
+import { AppIcon } from '../ui/icons.js';
+import { Button, StatusBadge } from '../ui/primitives.js';
 import { ackAlertInApp, explainIncidentError, fetchAlerts, type CustodyAlert } from './incidentApi.js';
-
-// Alerts for the signed-in account (alert acknowledgement). The coordinator's
-// watchdog raises an alert when a handover window is missed, two phones'
-// headcounts differ, receipts conflict or the end-of-route sweep fails, and
-// escalates it if nobody acknowledges. This card checks every 20 seconds,
-// sounds an alarm for a new critical alert (once alarm sound is turned on by
-// a tap), and lets an eligible person tap "I've seen this", which posts the
-// same one-use acknowledgement as the SMS link and stops the escalation.
 
 const POLL_MS = 20_000;
 
 const KIND_TEXT: Readonly<Record<CustodyAlert['kind'], string>> = {
   routine_handover: 'Handover',
-  missed_window: 'Missed handover window',
-  gate_mismatch: 'Gate headcount mismatch',
-  parent_conflict: 'Receipt conflict',
-  sweep_failure: 'Child still on the van',
+  missed_window: 'Missed Handover Window',
+  gate_mismatch: 'Gate Headcount Mismatch',
+  parent_conflict: 'Receipt Conflict',
+  sweep_failure: 'Child Still on Van',
 };
 
 function playAlarm(ctx: AudioContext): void {
@@ -47,7 +41,6 @@ export function AlertsCard({ actor }: { actor: Actor }) {
     try {
       const all = await fetchAlerts(actor);
       const active = all.filter((a) => a.tier >= 2 && (a.status === 'open' || a.status === 'escalated'));
-      // Sound the alarm only for critical alerts that appeared since the last check.
       if (seenRef.current !== null && audioRef.current) {
         const fresh = active.some((a) => a.dutyAlarm && !seenRef.current!.has(a.id));
         if (fresh) playAlarm(audioRef.current);
@@ -96,12 +89,16 @@ export function AlertsCard({ actor }: { actor: Actor }) {
     return (
       <section className="card compact">
         <div className="check-top">
-          <strong>Alerts</strong>
-          <span className="badge badge-pass">None Open</span>
-          {!soundOn && (
-            <button type="button" onClick={turnOnSound}>
-              Enable Alarm Sound
-            </button>
+          <div className="check-top-left">
+            <AppIcon name="alerts" size={22} />
+            <StatusBadge tone="pass">No Active Alerts</StatusBadge>
+          </div>
+          {!soundOn ? (
+            <Button size="action" variant="secondary" onClick={turnOnSound}>
+              Enable Alarm
+            </Button>
+          ) : (
+            <StatusBadge tone="idle">Alarm Ready</StatusBadge>
           )}
         </div>
       </section>
@@ -111,37 +108,44 @@ export function AlertsCard({ actor }: { actor: Actor }) {
   return (
     <section className="card">
       <div className="check-top">
-        <strong>Alerts</strong>
-        {alerts && alerts.length > 0 && <span className="badge badge-fail">{alerts.length} Open</span>}
-        {!soundOn && (
-          <button type="button" onClick={turnOnSound}>
-            Enable Alarm Sound
-          </button>
+        <div className="check-top-left">
+          <AppIcon name="alerts" size={22} />
+          <strong>Alerts</strong>
+          {alerts && alerts.length > 0 && (
+            <StatusBadge tone="danger">{alerts.length} Open</StatusBadge>
+          )}
+        </div>
+        {!soundOn ? (
+          <Button size="action" variant="secondary" onClick={turnOnSound}>
+            Enable Alarm
+          </Button>
+        ) : (
+          <StatusBadge tone="idle">Alarm Ready</StatusBadge>
         )}
       </div>
       {error && <p className="state-box state-error">{error}</p>}
       <ul className="roster-list">
         {(alerts ?? []).map((a) => (
           <li key={a.id} className="roster-row">
-            <div>
+            <div className="roster-row-info">
               <strong>
                 {KIND_TEXT[a.kind]}
                 {a.event ? ` · ${a.event}` : ''}
               </strong>
-              <div>{a.summary}</div>
-              <div className="muted">
-                {new Date(a.createdAt).toLocaleTimeString()} · trip {a.tripId}
-                {a.status === 'escalated' && ' · escalated to the next contact'}
-              </div>
-            </div>
-            <div className="trip-actions">
-              <span className={`badge ${a.status === 'escalated' ? 'badge-fail' : 'badge-running'}`}>
-                {a.status === 'escalated' ? 'Escalated' : 'Tier 2'}
+              <span>{a.summary}</span>
+              <span className="muted">
+                {new Date(a.createdAt).toLocaleTimeString()}
+                {a.status === 'escalated' ? ' · Escalated' : ''}
               </span>
+            </div>
+            <div className="session-actions">
+              <StatusBadge tone={a.status === 'escalated' ? 'danger' : 'warn'}>
+                {a.status === 'escalated' ? 'Escalated' : 'Active'}
+              </StatusBadge>
               {canAck(a) && (
-                <button type="button" disabled={busy !== null} onClick={() => void ack(a)}>
-                  {busy === a.id ? 'Sending…' : "I've seen this"}
-                </button>
+                <Button size="action" variant="accent" disabled={busy !== null} onClick={() => void ack(a)}>
+                  {busy === a.id ? 'Sending…' : 'Acknowledge'}
+                </Button>
               )}
             </div>
           </li>

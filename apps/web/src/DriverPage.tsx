@@ -17,89 +17,55 @@ import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js
 import { useTripPlans } from './handover/useTripPlans.js';
 import { SweepCard } from './incidents/SweepCard.js';
 import { RiderSyncCard } from './sync/RiderSyncCard.js';
+import { useAppMode } from './ui/mode.js';
+import { IconButton, DetailHelp, Button, childStatusView, CollapsiblePanel, StatusBadge } from './ui/primitives.js';
 
-// The driver's route for today's trip.
-//   - Start duty keeps the screen awake and turns on alarm sound.
-//   - H1 morning boarding: the driver RECEIVES, so shows a signed offer QR to
-//     the guardian, then scans the guardian's return.
-//   - H4 home stop: the driver GIVES, so scans the guardian's offer QR and
-//     shows a signed return. A child whose guardian approved a collector at
-//     the home stop goes to that collector instead, after a live pass check.
-//   - Self-release: a child whose guardian signed a self-release for today
-//     leaves the van alone at the home stop; only the driver signs.
-//   - SMS fallback: if a guardian cannot scan at H1 or H4, the coordinator
-//     sends them a one-time code by SMS; the driver types it in and signs.
-//     It is recorded as a weaker handover.
-//   - H2 school arrival and H3 afternoon boarding: the gate checklist for
-//     each school, signed as a batch with the gate staff.
-//   - Driver transfer: hand the children on the van to another credentialed
-//     driver (two-phone handover); a substitute driver not on any trip yet
-//     can take over from here too.
-//   - End of route: the sweep lists any child still on the van; the driver
-//     signs the route close, which the coordinator refuses while one is.
-//   - Sync status: each child's committed, pending or disputed state.
-// After a driver transfer, only the driver who holds the children now sees
-// their H2, H4 and self-release steps (handover/custodyStage.ts).
-// While any handover is still open, the page holds its data (useTripPlans),
-// so a refresh never removes a code the other phone still has to scan.
-
-function holderPill(c: ChildPlan) {
-  return <span className={`holder-pill holder-${c.currentHolder}`}>Holder: {c.currentHolder}</span>;
-}
-
-/** Children waiting for H1 at their home stop: still with the guardian, nothing signed yet. */
-const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
-/** With this driver after afternoon boarding (H3, or a transfer after it), waiting for H4. */
-const needsH4 = (c: ChildPlan, me: string) => afterAfternoonBoarding(c) && heldBy(c, me) && c.expectedStages.includes('H4');
-
-/** With this driver after H3 (or a transfer after it), with no H4 on today's plan: the guardian signed a self-release. */
+const needsH1 = (c: ChildPlan) =>
+  c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
+const needsH4 = (c: ChildPlan, me: string) =>
+  afterAfternoonBoarding(c) && heldBy(c, me) && c.expectedStages.includes('H4');
 const needsSelfRelease = (c: ChildPlan, me: string) =>
   afterAfternoonBoarding(c) &&
   heldBy(c, me) &&
   !c.expectedStages.includes('H4') &&
   c.expectedStages.includes('H3') &&
   !c.authorizedCollector;
-
-/** The guardian approved a collector to receive this child at the home stop. */
 const toHomeCollector = (c: ChildPlan) => c.authorizedCollector?.stopId.startsWith('home:') === true;
 
-/** One offer covers one family on one plan version. */
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
   const v = kids[0]?.planVersion;
   return kids.filter((k) => k.planVersion === v);
 }
 
 export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const duty = useDuty();
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
   const onTransfer = (r: CommitResult) => {
-    setNotice(`Driver transfer recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+    setNotice(`Driver transfer recorded (${r.updatedRiders.length}).`);
     void reload();
   };
 
   if (state.status === 'loading') return <section className="card">Loading today&apos;s route…</section>;
   if (state.status === 'empty') {
-    // A substitute driver has no trip until a transfer to them is recorded.
     return (
       <section className="card">
         <p className="state-box">{state.reason}</p>
-        <div className="check-list">
-          {notice && <p className="state-box">{notice}</p>}
-          <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
-        </div>
+        {notice && <p className="state-box">{notice}</p>}
+        <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
       </section>
     );
   }
   if (state.status === 'error') {
     return (
       <section className="card">
-        <p className="state-box state-error">Could not load the route: {state.message}</p>
-        <button type="button" onClick={() => void reload()}>
+        <p className="state-box state-error">Could not load route: {state.message}</p>
+        <Button size="action" variant="secondary" onClick={() => void reload()}>
           Retry
-        </button>
+        </Button>
       </section>
     );
   }
@@ -112,69 +78,86 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
     families.set(key, [...(families.get(key) ?? []), p]);
   }
   const riderName = (id: string) => plans.find((p) => p.riderId === id)?.displayName ?? id;
+  const onVanCount = plans.filter((p) => heldBy(p, actor.id)).length;
 
   return (
-    <section className="card">
-      <div className="trip-header">
-        <div>
-          <h2>{trip.vanLabel}</h2>
-          <p className="muted">
-            Trip <code>{trip.id}</code> · {trip.date} · {trip.status}
-          </p>
+    <div className="check-list">
+      <section className="card">
+        <div className="trip-header">
+          <div className="trip-title-block">
+            <h2>{trip.vanLabel}</h2>
+            <p className="muted">
+              {trip.date} · {onVanCount} on van
+            </p>
+          </div>
+          <div className="trip-actions">
+            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+            <IconButton
+              icon={held ? 'clock' : 'refresh'}
+              label={held ? 'Refresh After Handover' : 'Refresh'}
+              onClick={() => void reload()}
+            />
+          </div>
         </div>
-        <div className="trip-actions">
-          <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh After Handover' : 'Refresh'}
-          </button>
-        </div>
-      </div>
 
-      <div className="check-list">
         <DutyCard duty={duty} />
 
         {!signer && (
-          <div className="check-row">
-            <p className="state-box">This phone&apos;s key is locked. Unlock it to sign handovers.</p>
-            <button type="button" onClick={onOpenSetup}>
+          <div className="lock-cta-box">
+            <div>
+              <strong>Signing Key: Locked</strong>
+              <p className="muted">Unlock with your PIN to sign handovers.</p>
+            </div>
+            <Button size="full" variant="primary" onClick={onOpenSetup}>
               Open Device Setup
-            </button>
+            </Button>
           </div>
         )}
 
         {notice && <p className="state-box">{notice}</p>}
 
-        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
-
-        {[...families.entries()].map(([guardianId, kids]) => {
+        {/* Home Stops */}
+        {[...families.entries()].map(([guardianId, kids], idx) => {
           const h1 = samePlan(kids.filter(needsH1));
           const h4 = samePlan(kids.filter((k) => needsH4(k, actor.id) && !toHomeCollector(k)));
           const h4Collector = kids.filter((k) => needsH4(k, actor.id) && toHomeCollector(k));
           const selfRelease = samePlan(kids.filter((k) => needsSelfRelease(k, actor.id)));
           const first = h1[0] ?? h4[0];
+          const stopTitle = `Home Stop ${idx + 1}`;
+
           return (
             <div key={guardianId} className="check-row">
               <div className="check-top">
-                <strong>Stop {homeStopId(guardianId)}</strong>
+                <div className="inline-heading">
+                  <strong>{stopTitle}</strong>
+                  {isDev && <DetailHelp label="Stop Details">{homeStopId(guardianId)}</DetailHelp>}
+                </div>
+                <StatusBadge tone="idle">{kids.length} Rider{kids.length === 1 ? '' : 's'}</StatusBadge>
               </div>
               <ul className="roster-list">
-                {kids.map((k) => (
-                  <li key={k.riderId} className="roster-row">
-                    <span>
-                      <strong>{k.displayName}</strong>{' '}
-                      <span className="muted">
-                        ({k.grade}, {schoolName.get(k.schoolId) ?? k.schoolId}) · last {k.lastEventKind ?? 'none'}
-                      </span>
-                    </span>
-                    {holderPill(k)}
-                  </li>
-                ))}
+                {kids.map((k) => {
+                  const st = childStatusView(k, isDev);
+                  return (
+                    <li key={k.riderId} className="roster-row">
+                      <div className="inline-heading">
+                        <strong>{k.displayName}</strong>
+                        <DetailHelp label={`Rider Details for ${k.displayName}`}>
+                          <p>Grade {k.grade}</p>
+                          <p>{schoolName.get(k.schoolId) ?? k.schoolId}</p>
+                        </DetailHelp>
+                      </div>
+                      <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                    </li>
+                  );
+                })}
               </ul>
+
               {signer && first && h1.length > 0 && (
                 <ShowOfferPanel
                   key={`h1-${guardianId}-${h1.map((k) => k.riderId).join()}`}
                   actor={actor}
                   signer={signer}
-                  title="H1 · Morning Boarding: Show This to the Guardian"
+                  title="Morning Boarding · Show QR to Guardian"
                   makeOffer={(s) =>
                     makeStopOffer(s, {
                       event: 'H1',
@@ -188,59 +171,67 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   }
                   childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
                   onCommitted={(r) => {
-                    setNotice(`H1 recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    setNotice(`Morning boarding recorded (${r.updatedRiders.length}).`);
                     void reload();
                   }}
                   onHold={(on) => hold(`h1-${guardianId}`, on)}
                 />
               )}
+
               {signer && h1.length > 0 && (
-                <SmsFallbackPanel
-                  key={`h1sms-${guardianId}-${h1.map((k) => k.riderId).join()}`}
-                  actor={actor}
-                  signer={signer}
-                  tripId={trip.id}
-                  event="H1"
-                  stopId={homeStopId(guardianId)}
-                  kids={h1}
-                  onCommitted={(r) => {
-                    setNotice(`H1 by SMS code (weaker): ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
-                    void reload();
-                  }}
-                  onHold={(on) => hold(`h1sms-${guardianId}`, on)}
-                />
+                <CollapsiblePanel title="SMS Code Fallback (Morning)">
+                  <SmsFallbackPanel
+                    key={`h1sms-${guardianId}-${h1.map((k) => k.riderId).join()}`}
+                    actor={actor}
+                    signer={signer}
+                    tripId={trip.id}
+                    event="H1"
+                    stopId={homeStopId(guardianId)}
+                    kids={h1}
+                    onCommitted={(r) => {
+                      setNotice(`Morning boarding recorded by SMS (${r.updatedRiders.length}).`);
+                      void reload();
+                    }}
+                    onHold={(on) => hold(`h1sms-${guardianId}`, on)}
+                  />
+                </CollapsiblePanel>
               )}
+
               {signer && h4.length > 0 && (
                 <ScanOfferPanel
                   key={`h4-${guardianId}-${h4.map((k) => k.riderId).join()}`}
                   actor={actor}
                   signer={signer}
-                  title="H4 · Home Stop: Scan the Guardian's Offer"
+                  title="Home Drop-Off · Scan Guardian Offer"
                   expect={{ event: 'H4', tripId: trip.id, giverRole: 'driver' }}
                   childName={(ref) => h4.find((k) => k.saltedRef === ref)?.displayName ?? null}
                   onCommitted={(r) => {
-                    setNotice(`H4 recorded: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    setNotice(`Home drop-off recorded (${r.updatedRiders.length}).`);
                     void reload();
                   }}
                   onHold={(on) => hold(`h4-${guardianId}`, on)}
                 />
               )}
+
               {signer && h4.length > 0 && (
-                <SmsFallbackPanel
-                  key={`h4sms-${guardianId}-${h4.map((k) => k.riderId).join()}`}
-                  actor={actor}
-                  signer={signer}
-                  tripId={trip.id}
-                  event="H4"
-                  stopId={homeStopId(guardianId)}
-                  kids={h4}
-                  onCommitted={(r) => {
-                    setNotice(`H4 by SMS code (weaker): ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
-                    void reload();
-                  }}
-                  onHold={(on) => hold(`h4sms-${guardianId}`, on)}
-                />
+                <CollapsiblePanel title="SMS Code Fallback (Home)">
+                  <SmsFallbackPanel
+                    key={`h4sms-${guardianId}-${h4.map((k) => k.riderId).join()}`}
+                    actor={actor}
+                    signer={signer}
+                    tripId={trip.id}
+                    event="H4"
+                    stopId={homeStopId(guardianId)}
+                    kids={h4}
+                    onCommitted={(r) => {
+                      setNotice(`Home drop-off recorded by SMS (${r.updatedRiders.length}).`);
+                      void reload();
+                    }}
+                    onHold={(on) => hold(`h4sms-${guardianId}`, on)}
+                  />
+                </CollapsiblePanel>
               )}
+
               {signer && selfRelease.length > 0 && (
                 <SelfReleasePanel
                   key={`sr-${guardianId}-${selfRelease.map((k) => k.riderId).join()}`}
@@ -255,6 +246,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   }}
                 />
               )}
+
               {signer && h4Collector.length > 0 && (
                 <ReleaseToCollectorPanel
                   key={`h4c-${guardianId}-${h4Collector.map((k) => k.riderId).join()}`}
@@ -264,7 +256,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                   event="H4"
                   kids={h4Collector}
                   onCommitted={(r) => {
-                    setNotice(`H4 to collector: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+                    setNotice(`Released to collector (${r.updatedRiders.length}).`);
                     void reload();
                   }}
                   onHold={(on) => hold(`h4c-${guardianId}`, on)}
@@ -274,6 +266,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
           );
         })}
 
+        {/* School Gate Checklists */}
         {signer &&
           trip.schoolIds.map((schoolId) => (
             <SchoolGate
@@ -292,30 +285,48 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
               onHold={hold}
             />
           ))}
+      </section>
 
-        {signer && (
-          <GiveTransferPanel
+      {/* Secondary Driver Operations — Collapsible */}
+      <section className="card compact">
+        <CollapsiblePanel
+          title="End of Route Sweep"
+          badge={
+            <StatusBadge tone={onVanCount > 0 ? 'danger' : 'pass'}>
+              {onVanCount > 0 ? `${onVanCount} On Van` : 'Van Empty'}
+            </StatusBadge>
+          }
+        >
+          <SweepCard
             actor={actor}
             signer={signer}
             tripId={trip.id}
-            kids={plans.filter((p) => heldBy(p, actor.id))}
-            onCommitted={onTransfer}
-            onHold={(on) => hold('transfer-give', on)}
+            refreshKey={`${trip.status}|${plans.map((p) => `${p.riderId}:${p.currentHolder}`).join()}`}
+            onClosed={(message) => {
+              setNotice(message);
+              void reload();
+            }}
           />
-        )}
-        <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
+        </CollapsiblePanel>
 
-        <SweepCard
-          actor={actor}
-          signer={signer}
-          tripId={trip.id}
-          refreshKey={`${trip.status}|${plans.map((p) => `${p.riderId}:${p.currentHolder}`).join()}`}
-          onClosed={(message) => {
-            setNotice(message);
-            void reload();
-          }}
-        />
-      </div>
-    </section>
+        <CollapsiblePanel title="Driver Transfer" subtitle="Hand off or take over van">
+          {signer && (
+            <GiveTransferPanel
+              actor={actor}
+              signer={signer}
+              tripId={trip.id}
+              kids={plans.filter((p) => heldBy(p, actor.id))}
+              onCommitted={onTransfer}
+              onHold={(on) => hold('transfer-give', on)}
+            />
+          )}
+          <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
+        </CollapsiblePanel>
+
+        <CollapsiblePanel title="Sync Status" subtitle="Per-rider sync state">
+          <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+        </CollapsiblePanel>
+      </section>
+    </div>
   );
 }

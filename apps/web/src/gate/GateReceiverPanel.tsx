@@ -214,7 +214,7 @@ export function GateReceiverPanel({
             </button>
           </div>
           {scanning && (
-            <QrScanner prompt="Scan the return code, then the list code" onScan={onScan} onCancel={() => setScanning(false)} />
+            <QrScanner prompt="Scan the Return Code, Then the List Code" onScan={onScan} onCancel={() => setScanning(false)} />
           )}
           <DevPasteCode onCode={onScan} />
           {note && <p className="state-box">{note}</p>}

@@ -6,6 +6,7 @@ import type { ChildPlan } from '../handover/coordinator.js';
 import { homeStopId } from '../handover/stopSigning.js';
 import { QrCode } from '../qr/QrCode.js';
 import { createInvite, explainPassError, inviteLinkUrl, type PassLocation } from './passApi.js';
+import { Button } from '../ui/primitives.js';
 
 // The guardian names someone else to collect a child (pass delivery, step 1).
 // The guardian picks the children, the pickup place and the collector's name;
@@ -91,10 +92,7 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
 
       {!link && (
         <>
-          <p className="muted">
-            Name someone else to collect your child once. They get a one-time pass on their own phone, which you approve
-            after checking them in person.
-          </p>
+          <p className="muted">Create a single-use pickup pass for another person.</p>
           <RiderTicks
             title="Children They Will Collect"
             riders={kids.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion}` }))}
@@ -113,9 +111,9 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
             <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
           </label>
           {problem && <p className="muted">{problem}</p>}
-          <button type="button" onClick={() => void create()} disabled={busy || problem !== null}>
-            {busy ? 'Creating…' : 'Create invite link'}
-          </button>
+          <Button size="full" variant="primary" onClick={() => void create()} disabled={busy || problem !== null}>
+            {busy ? 'Creating…' : 'Create Invite Link'}
+          </Button>
         </>
       )}
 
@@ -129,9 +127,10 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
           <p>
             <code style={{ wordBreak: 'break-all' }}>{link.url}</code>
           </p>
-          <div className="trip-actions">
-            <button
-              type="button"
+          <div className="btn-grid-2">
+            <Button
+              size="grid"
+              variant="primary"
               onClick={() =>
                 void navigator.clipboard
                   .writeText(link.url)
@@ -139,11 +138,11 @@ export function InviteCollectorPanel({ actor, tripId, kids }: { actor: Actor; tr
                   .catch(() => setCopied(false))
               }
             >
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-            <button type="button" onClick={startAgain}>
+              {copied ? 'Copied' : 'Copy Link'}
+            </Button>
+            <Button size="grid" variant="secondary" onClick={startAgain}>
               Done
-            </button>
+            </Button>
           </div>
           <p className="muted">
             When their phone has accepted it, approve the pass below after comparing the fingerprint on both phones.

@@ -227,7 +227,7 @@ export function ScanOfferPanel({
         </button>
       )}
       {scanning && (
-        <QrScanner prompt="Scan the offer on the other phone" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt="Scan the Offer on the Other Phone" onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {!scanned && <DevPasteCode onCode={onScan} />}
       {scanNote && <p className="state-box state-error">{scanNote}</p>}

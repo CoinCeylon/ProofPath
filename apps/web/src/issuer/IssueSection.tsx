@@ -49,12 +49,12 @@ export function IssueSection({
       )}
       {phoneKey && (
         <button type="button" onClick={() => setKey(phoneKey)}>
-          Use this phone&apos;s key ({fingerprint(phoneKey)})
+          Use This Phone&apos;s Key ({fingerprint(phoneKey)})
         </button>
       )}
       {pendingKey && (
         <button type="button" onClick={() => setKey(pendingKey)}>
-          Use this phone&apos;s new waiting key ({fingerprint(pendingKey)})
+          Use This Phone&apos;s New Waiting Key ({fingerprint(pendingKey)})
         </button>
       )}
       {kind === 'operator' && (

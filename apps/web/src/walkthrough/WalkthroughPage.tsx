@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchTrips, type Actor, type ScopedTripSummary } from '../api.js';
 import { explainCommitError, fetchPlans, type ChildPlan } from '../handover/coordinator.js';
+import { IconButton, Button, StatusBadge } from '../ui/primitives.js';
 import { addSnapshot, clearSnapshots, listSnapshots, rowsFrom, toMarkdown, type Snapshot } from './walkthroughLog.js';
-
-// The walkthrough page (29 Nov end-to-end walkthrough): what the coordinator
-// says NOW about every child this account can see (holder and last receipt),
-// and a log of snapshots taken at each stop of a rehearsal route, exported as
-// Markdown for the walkthrough record. Each account sees only its own scope,
-// so a gate staff account shows only its own school's riders.
 
 export function WalkthroughPage({ actor }: { actor: Actor | null }) {
   const [trips, setTrips] = useState<ScopedTripSummary[] | null>(null);
@@ -51,7 +46,7 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
     return (
       <section className="card">
         <h2>Walkthrough Log</h2>
-        <p className="state-box">Sign in to see the holder and receipt of each child in your scope.</p>
+        <p className="state-box">Select an account in the Dev bar above to capture stop snapshots.</p>
       </section>
     );
   }
@@ -59,7 +54,6 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
   async function snapshot() {
     if (!actor || !tripId) return;
     try {
-      // Always read fresh, so the snapshot is what the coordinator says at this stop.
       const fresh = (await fetchPlans(actor, tripId)).plans;
       setPlans(fresh);
       addSnapshot({ actorId: actor.id, tripId, label: label.trim() || `Stop ${log.length + 1}`, rows: rowsFrom(fresh) });
@@ -82,8 +76,8 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
     a.click();
     URL.revokeObjectURL(url);
     void navigator.clipboard?.writeText(md).then(
-      () => setNote('Downloaded, and copied to the clipboard.'),
-      () => setNote('Downloaded.'),
+      () => setNote('Downloaded & copied Markdown.'),
+      () => setNote('Downloaded Markdown.'),
     );
   }
 
@@ -91,46 +85,42 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
     if (!actor) return;
     clearSnapshots(actor.id);
     setLog([]);
-    setNote('Log cleared for this account.');
+    setNote('Log cleared.');
   }
 
   return (
     <section className="card">
       <div className="trip-header">
-        <div>
+        <div className="trip-title-block">
           <h2>Walkthrough Log</h2>
-          <p className="muted">
-            Save each rider’s holder and latest receipt at every rehearsal stop.
-          </p>
+          <p className="muted">Live coordinator state for {actor.displayName}.</p>
         </div>
         <div className="trip-actions">
           {trips && trips.length > 1 && (
             <select aria-label="Trip" value={tripId ?? ''} onChange={(e) => setTripId(e.target.value)}>
               {trips.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.vanLabel} · {t.date} · {t.status}
+                  {t.vanLabel} · {t.date}
                 </option>
               ))}
             </select>
           )}
-          <button type="button" onClick={() => void load()}>
-            Refresh
-          </button>
+          <IconButton icon="refresh" label="Refresh" onClick={() => void load()} />
         </div>
       </div>
 
       {error && <p className="state-box state-error">{error}</p>}
-      {trips !== null && trips.length === 0 && <p className="state-box">No trips in this account&apos;s scope.</p>}
+      {trips !== null && trips.length === 0 && <p className="state-box">No trips in scope.</p>}
 
       {plans && (
-        <div className="table-scroll" role="region" aria-label="Rider Snapshot" tabIndex={0}>
+        <div className="table-scroll">
           <table className="audit-table">
             <thead>
               <tr>
                 <th>Child</th>
-                <th>Holder Now</th>
+                <th>Holder</th>
                 <th>Last Event</th>
-                <th>Last Receipt</th>
+                <th>Receipt</th>
                 <th>Plan</th>
               </tr>
             </thead>
@@ -140,10 +130,10 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
                   <td>{r.child}</td>
                   <td>{r.holder}</td>
                   <td>{r.lastEvent}</td>
-                  <td>{r.receipt ? <code>{r.receipt.slice(0, 16)}…</code> : '—'}</td>
+                  <td>{r.receipt ? <code>{r.receipt.slice(0, 12)}…</code> : '—'}</td>
                   <td>
                     v{r.planVersion}
-                    {r.openCases ? ` · ${r.openCases} open case(s)` : ''}
+                    {r.openCases ? ` · ${r.openCases} case` : ''}
                   </td>
                 </tr>
               ))}
@@ -155,31 +145,42 @@ export function WalkthroughPage({ actor }: { actor: Actor | null }) {
       <div className="check-row">
         <label className="field">
           <span>Stop Label</span>
-          <input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} />
+          <input
+            placeholder="e.g. After H1 at home stop"
+            value={label}
+            maxLength={120}
+            onChange={(e) => setLabel(e.target.value)}
+          />
         </label>
-        <div className="trip-actions">
-          <button type="button" disabled={!tripId} onClick={() => void snapshot()}>
-            Take Snapshot
-          </button>
-          <button type="button" disabled={log.length === 0} onClick={exportLog}>
-            Export Log (.md)
-          </button>
-          <button type="button" disabled={log.length === 0} onClick={clearLog}>
-            Clear Log
-          </button>
+        <div className="btn-grid-3">
+          <Button size="grid" variant="primary" disabled={!tripId} onClick={() => void snapshot()}>
+            Snapshot
+          </Button>
+          <Button size="grid" variant="secondary" disabled={log.length === 0} onClick={exportLog}>
+            Export .md
+          </Button>
+          <Button size="grid" variant="danger" disabled={log.length === 0} onClick={clearLog}>
+            Clear
+          </Button>
         </div>
         {note && <p className="muted">{note}</p>}
       </div>
 
       {log.length > 0 && (
-        <ol className="phase-list">
-          {log.map((s) => (
-            <li key={s.id}>
-              <strong>{s.label}</strong> · {new Date(s.takenAt).toLocaleTimeString()} ·{' '}
-              {s.rows.map((r) => `${r.child}: ${r.holder}`).join(' · ')}
-            </li>
-          ))}
-        </ol>
+        <div className="check-list">
+          <div className="check-top">
+            <h3>Saved Snapshots</h3>
+            <StatusBadge tone="idle">{log.length}</StatusBadge>
+          </div>
+          <ol className="phase-list">
+            {log.map((s) => (
+              <li key={s.id}>
+                <strong>{s.label}</strong> · {new Date(s.takenAt).toLocaleTimeString()} ·{' '}
+                {s.rows.map((r) => `${r.child}: ${r.holder}`).join(' · ')}
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
     </section>
   );

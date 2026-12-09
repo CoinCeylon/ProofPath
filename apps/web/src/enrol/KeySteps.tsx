@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { fingerprint } from '../device/session.js';
+import { useAppMode } from '../ui/mode.js';
+import { DetailHelp, Button, StatusBadge } from '../ui/primitives.js';
 import { PinField } from './PinField.js';
-
-// Step 1 of device setup: create the key, or show it and unlock or lock it.
-// The wrong-PIN limit itself lives in device/pinGuard.ts (stored on the
-// phone); this screen only shows the countdown it reports.
 
 export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCreate: (pin: string) => void }) {
   const [pin, setPin] = useState('');
@@ -15,21 +13,25 @@ export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCre
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. Create This Phone&apos;s Key</strong>
-        <span className="badge badge-idle">No Key</span>
+        <strong>1. Create Device Key</strong>
+        <StatusBadge tone="idle">No Key</StatusBadge>
       </div>
-      <p className="muted">Choose a 6 to 12 digit PIN. You will need it every time you go on duty.</p>
+      <p className="muted">Choose a 6–12 digit PIN to protect signing on this phone.</p>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
-      <PinField label="Type the PIN Again" value={pin2} onChange={setPin2} autoComplete="new-password" />
-      {mismatch && <p className="state-box state-error">The two PINs do not match.</p>}
-      <button type="button" disabled={disabled || tooShort || pin !== pin2} onClick={() => onCreate(pin)}>
-        Create Key
-      </button>
+      <PinField label="Confirm PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
+      {mismatch && <p className="state-box state-error">PINs do not match.</p>}
+      <Button
+        size="full"
+        variant="primary"
+        disabled={disabled || tooShort || pin !== pin2}
+        onClick={() => onCreate(pin)}
+      >
+        Create Signing Key
+      </Button>
     </div>
   );
 }
 
-/** Seconds left until `until`, updated every second while it is in the future. */
 export function useSecondsUntil(until: number): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -54,47 +56,46 @@ export function KeyStatusStep({
   createdAt: number;
   unlocked: boolean;
   disabled: boolean;
-  /** From the PIN guard: no PIN may be tried before this time. */
   lockedUntil: number;
   onUnlock: (pin: string) => void;
   onLock: () => void;
 }) {
+  const { isDev } = useAppMode();
   const [pin, setPin] = useState('');
   const waitSeconds = useSecondsUntil(lockedUntil);
 
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. This Phone&apos;s Key</strong>
-        <span className={`badge ${unlocked ? 'badge-pass' : 'badge-idle'}`}>{unlocked ? 'Unlocked' : 'Locked'}</span>
+        <strong>1. Signing Key</strong>
+        <StatusBadge tone={unlocked ? 'pass' : 'idle'}>{unlocked ? 'Unlocked' : 'Locked'}</StatusBadge>
       </div>
-      <ul className="phase-list">
-        <li>
-          Fingerprint <code>{fingerprint(publicKey)}</code>
-        </li>
-        <li>Created {new Date(createdAt).toLocaleString()}</li>
-      </ul>
+      <DetailHelp label="Signing Key Details">
+        Key <code>{fingerprint(publicKey)}</code>
+        {isDev ? ` · Created ${new Date(createdAt).toLocaleString()}` : ''}
+      </DetailHelp>
       {unlocked ? (
-        <button type="button" onClick={onLock}>
-          Lock
-        </button>
+        <Button size="action" variant="secondary" onClick={onLock}>
+          Lock Key
+        </Button>
       ) : (
-        <>
-          <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
+        <div className="check-list">
+          <PinField label="Enter PIN" value={pin} onChange={setPin} autoComplete="current-password" />
           {waitSeconds > 0 && (
-            <p className="state-box state-error">Too many wrong PINs. Try again in {waitSeconds}s.</p>
+            <p className="state-box state-error">Too many wrong PINs. Wait {waitSeconds}s.</p>
           )}
-          <button
-            type="button"
+          <Button
+            size="full"
+            variant="primary"
             disabled={disabled || pin.length < 6 || waitSeconds > 0}
             onClick={() => {
               onUnlock(pin);
               setPin('');
             }}
           >
-            Unlock for Duty
-          </button>
-        </>
+            Unlock Key
+          </Button>
+        </div>
       )}
     </div>
   );

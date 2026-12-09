@@ -1,3 +1,4 @@
+import { IconButton } from '../ui/primitives.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from '../api.js';
 import {
@@ -78,7 +79,7 @@ export function SealAuditCard({
       <div className="check-row">
         <div className="check-top">
           <strong>
-            Seal · {seal.tripRef.slice(0, 12)}… · {seal.date} · van {seal.vanId}
+            Seal · {seal.tripRef.slice(0, 12)}… · {seal.date} · Van {seal.vanId}
           </strong>
           <span className={`badge ${OUTCOME_CLS[seal.outcome] ?? 'badge-idle'}`}>{seal.outcome.toUpperCase()}</span>
         </div>
@@ -93,9 +94,7 @@ export function SealAuditCard({
             'not exported yet'
           )}
         </p>
-        <button type="button" onClick={() => void load()}>
-          Refresh
-        </button>
+        <IconButton icon="refresh" label="Refresh" onClick={() => void load()} />
       </div>
 
       <section className="audit-section">

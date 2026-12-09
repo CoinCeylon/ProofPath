@@ -1,16 +1,13 @@
 import type { Actor } from '../api.js';
 import type { ChildPlan } from '../handover/coordinator.js';
+import { StatusBadge, type BadgeTone } from '../ui/primitives.js';
 import { riderSyncStates, useTripRecords, type RiderSyncState } from './riderSync.js';
 
-// One line per child in this account's scope: committed, pending or
-// disputed, with the reason (see riderSync.ts). Shown on the driver, gate and
-// guardian pages, so everyone can see what is still waiting to sync.
-
-const BADGE: Readonly<Record<RiderSyncState, { cls: string; text: string }>> = {
-  committed: { cls: 'badge-pass', text: 'Committed' },
-  pending: { cls: 'badge-running', text: 'Pending' },
-  disputed: { cls: 'badge-fail', text: 'Disputed' },
-  not_started: { cls: 'badge-idle', text: 'No Handover Yet' },
+const BADGE: Readonly<Record<RiderSyncState, { tone: BadgeTone; text: string }>> = {
+  committed: { tone: 'pass', text: 'Synced' },
+  pending: { tone: 'warn', text: 'Pending' },
+  disputed: { tone: 'danger', text: 'Disputed' },
+  not_started: { tone: 'idle', text: 'Not Started' },
 };
 
 export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: string; plans: ChildPlan[] }) {
@@ -19,27 +16,21 @@ export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: 
   const count = (s: RiderSyncState) => [...states.values()].filter((r) => r.state === s).length;
 
   return (
-    <div className="check-row">
-      <div className="check-top">
-        <strong>Sync Status</strong>
-        <span className="muted">
-          {count('committed')} committed · {count('pending')} pending · {count('disputed')} disputed
-        </span>
-      </div>
+    <div className="check-list">
+      <p className="muted">
+        {count('committed')} synced · {count('pending')} pending · {count('disputed')} disputed
+      </p>
       <ul className="roster-list">
         {plans.map((p) => {
           const s = states.get(p.riderId);
           const b = BADGE[s?.state ?? 'not_started'];
           return (
             <li key={p.riderId} className="roster-row">
-              <div>
-                <strong>{p.displayName}</strong>{' '}
-                <span className="muted">
-                  · plan v{p.planVersion} · last {p.lastEventKind ?? 'none'}
-                </span>
-                {s && s.reasons.length > 0 && <div className="muted">{s.reasons.join(' · ')}</div>}
+              <div className="roster-row-info">
+                <strong>{p.displayName}</strong>
+                {s && s.reasons.length > 0 && <span className="muted">{s.reasons.join(' · ')}</span>}
               </div>
-              <span className={`badge ${b.cls}`}>{b.text}</span>
+              <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
             </li>
           );
         })}

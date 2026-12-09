@@ -91,7 +91,7 @@ export function SelfReleasePanel({
         leave the van at this stop by themselves.
       </label>
       <button type="button" disabled={busy || !seen} onClick={() => void release()}>
-        {busy ? 'Signing…' : 'Sign the self-release'}
+        {busy ? 'Signing…' : 'Sign the Self-Release'}
       </button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>

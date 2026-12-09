@@ -236,7 +236,7 @@ export function GateGiverPanel({
         </button>
       )}
       {scanning && (
-        <QrScanner prompt="Scan the offer code, then the list code" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt="Scan the Offer Code, Then the List Code" onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {!ready && <DevPasteCode onCode={onScan} />}
       {note && <p className="state-box">{note}</p>}

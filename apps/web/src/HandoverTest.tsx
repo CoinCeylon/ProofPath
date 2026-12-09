@@ -273,7 +273,7 @@ function ReceiverSide({ example }: { example: Example }) {
             </button>
           </div>
           {scanning && (
-            <QrScanner prompt="Scan the return code on the giver's screen" onScan={onScan} onCancel={() => setScanning(false)} />
+            <QrScanner prompt="Scan the Return Code on the Giver's Screen" onScan={onScan} onCancel={() => setScanning(false)} />
           )}
           {scanNote && <p className="state-box state-error">{scanNote}</p>}
         </div>
@@ -367,7 +367,7 @@ function GiverSide({ example }: { example: Example }) {
     <div className="check-list">
       {scanning && (
         <div className="check-row">
-          <QrScanner prompt="1. Scan the offer on the receiver's screen" onScan={onScan} onCancel={() => setScanning(false)} />
+          <QrScanner prompt="1. Scan the Offer on the Receiver's Screen" onScan={onScan} onCancel={() => setScanning(false)} />
           {scanNote && <p className="state-box state-error">{scanNote}</p>}
         </div>
       )}
@@ -415,7 +415,7 @@ function GiverSide({ example }: { example: Example }) {
               {ret.text.length} characters. Keep this on screen until the receiver has scanned it; it doesn't expire.
             </p>
           </div>
-          <ResultBox result={ret.result} onAgain={again} againLabel="Scan the next offer" />
+          <ResultBox result={ret.result} onAgain={again} againLabel="Scan the Next Offer" />
         </>
       )}
     </div>
@@ -489,7 +489,7 @@ function RiderChecklist({
   );
 }
 
-function ResultBox({ result, onAgain, againLabel = 'Run again' }: { result: Result; onAgain: () => void; againLabel?: string }) {
+function ResultBox({ result, onAgain, againLabel = 'Run Again' }: { result: Result; onAgain: () => void; againLabel?: string }) {
   const v = result.verdict;
   return (
     <div className="check-row">

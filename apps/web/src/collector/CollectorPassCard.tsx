@@ -150,8 +150,8 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
     <div className="check-row">
       <div className="check-top">
         <strong>
-          Pass for {entry.link.childRefs.length} child(ren) ·{' '}
-          {entry.link.location === 'school_gate' ? `school gate ${entry.link.stopId.slice(5)}` : 'home stop'}
+          Pass for {entry.link.childRefs.length} Child(ren) ·{' '}
+          {entry.link.location === 'school_gate' ? `School Gate ${entry.link.stopId.slice(5)}` : 'Home Stop'}
         </strong>
         <span className={`badge ${badge[0]}`}>{badge[1]}</span>
       </div>
@@ -186,7 +186,7 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
           <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
           {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try again in {lockSeconds}s.</p>}
           <button type="button" disabled={busy || pin.length < 6 || lockSeconds > 0} onClick={() => void sendSecret()}>
-            {busy ? 'Sending…' : 'Send pass secret'}
+            {busy ? 'Sending…' : 'Send Pass Secret'}
           </button>
         </>
       )}

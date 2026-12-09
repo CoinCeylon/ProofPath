@@ -34,7 +34,7 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
     <div className="check-row">
       <div className="check-top">
         <strong>
-          {claim.phase} · {claim.schoolId} · batch {claim.batchId}
+          {claim.phase} · {claim.schoolId} · Batch {claim.batchId}
         </strong>
         <span className={`badge ${oneSided === 0 ? 'badge-pass' : 'badge-fail'}`}>
           {oneSided === 0 ? 'Lists Agree' : `${oneSided} On One List Only`}

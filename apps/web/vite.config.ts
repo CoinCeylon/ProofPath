@@ -12,7 +12,6 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 // (src/audit/chainSeal.ts). `vite preview` uses the same proxies.
 export default defineConfig({
   plugins: [react()],
-  // Shown next to the logo.
   define: { __APP_VERSION__: JSON.stringify(version) },
   server: {
     port: 5173,

@@ -166,7 +166,7 @@ export function ReceiveTransferCard({
         </button>
       )}
       {signer && scanning && (
-        <QrScanner prompt="Scan the other driver's transfer setup code" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt="Scan the Other Driver's Transfer Setup Code" onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {signer && !setup && <DevPasteCode onCode={onScan} />}
       {note && <p className="state-box state-error">{note}</p>}

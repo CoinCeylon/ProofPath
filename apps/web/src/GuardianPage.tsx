@@ -12,33 +12,24 @@ import { childLinks, homeStopId, makeStopOffer } from './handover/stopSigning.js
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 import { RiderSyncCard } from './sync/RiderSyncCard.js';
+import { useAppMode } from './ui/mode.js';
+import {
+  IconButton,
+  Button,
+  childStatusView,
+  CollapsiblePanel,
+  DetailHelp,
+  CustodyStepper,
+  StatusBadge,
+} from './ui/primitives.js';
 
-// The guardian's view of today: each child's current holder and a timeline of
-// every confirmed handover, as the coordinator records it.
-//   - H1 morning boarding: the guardian GIVES, so scans the driver's offer QR
-//     and shows a signed return.
-//   - Direct drop-off: on a day the guardian signed a direct drop-off, they
-//     take the child to the school gate and GIVE them to the gate staff: scan
-//     the staff phone's offer QR and show a signed return.
-//   - H4 home stop: the guardian RECEIVES, so shows a signed offer QR to the
-//     driver, then scans the driver's return. Not for a child an approved
-//     collector is collecting instead.
-//   - Collector passes: invite someone else to collect a child, then approve
-//     their pass after checking them and the fingerprint in person.
-//   - Change today's plan: signed direct drop-off, self-release or absence.
-//   - Sync status: each child's committed, pending or disputed state.
-//   - Receipts in the day's seal: this family's receipts, each Merkle path
-//     checked on this phone against the sealed root.
-//   - Each child's timeline also shows open cases and the reviewer's signed
-//     resolution of each case.
-// While a handover is still open, the page holds its data (useTripPlans),
-// so a refresh never removes a code the other phone still has to scan.
-
-const needsH1 = (c: ChildPlan) => c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
-/** Today's plan is a direct drop-off at the gate, and the child is still with the guardian. */
+const needsH1 = (c: ChildPlan) =>
+  c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.includes('H1');
 const needsDropoff = (c: ChildPlan) =>
-  c.currentHolder === 'guardian' && c.lastReceiptHash === null && c.expectedStages.length > 0 && !c.expectedStages.includes('H1');
-/** On the van after afternoon boarding (H3, or a driver transfer after it), waiting for H4. */
+  c.currentHolder === 'guardian' &&
+  c.lastReceiptHash === null &&
+  c.expectedStages.length > 0 &&
+  !c.expectedStages.includes('H1');
 const needsH4 = (c: ChildPlan) => afterAfternoonBoarding(c) && c.expectedStages.includes('H4');
 
 function samePlan(kids: ChildPlan[]): ChildPlan[] {
@@ -46,60 +37,81 @@ function samePlan(kids: ChildPlan[]): ChildPlan[] {
   return kids.filter((k) => k.planVersion === v);
 }
 
-function who(role: string, actorId: string | null, key: string): string {
-  return `${actorId ?? role} (${fingerprint(key)})`;
-}
+const EVENT_NAMES: Readonly<Record<string, string>> = {
+  H1: 'Morning Boarding',
+  H2: 'School Arrival',
+  H3: 'Afternoon Boarding',
+  H4: 'Home Pickup',
+  direct_dropoff: 'Direct Drop-Off',
+  gate_pickup: 'Gate Pickup',
+  self_release: 'Self-Release',
+  driver_transfer: 'Driver Transfer',
+};
 
-function CaseNotes({ child }: { child: ChildPlan }) {
+function CaseNotes({ child, isDev }: { child: ChildPlan; isDev: boolean }) {
   if (child.openCases.length === 0 && child.resolutions.length === 0) return null;
   return (
     <ul className="phase-list">
       {child.openCases.map((c) => (
         <li key={c.id}>
-          <span className="badge badge-running">Open Case</span> {c.summary}
+          <StatusBadge tone="warn">Open Case</StatusBadge> {c.summary}
         </li>
       ))}
       {child.resolutions.map((r) => (
         <li key={r.resolutionId}>
-          <span className="badge badge-pass">Resolved</span> {new Date(r.resolvedAt).toLocaleString()} · reviewer{' '}
-          {r.reviewerActorId} (<code>{fingerprint(r.reviewerKeyHex)}</code>), signed · now with{' '}
-          <strong>{r.resolvedHolder}</strong> · {r.resolutionSummary}
+          <StatusBadge tone="pass">Resolved</StatusBadge> {new Date(r.resolvedAt).toLocaleTimeString()} ·{' '}
+          {r.resolutionSummary}
+          {isDev && (
+            <>
+              {' '}
+              (<code>{fingerprint(r.reviewerKeyHex)}</code>)
+            </>
+          )}
         </li>
       ))}
     </ul>
   );
 }
 
-function Timeline({ accounts }: { accounts: WitnessAccount[] }) {
+function Timeline({ accounts, isDev }: { accounts: WitnessAccount[]; isDev: boolean }) {
   if (accounts.length === 0) return <p className="muted">No handovers confirmed yet today.</p>;
   const sorted = [...accounts].sort((a, b) => a.committedAt.localeCompare(b.committedAt));
   return (
     <ol className="phase-list">
       {sorted.map((w) => (
         <li key={`${w.kind}-${w.receiptHash}`}>
-          <strong>{w.event}</strong> {new Date(w.capturedAt).toLocaleTimeString()} ·{' '}
-          {who(w.giverRole, w.giverActorId, w.giverKey)} → {who(w.receiverRole, w.receiverActorId, w.receiverKey)} ·
-          receipt <code>{w.receiptHash.slice(0, 10)}…</code>
+          <strong>{EVENT_NAMES[w.event] ?? w.event}</strong> · {new Date(w.capturedAt).toLocaleTimeString()}
+          {isDev && (
+            <>
+              {' '}
+              · {w.giverActorId ?? w.giverRole} → {w.receiverActorId ?? w.receiverRole} ·{' '}
+              <code>{w.receiptHash.slice(0, 10)}…</code>
+            </>
+          )}
         </li>
       ))}
     </ol>
   );
 }
 
+type DrawerTab = 'collector' | 'plan' | 'receipts' | null;
+
 export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<DrawerTab>(null);
 
-  if (state.status === 'loading') return <section className="card">Loading your children&apos;s day…</section>;
+  if (state.status === 'loading') return <section className="card">Loading today&apos;s plan…</section>;
   if (state.status === 'empty') return <section className="card">{state.reason}</section>;
   if (state.status === 'error') {
     return (
       <section className="card">
         <p className="state-box state-error">Could not load today&apos;s plan: {state.message}</p>
-        <button type="button" onClick={() => void reload()}>
+        <Button size="action" variant="secondary" onClick={() => void reload()}>
           Retry
-        </button>
+        </Button>
       </section>
     );
   }
@@ -110,47 +122,97 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
   const dropoff = samePlan(plans.filter(needsDropoff));
   const h4 = samePlan(plans.filter((c) => needsH4(c) && !c.authorizedCollector));
   const firstH4 = h4[0];
+  const hasPendingHandover = h1.length > 0 || dropoff.length > 0 || h4.length > 0;
+
+  const toggleDrawer = (tab: Exclude<DrawerTab, null>) =>
+    setDrawer((cur) => (cur === tab ? null : tab));
 
   return (
-    <section className="card">
-      <div className="trip-header">
-        <div>
-          <h2>Today · {trip.vanLabel}</h2>
-          <p className="muted">
-            Trip <code>{trip.id}</code> · {trip.date}
-          </p>
-        </div>
-        <div className="trip-actions">
-          <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh After Handover' : 'Refresh'}
-          </button>
-        </div>
-      </div>
-
-      <div className="check-list">
-        {!signer && (h1.length > 0 || dropoff.length > 0 || h4.length > 0) && (
-          <div className="check-row">
-            <p className="state-box">This phone&apos;s key is locked. Unlock it to confirm a handover.</p>
-            <button type="button" onClick={onOpenSetup}>
-              Open Device Setup
-            </button>
+    <div className="check-list">
+      <section className="card">
+        <div className="trip-header">
+          <div className="trip-title-block">
+            <h2>Today · {trip.vanLabel}</h2>
+            <p className="muted">
+              {trip.date}
+            </p>
           </div>
-        )}
+          <div className="trip-actions">
+            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+            <IconButton
+              icon={held ? 'clock' : 'refresh'}
+              label={held ? 'Refresh After Handover' : 'Refresh'}
+              onClick={() => void reload()}
+            />
+          </div>
+        </div>
+
+        <CustodyStepper plans={plans} />
 
         {notice && <p className="state-box">{notice}</p>}
 
-        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+        {/* Compact Children List */}
+        <ul className="roster-list">
+          {plans.map((c) => {
+            const st = childStatusView(c, isDev);
+            const hasHistory =
+              c.witnessAccounts.length > 0 || c.openCases.length > 0 || c.resolutions.length > 0;
+            return (
+              <li key={c.riderId} className="check-row">
+                <div className="check-top">
+                  <div className="inline-heading">
+                    <strong>{c.displayName}</strong>
+                    <DetailHelp label={`Rider Details for ${c.displayName}`}>
+                      <p>Grade {c.grade} · {schoolName.get(c.schoolId) ?? c.schoolId}</p>
+                      {isDev && <p>Plan version {c.planVersion}</p>}
+                    </DetailHelp>
+                  </div>
+                  <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                </div>
+
+                {c.authorizedCollector && (
+                  <p>Collector at {c.authorizedCollector.stopId.startsWith('gate:') ? 'school gate' : 'home stop'}</p>
+                )}
+                {(c.openCases.length > 0 || c.resolutions.length > 0) && (
+                  <CaseNotes child={c} isDev={isDev} />
+                )}
+
+                {hasHistory && (
+                  <CollapsiblePanel
+                    title="Timeline"
+                    subtitle={`${c.witnessAccounts.length} confirmed`}
+                  >
+                    <Timeline accounts={c.witnessAccounts} isDev={isDev} />
+                  </CollapsiblePanel>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Signing Key Lock CTA or Active Handover Panel */}
+        {!signer && hasPendingHandover && (
+          <div className="lock-cta-box">
+            <div>
+              <strong>Signing Key: Locked</strong>
+              <p className="muted">Unlock with your PIN to confirm handovers.</p>
+            </div>
+            <Button size="full" variant="primary" onClick={onOpenSetup}>
+              Open Device Setup
+            </Button>
+          </div>
+        )}
 
         {signer && h1.length > 0 && (
           <ScanOfferPanel
             key={`h1-${h1.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="H1 · Morning Boarding: Scan the Driver's Offer"
+            title="Morning Boarding · Scan Driver Offer"
             expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
             childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
             onCommitted={(r) => {
-              setNotice(`Handed over: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              setNotice(`Handed over (${r.updatedRiders.length} child${r.updatedRiders.length === 1 ? '' : 'ren'}).`);
               void reload();
             }}
             onHold={(on) => hold('h1', on)}
@@ -162,11 +224,11 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="Direct Drop-Off at the School Gate: Scan the Gate Staff's Offer"
+            title="Direct Drop-Off · Scan School Gate Offer"
             expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
             childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
             onCommitted={(r) => {
-              setNotice(`Handed to the school: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              setNotice(`Dropped off at school (${r.updatedRiders.length}).`);
               void reload();
             }}
             onHold={(on) => hold('dropoff', on)}
@@ -178,7 +240,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             key={`h4-${h4.map((k) => k.riderId).join()}`}
             actor={actor}
             signer={signer}
-            title="H4 · Home Stop: Show This to the Driver"
+            title="Home Pickup · Show QR to Driver"
             makeOffer={(s) =>
               makeStopOffer(s, {
                 event: 'H4',
@@ -192,50 +254,84 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             }
             childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
             onCommitted={(r) => {
-              setNotice(`Received: ${r.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+              setNotice(`Received at home (${r.updatedRiders.length}).`);
               void reload();
             }}
             onHold={(on) => hold('h4', on)}
           />
         )}
+      </section>
 
-        <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
-        <ApprovePassPanel actor={actor} signer={signer} tripId={trip.id} kids={plans} onApproved={() => void reload()} />
-        <PlanEditorPanel
-          actor={actor}
-          signer={signer}
-          tripId={trip.id}
-          kids={plans}
-          onSaved={(message) => {
-            setNotice(message);
-            void reload();
-          }}
-        />
+      {/* Compact Action Drawer Bar — keeps secondary workflows 1 tap away without clutter */}
+      <section className="card compact">
+        <div className="action-tab-bar" role="tablist" aria-label="Guardian actions">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={drawer === 'collector'}
+            className={`action-tab-btn ${drawer === 'collector' ? 'active' : ''}`}
+            onClick={() => toggleDrawer('collector')}
+          >
+            Collector Pass
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={drawer === 'plan'}
+            className={`action-tab-btn ${drawer === 'plan' ? 'active' : ''}`}
+            onClick={() => toggleDrawer('plan')}
+          >
+            Change Plan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={drawer === 'receipts'}
+            className={`action-tab-btn ${drawer === 'receipts' ? 'active' : ''}`}
+            onClick={() => toggleDrawer('receipts')}
+          >
+            Receipts &amp; Sync
+          </button>
+        </div>
 
-        <FamilyReceiptsCard
-          actor={actor}
-          tripId={trip.id}
-          riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
-        />
-
-        {plans.map((c) => (
-          <div key={c.riderId} className="check-row">
-            <div className="check-top">
-              <strong>
-                {c.displayName} <span className="muted">({c.grade}, {schoolName.get(c.schoolId) ?? c.schoolId})</span>
-              </strong>
-              <span className={`holder-pill holder-${c.currentHolder}`}>With: {c.lastHolderActorId ?? c.currentHolder}</span>
-            </div>
-            <p className="muted">
-              Plan v{c.planVersion} · today: {c.expectedStages.join(' → ') || 'no travel'}
-              {c.authorizedCollector &&
-                ` · collector approved at ${c.authorizedCollector.stopId.startsWith('gate:') ? 'the school gate' : 'the home stop'}`}
-            </p>
-            <Timeline accounts={c.witnessAccounts} />
-            <CaseNotes child={c} />
+        {drawer === 'collector' && (
+          <div className="check-list">
+            <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
+            <ApprovePassPanel
+              actor={actor}
+              signer={signer}
+              tripId={trip.id}
+              kids={plans}
+              onApproved={() => void reload()}
+            />
           </div>
-        ))}
-      </div>
-    </section>
+        )}
+
+        {drawer === 'plan' && (
+          <PlanEditorPanel
+            actor={actor}
+            signer={signer}
+            tripId={trip.id}
+            kids={plans}
+            onSaved={(message) => {
+              setNotice(message);
+              setDrawer(null);
+              void reload();
+            }}
+          />
+        )}
+
+        {drawer === 'receipts' && (
+          <div className="check-list">
+            <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+            <FamilyReceiptsCard
+              actor={actor}
+              tripId={trip.id}
+              riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
+            />
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

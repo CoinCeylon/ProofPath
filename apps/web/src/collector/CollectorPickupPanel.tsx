@@ -78,7 +78,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
         <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
         {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try again in {lockSeconds}s.</p>}
         <button type="button" disabled={busy || pin.length < 6 || lockSeconds > 0} onClick={() => void start()}>
-          {busy ? 'Opening…' : 'Start pickup'}
+          {busy ? 'Opening…' : 'Start Pickup'}
         </button>
         {error && <p className="state-box state-error">{error}</p>}
       </div>
@@ -100,7 +100,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
       <ShowOfferPanel
         actor={actor}
         signer={open.pass.signer}
-        title={`${event === 'gate_pickup' ? 'Gate pickup' : 'H4 · Home stop'}: show this to the ${giverRole === 'gate_staff' ? 'gate staff' : 'driver'}`}
+        title={`${event === 'gate_pickup' ? 'Gate Pickup' : 'H4 · Home Stop'}: Show This to the ${giverRole === 'gate_staff' ? 'Gate Staff' : 'Driver'}`}
         makeOffer={(s) =>
           makeStopOffer(s, {
             event,

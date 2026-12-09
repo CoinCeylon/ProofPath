@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Actor } from './api.js';
+import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
 import { useActiveSigner } from './device/session.js';
 import { DutyCard } from './duty/DutyCard.js';
 import { useDuty } from './duty/useDuty.js';
-import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
 import { AbsencePanel } from './fallback/AbsencePanel.js';
 import { describeGateResult } from './gate/gateApi.js';
 import { SchoolGate } from './gate/SchoolGate.js';
@@ -13,20 +13,9 @@ import { childLinks, gateStopId, makeStopOffer } from './handover/stopSigning.js
 import { useTripPlans } from './handover/useTripPlans.js';
 import { PlanEditorPanel } from './incidents/PlanEditorPanel.js';
 import { RiderSyncCard } from './sync/RiderSyncCard.js';
+import { useAppMode } from './ui/mode.js';
+import { IconButton, DetailHelp, Button, childStatusView, CollapsiblePanel, StatusBadge } from './ui/primitives.js';
 
-// The gate staff's page for their own school: start duty, then the gate
-// checklist (H2 school arrival, H3 afternoon boarding) with the driver.
-// Children whose guardian approved a collector at this gate are released to
-// that collector (gate pickup) after a live pass check, instead of boarding.
-// A child whose guardian signed a direct drop-off is received here from the
-// guardian (the staff phone shows the offer, the guardian scans it).
-// School staff may also sign authorised schedule edits and confirmed absences,
-// and mark several children absent at once with one school signature.
-// The sync status shows each child as committed, pending or disputed.
-// While a batch is still open, the page holds its data (useTripPlans), so a
-// refresh never removes a code the other phone still has to scan.
-
-/** The guardian brings this child to the gate themselves today (no H1 or H2), and has not yet. */
 const awaitsDirectDropoff = (c: ChildPlan, schoolId: string) =>
   c.schoolId === schoolId &&
   c.currentHolder === 'guardian' &&
@@ -34,7 +23,6 @@ const awaitsDirectDropoff = (c: ChildPlan, schoolId: string) =>
   c.expectedStages.length > 0 &&
   !c.expectedStages.includes('H1');
 
-/** One offer covers one family on one plan version. */
 function dropoffFamilies(kids: ChildPlan[]): ChildPlan[][] {
   const groups = new Map<string, ChildPlan[]>();
   for (const k of kids) {
@@ -44,11 +32,11 @@ function dropoffFamilies(kids: ChildPlan[]): ChildPlan[][] {
   return [...groups.values()];
 }
 
-/** At school, waiting for an approved collector at this school's gate. */
 const awaitsGatePickup = (c: ChildPlan, schoolId: string) =>
   c.currentHolder === 'school' && c.authorizedCollector?.stopId === `gate:${schoolId}`;
 
 export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const duty = useDuty();
   const { state, reload, hold, held } = useTripPlans(actor);
@@ -60,10 +48,10 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
   if (state.status === 'error') {
     return (
       <section className="card">
-        <p className="state-box state-error">Could not load the gate list: {state.message}</p>
-        <button type="button" onClick={() => void reload()}>
+        <p className="state-box state-error">Could not load gate list: {state.message}</p>
+        <Button size="action" variant="secondary" onClick={() => void reload()}>
           Retry
-        </button>
+        </Button>
       </section>
     );
   }
@@ -76,46 +64,57 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
   const dropoffs = dropoffFamilies(plans.filter((k) => awaitsDirectDropoff(k, schoolId)));
 
   return (
-    <section className="card">
-      <div className="trip-header">
-        <div>
-          <h2>{schoolName} Gate</h2>
-          <p className="muted">
-            {trip.vanLabel} · trip <code>{trip.id}</code> · {trip.date}
-          </p>
+    <div className="check-list">
+      <section className="card">
+        <div className="trip-header">
+          <div className="trip-title-block">
+            <h2>{schoolName} Gate</h2>
+            <p className="muted">
+              {trip.vanLabel} · {trip.date}
+            </p>
+          </div>
+          <div className="trip-actions">
+            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+            <IconButton
+              icon={held ? 'clock' : 'refresh'}
+              label={held ? 'Refresh After Handover' : 'Refresh'}
+              onClick={() => void reload()}
+            />
+          </div>
         </div>
-        <div className="trip-actions">
-          <button type="button" onClick={() => void reload()}>
-            {held ? 'Refresh After Handover' : 'Refresh'}
-          </button>
-        </div>
-      </div>
 
-      <div className="check-list">
         <DutyCard duty={duty} />
 
         {!signer && (
-          <div className="check-row">
-            <p className="state-box">This phone&apos;s key is locked. Unlock it to sign the gate list.</p>
-            <button type="button" onClick={onOpenSetup}>
+          <div className="lock-cta-box">
+            <div>
+              <strong>Signing Key: Locked</strong>
+              <p className="muted">Unlock with your PIN to sign gate checklists.</p>
+            </div>
+            <Button size="full" variant="primary" onClick={onOpenSetup}>
               Open Device Setup
-            </button>
+            </Button>
           </div>
         )}
 
         {notice && <p className="state-box">{notice}</p>}
 
-        <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
-
         <ul className="roster-list">
-          {plans.map((k) => (
-            <li key={k.riderId} className="roster-row">
-              <span>
-                <strong>{k.displayName}</strong> <span className="muted">({k.grade}) · last {k.lastEventKind ?? 'none'}</span>
-              </span>
-              <span className={`holder-pill holder-${k.currentHolder}`}>Holder: {k.currentHolder}</span>
-            </li>
-          ))}
+          {plans.map((k) => {
+            const st = childStatusView(k, isDev);
+            return (
+              <li key={k.riderId} className="roster-row">
+                <div className="inline-heading">
+                  <strong>{k.displayName}</strong>
+                  <DetailHelp label={`Rider Details for ${k.displayName}`}>
+                    <p>Grade {k.grade}</p>
+                    {isDev && <p>Last event · {k.lastEventKind ?? 'none'}</p>}
+                  </DetailHelp>
+                </div>
+                <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+              </li>
+            );
+          })}
         </ul>
 
         {signer && (
@@ -144,7 +143,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                 key={key}
                 actor={actor}
                 signer={signer}
-                title={`Direct Drop-Off: Show This Code to the Guardian of ${family.map((k) => k.displayName).join(', ')}`}
+                title={`Direct Drop-Off · ${family.map((k) => k.displayName).join(', ')}`}
                 makeOffer={(s) =>
                   makeStopOffer(s, {
                     event: 'direct_dropoff',
@@ -158,7 +157,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                 }
                 childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
                 onCommitted={(r) => {
-                  setNotice(`Received from the guardian: ${r.updatedRiders.map((u) => `${riderName(u.riderId)} → ${u.currentHolder}`).join(', ')}`);
+                  setNotice(`Received at gate (${r.updatedRiders.length}).`);
                   void reload();
                 }}
                 onHold={(on) => hold(key, on)}
@@ -175,36 +174,47 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
             event="gate_pickup"
             kids={pickups}
             onCommitted={(r) => {
-              setNotice(`Released to collector: ${r.updatedRiders.map((u) => `${riderName(u.riderId)} → ${u.currentHolder}`).join(', ')}`);
+              setNotice(`Released to collector (${r.updatedRiders.length}).`);
               void reload();
             }}
             onHold={(on) => hold('gate-pickup', on)}
           />
         )}
+      </section>
 
-        <AbsencePanel
-          actor={actor}
-          signer={signer}
-          tripId={trip.id}
-          schoolId={schoolId}
-          kids={plans}
-          onSaved={(message) => {
-            setNotice(message);
-            void reload();
-          }}
-        />
+      {/* Secondary Gate Tools — Collapsible */}
+      <section className="card compact">
+        <CollapsiblePanel title="Mark Absence" subtitle="Confirm students not travelling">
+          <AbsencePanel
+            actor={actor}
+            signer={signer}
+            tripId={trip.id}
+            schoolId={schoolId}
+            kids={plans}
+            onSaved={(message) => {
+              setNotice(message);
+              void reload();
+            }}
+          />
+        </CollapsiblePanel>
 
-        <PlanEditorPanel
-          actor={actor}
-          signer={signer}
-          tripId={trip.id}
-          kids={plans}
-          onSaved={(message) => {
-            setNotice(message);
-            void reload();
-          }}
-        />
-      </div>
-    </section>
+        <CollapsiblePanel title="Schedule & Plan Edits" subtitle="Authorised school updates">
+          <PlanEditorPanel
+            actor={actor}
+            signer={signer}
+            tripId={trip.id}
+            kids={plans}
+            onSaved={(message) => {
+              setNotice(message);
+              void reload();
+            }}
+          />
+        </CollapsiblePanel>
+
+        <CollapsiblePanel title="Sync Status" subtitle="Per-student sync state">
+          <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+        </CollapsiblePanel>
+      </section>
+    </div>
   );
 }

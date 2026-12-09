@@ -115,7 +115,7 @@ export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAc
           <PinField label="Repeat PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
           {pin2.length > 0 && pin !== pin2 && <p className="muted">The PINs do not match.</p>}
           <button type="button" disabled={busy || !pinOk} onClick={() => void run(() => createCollectorEntry(link, pin))}>
-            {busy ? 'Accepting…' : 'Accept invite'}
+            {busy ? 'Accepting…' : 'Accept Invite'}
           </button>
         </>
       )}
@@ -124,13 +124,13 @@ export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAc
         <>
           <p className="state-box">This phone has the pass key, but the invite was not accepted yet. Enter the PIN to try again.</p>
           <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
-          {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try again in {lockSeconds}s.</p>}
+          {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try Again in {lockSeconds}s.</p>}
           <button
             type="button"
             disabled={busy || !pinOk || lockSeconds > 0}
             onClick={() => void run(() => unlockCollectorEntry(link.token, pin))}
           >
-            {busy ? 'Trying…' : 'Try again'}
+            {busy ? 'Trying…' : 'Try Again'}
           </button>
         </>
       )}

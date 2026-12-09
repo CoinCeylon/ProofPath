@@ -1,3 +1,4 @@
+import { IconButton } from '../ui/primitives.js';
 import { useCallback, useEffect, useState } from 'react';
 import { collectorFingerprint } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -97,9 +98,7 @@ export function ApprovePassPanel({
     <div className="check-row">
       <div className="check-top">
         <strong>Collector Passes</strong>
-        <button type="button" onClick={() => void load()}>
-          Refresh
-        </button>
+        <IconButton icon="refresh" label="Refresh" onClick={() => void load()} />
       </div>
       {passes === null && !error && <p className="muted">Loading passes…</p>}
       {passes !== null && passes.length === 0 && <p className="muted">No collector has accepted an invite yet.</p>}
@@ -143,7 +142,7 @@ export function ApprovePassPanel({
                           disabled={!signer || checked[p.passId] !== true || coordinatorDisagrees || busy !== null}
                           onClick={() => void approve(p)}
                         >
-                          {busy === p.passId ? 'Approving…' : 'Approve and sign'}
+                          {busy === p.passId ? 'Approving…' : 'Approve and Sign'}
                         </button>
                       </div>
                       {!signer && <p className="muted">Unlock this phone&apos;s key in Device Setup to approve.</p>}

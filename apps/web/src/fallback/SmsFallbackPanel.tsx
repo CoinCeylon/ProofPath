@@ -86,7 +86,7 @@ export function SmsFallbackPanel({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}>
-        Guardian can&apos;t scan? Use an SMS code ({event})
+        Guardian Can&apos;t Scan? Use an SMS Code ({event})
       </button>
     );
   }
@@ -95,7 +95,7 @@ export function SmsFallbackPanel({
     <div className="check-row">
       <div className="check-top">
         <strong>
-          {event} by SMS code · {names}
+          {event} by SMS Code · {names}
         </strong>
         <span className="badge badge-running">Weaker</span>
       </div>
@@ -107,7 +107,7 @@ export function SmsFallbackPanel({
       {!challenge && !done && (
         <div className="trip-actions">
           <button type="button" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sending…' : "Send a code to the guardian's phone"}
+            {busy ? 'Sending…' : "Send a Code to the Guardian's Phone"}
           </button>
           <button type="button" onClick={() => setOpen(false)}>
             Cancel
@@ -133,7 +133,7 @@ export function SmsFallbackPanel({
           </label>
           <div className="trip-actions">
             <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirm()}>
-              {busy ? 'Signing…' : 'Confirm the handover'}
+              {busy ? 'Signing…' : 'Confirm the Handover'}
             </button>
             <button type="button" disabled={busy} onClick={() => void send()}>
               Send a New Code

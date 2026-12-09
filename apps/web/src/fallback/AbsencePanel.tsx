@@ -84,7 +84,7 @@ export function AbsencePanel({
       </p>
       {problem && <p className="muted">{problem}</p>}
       <button type="button" disabled={busy || problem !== null} onClick={() => void save()}>
-        {busy ? 'Signing…' : 'Sign the absence'}
+        {busy ? 'Signing…' : 'Sign the Absence'}
       </button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>
