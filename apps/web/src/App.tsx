@@ -18,6 +18,8 @@ import {
 } from './api.js';
 import { isInviteHash } from './collector/passApi.js';
 import { CollectorPage } from './CollectorPage.js';
+import { cachedActors, saveActors } from './device/actorCache.js';
+import { KeyRegistrationNotice } from './device/KeyRegistrationNotice.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
@@ -49,6 +51,10 @@ const ROLE_LABELS: Readonly<Record<Role, string>> = {
 };
 
 const STORAGE_ACTOR_KEY = 'proofpath.actorId';
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
 
 function parseRoute(hash: string): RouteKey {
   // A collector invite link (#invite=...) opens the collector page.
@@ -150,22 +156,33 @@ export function App() {
     setRosterState({ status: 'idle' });
   }
 
-  const loadBootstrap = useCallback(async () => {
-    setHealth({ status: 'loading' });
-    setActorsState({ status: 'loading' });
-    try {
-      const [h, d] = await Promise.all([fetchHealth(), fetchDemoActors()]);
-      setHealth({ status: 'ok', protocolVersion: h.protocolVersion });
-      setActorsState({ status: 'ready', actors: d.actors });
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setHealth({ status: 'error', message: msg });
-      setActorsState({ status: 'error', message: msg });
+  // quiet: refresh in place (when the network comes back), so an open page is
+  // not reset by a loading state in the middle of a handover.
+  const loadBootstrap = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setHealth({ status: 'loading' });
+      setActorsState({ status: 'loading' });
+    }
+    const [h, d] = await Promise.allSettled([fetchHealth(), fetchDemoActors()]);
+    if (h.status === 'fulfilled') setHealth({ status: 'ok', protocolVersion: h.value.protocolVersion });
+    else setHealth({ status: 'error', message: errorText(h.reason) });
+    if (d.status === 'fulfilled') {
+      saveActors(d.value.actors);
+      setActorsState({ status: 'ready', actors: d.value.actors });
+    } else {
+      // Offline: the accounts this phone last saw, so the signed-in account,
+      // its kept pairs and the outbox still open with no network.
+      const saved = cachedActors();
+      setActorsState(saved ? { status: 'ready', actors: saved } : { status: 'error', message: errorText(d.reason) });
     }
   }, []);
 
   useEffect(() => {
     void loadBootstrap();
+    // Back online: read the coordinator again, so the header and the account list are live.
+    const onOnline = () => void loadBootstrap(true);
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
   }, [loadBootstrap]);
 
   const loadRoleRoster = useCallback(async () => {
@@ -319,6 +336,15 @@ export function App() {
         </div>
       )}
 
+      {currentActor && signer && !ackLink && (
+        <KeyRegistrationNotice
+          key={`keycheck-${currentActor.id}`}
+          actor={currentActor}
+          publicKey={signer.publicKey}
+          recheckToken={route}
+          onOpenSetup={() => navigate('enrol')}
+        />
+      )}
       {currentActor && !ackLink && <AlertsCard key={currentActor.id} actor={currentActor} />}
       {currentActor && !ackLink && (
         <OutboxBar key={`outbox-${currentActor.id}`} actor={currentActor} onOpenRecords={() => navigate('records')} />
