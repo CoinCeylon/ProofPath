@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ChildPlan } from '../handover/coordinator.js';
-import { childRefsOf, listWitnesses, WITNESS_CHANGED, type WitnessRecord } from '../witness/witnessStore.js';
+import { capturedAtOf, childRefsOf, listWitnesses, WITNESS_CHANGED, type WitnessRecord } from '../witness/witnessStore.js';
 
 // Each child's sync state, worked out from two independent sources:
 //   - this phone's own signed pairs (witness/witnessStore.ts) that the
@@ -13,6 +13,11 @@ import { childRefsOf, listWitnesses, WITNESS_CHANGED, type WitnessRecord } from 
 //                by the coordinator for an earlier handover
 //   disputed     the coordinator refused a pair, or a review case is open
 //   not_started  no handover recorded for the child yet today
+//
+// A refused pair stops counting once the coordinator has recorded the same
+// handover for the child from a pair captured at the same time or later (it
+// was redone, for example after the key was registered). It stays in My
+// Records as refused; only this summary moves on.
 
 export type RiderSyncState = 'committed' | 'pending' | 'disputed' | 'not_started';
 
@@ -21,6 +26,12 @@ export interface RiderSync {
   state: RiderSyncState;
   /** Why the child is pending or disputed, in plain words. */
   reasons: string[];
+}
+
+/** The coordinator has since recorded this handover for the child from a pair captured at or after this one. */
+function redoneLater(p: ChildPlan, r: WitnessRecord): boolean {
+  const at = capturedAtOf(r);
+  return p.witnessAccounts.some((w) => w.event === r.event && Date.parse(w.capturedAt) >= at);
 }
 
 export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): Map<string, RiderSync> {
@@ -33,9 +44,13 @@ export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): M
     if (p.openCases.length > 0) disputed.push(`${p.openCases.length} open review case(s)`);
     for (const r of unsent) {
       if (!childRefsOf(r).includes(p.saltedRef)) continue;
-      if (r.sync === 'disputed') disputed.push(`${r.event} refused: ${r.lastError ?? 'see My Records'}`);
-      else if (r.sync === 'waiting_parent') pending.push(`${r.event} held for an earlier handover`);
-      else pending.push(`${r.event} signed but only on this phone`);
+      if (r.sync === 'disputed') {
+        if (!redoneLater(p, r)) disputed.push(`${r.event} refused: ${r.lastError ?? 'see My Records'}`);
+      } else if (r.sync === 'waiting_parent') {
+        pending.push(`${r.event} held for an earlier handover`);
+      } else {
+        pending.push(`${r.event} signed but only on this phone`);
+      }
     }
     for (const g of p.pendingGateBatches ?? []) pending.push(`${g.phase} batch held until its parent arrives`);
     for (const s of p.pendingStopHandovers ?? []) pending.push(`${s.event} held until its parent arrives`);
