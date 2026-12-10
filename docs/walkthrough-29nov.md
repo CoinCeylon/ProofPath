@@ -203,3 +203,14 @@ and say it was a local run.
 |---|---|---|---|---|---|---|
 | 2026-12-08 | 215ba0b | trip-20261208-3 (local) | 1. Normal route | not checkable | — | The handovers went through, but only 2 of 10 snapshots were taken, both unlabelled ("Stop 1"), and phone B's log came from reviewer-1 after the route closed, so rows 2–8 and 10 can't be checked from the logs. Superseded by the trip-20261210-4 run below. Logs: `docs/walkthrough-logs/local-trip-20261208-3-phone-a.md`, `…-phone-b.md` |
 | 2026-12-10 | 7bcc504 | trip-20261210-4 (local) | 1. Normal route | 10 (rows 1–10) | 0 | Laptop on Wi-Fi as phone B, one Chrome profile per account, phone on mobile data as phone A (driver-1), over a quick tunnel. Each snapshot taken on the account that did the stop: 8 of 9 taken. Row 2's (`after H1 home:guardian-2`) was missed; its handover showed COMMITTED, last H1, on guardian-2, and Child 3, 4 are with school B in the next snapshot. Row 6's label was typed `after H3 School A`. Row 5: each gate's log lists only its own children. Receipts agree across the logs: the guardians' H4 receipts are the driver's `route closed` ones. Route closed 18:04. An attempt the night before (trip-20261210-1) stopped at row 2 with "H1 refused: No active enrolled guardian account matches key 2439190b…" while guardian-2's screen also showed CUSTODY MOVED; most likely guardian-2's key wasn't registered on that trip's new store. Logs: `docs/walkthrough-logs/local-trip-20261210-4-{driver-1,gate-a,gate-b,guardian-1,guardian-2}.md` |
+
+## Results
+
+| Section | Revision | Trip | Passed | Failed | Notes / issue links |
+|---|---|---|---|---|---|
+| 1. Normal route | | | | | |
+| 2. Disputed route | | | | | |
+| 3. Offline recovery | | | | | |
+| 4. Demo handoff | | | | | |
+
+Exported walkthrough logs: _attach the `walkthrough-*.md` files from each phone here._
