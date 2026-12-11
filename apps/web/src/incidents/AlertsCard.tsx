@@ -8,9 +8,9 @@ const POLL_MS = 20_000;
 
 const KIND_TEXT: Readonly<Record<CustodyAlert['kind'], string>> = {
   routine_handover: 'Handover',
-  missed_window: 'Missed Handover Window',
-  gate_mismatch: 'Gate Headcount Mismatch',
-  parent_conflict: 'Receipt Conflict',
+  missed_window: 'Handover Missed',
+  gate_mismatch: 'Gate Count Does Not Match',
+  parent_conflict: 'Records Do Not Match',
   sweep_failure: 'Child Still on Van',
 };
 
@@ -87,18 +87,18 @@ export function AlertsCard({ actor }: { actor: Actor }) {
 
   if (alerts !== null && alerts.length === 0 && !error) {
     return (
-      <section className="card compact">
+      <section className="alerts-strip" aria-label="Alerts">
         <div className="check-top">
           <div className="check-top-left">
-            <AppIcon name="alerts" size={22} />
-            <StatusBadge tone="pass">No Active Alerts</StatusBadge>
+            <AppIcon name="alerts" size={18} className="result-pass" />
+            <span className="alerts-strip-quiet-text">No Active Alerts</span>
           </div>
           {!soundOn ? (
-            <Button size="action" variant="secondary" onClick={turnOnSound}>
+            <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
               Enable Alarm
             </Button>
           ) : (
-            <StatusBadge tone="idle">Alarm Ready</StatusBadge>
+            <StatusBadge tone="pass">Alarm Ready</StatusBadge>
           )}
         </div>
       </section>
@@ -106,27 +106,27 @@ export function AlertsCard({ actor }: { actor: Actor }) {
   }
 
   return (
-    <section className="card">
+    <section className="alerts-strip alerts-strip-active" aria-label="Alerts">
       <div className="check-top">
         <div className="check-top-left">
-          <AppIcon name="alerts" size={22} />
+          <AppIcon name="alerts" size={18} className="result-fail" />
           <strong>Alerts</strong>
           {alerts && alerts.length > 0 && (
             <StatusBadge tone="danger">{alerts.length} Open</StatusBadge>
           )}
         </div>
         {!soundOn ? (
-          <Button size="action" variant="secondary" onClick={turnOnSound}>
+          <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
             Enable Alarm
           </Button>
         ) : (
-          <StatusBadge tone="idle">Alarm Ready</StatusBadge>
+          <StatusBadge tone="pass">Alarm Ready</StatusBadge>
         )}
       </div>
       {error && <p className="state-box state-error">{error}</p>}
       <ul className="roster-list">
         {(alerts ?? []).map((a) => (
-          <li key={a.id} className="roster-row">
+          <li key={a.id} className="roster-row tone-danger">
             <div className="roster-row-info">
               <strong>
                 {KIND_TEXT[a.kind]}
@@ -143,7 +143,7 @@ export function AlertsCard({ actor }: { actor: Actor }) {
                 {a.status === 'escalated' ? 'Escalated' : 'Active'}
               </StatusBadge>
               {canAck(a) && (
-                <Button size="action" variant="accent" disabled={busy !== null} onClick={() => void ack(a)}>
+                <Button size="compact" variant="primary" disabled={busy !== null} onClick={() => void ack(a)}>
                   {busy === a.id ? 'Sending…' : 'Acknowledge'}
                 </Button>
               )}

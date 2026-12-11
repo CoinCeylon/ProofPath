@@ -45,7 +45,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
       unlocked = await unlockCollectorEntry(entry.token, pin);
       const { plans } = await fetchPlans(actor, link.tripId);
       const kids = plans.filter((p) => link.childRefs.includes(p.saltedRef));
-      if (kids.length !== link.childRefs.length) throw new Error('The coordinator does not list every child on this pass for you.');
+      if (kids.length !== link.childRefs.length) throw new Error('Not every child on this pass is listed for you. Call the parent.');
       openRef.current = unlocked;
       setOpen({ pass: unlocked, kids });
       setPin('');
@@ -100,7 +100,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
       <ShowOfferPanel
         actor={actor}
         signer={open.pass.signer}
-        title={`${event === 'gate_pickup' ? 'Gate Pickup' : 'H4 · Home Stop'}: Show This to the ${giverRole === 'gate_staff' ? 'Gate Staff' : 'Driver'}`}
+        title={`${event === 'gate_pickup' ? 'School Gate Pickup' : 'Home Stop Pickup'} · Show This To The ${giverRole === 'gate_staff' ? 'Gate Staff' : 'Driver'}`}
         makeOffer={(s) =>
           makeStopOffer(s, {
             event,
@@ -115,7 +115,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
         childName={(ref) => kids.find((k) => k.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
         commit={async (a, evidence) => {
           const view = await fetchProofView(entry.bindingDigest);
-          if (view.status !== 'ready' || !view.tag) throw new Error(`The pass is ${view.status}, not ready.`);
+          if (view.status !== 'ready' || !view.tag) throw new Error('The pass is not ready yet.');
           return redeemPickup(a, entry.passId ?? entry.bindingDigest, view.tag, evidence);
         }}
         explainError={explainPassError}

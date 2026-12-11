@@ -78,8 +78,8 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
           <AppIcon name="device" size={26} />
           <div className="trip-title-block">
             <div className="inline-heading">
-              <h2>Device Setup</h2>
-              <DetailHelp label="About Device Setup">PIN-protected signing key stored only on this phone.</DetailHelp>
+              <h2>My Phone</h2>
+              <DetailHelp label="About My Phone">Your PIN unlocks this phone so it can confirm handovers. The PIN never leaves this phone.</DetailHelp>
             </div>
           </div>
         </div>
@@ -95,7 +95,7 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
       {error && <p className="state-box state-error">{error}</p>}
 
       <div className="check-list">
-        {keyState.status === 'loading' && <p className="state-box">Checking device key…</p>}
+        {keyState.status === 'loading' && <p className="state-box">Checking this phone…</p>}
         {keyState.status === 'error' && (
           <p className="state-box state-error">Key storage unavailable: {keyState.message}</p>
         )}
@@ -104,11 +104,11 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
           <CreateKeyStep
             disabled={busy !== null}
             onCreate={(pin) =>
-              void run('Creating key', async () => {
+              void run('Setting up', async () => {
                 const created = await createDeviceKey(pin);
                 await resetPinGuard();
                 setActiveSigner(created);
-                return 'Key created and unlocked. Register it below.';
+                return 'PIN set. Now link this phone to your account below.';
               })
             }
           />
@@ -125,12 +125,12 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               onUnlock={(pin) =>
                 void run('Unlocking', async () => {
                   setActiveSigner(await guardedUnlock(pin));
-                  return 'Signing key unlocked for this session.';
+                  return 'Unlocked.';
                 })
               }
               onLock={() => {
                 lockActiveSigner();
-                setNotice('Signing key locked.');
+                setNotice('Locked.');
               }}
             />
             <RegisterStep
@@ -141,10 +141,10 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               refreshToken={refreshToken}
               onOpenIssuer={onOpenIssuer}
               onRegister={(label) =>
-                void run('Registering key', async () => {
-                  if (!actor) throw new Error('Sign in with your account first.');
+                void run('Linking', async () => {
+                  if (!actor) throw new Error('Sign in first.');
                   const r = await enrolDeviceKey(actor, keyState.publicKey, label);
-                  return `Key registered (${r.keyId}).`;
+                  return 'This phone is linked to your account.';
                 })
               }
             />
@@ -164,14 +164,14 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               pendingKey={pendingKey}
               disabled={busy !== null}
               onStart={(pin) =>
-                void run('Creating replacement key', async () => {
+                void run('Starting over', async () => {
                   const pub = await startReplacement(pin);
-                  return `Replacement key ${fingerprint(pub)} created. Register it when approved.`;
+                  return 'New PIN set. Finish below when it is approved.';
                 })
               }
               onFinish={() =>
-                void run('Switching to new key', async () => {
-                  if (!actor) throw new Error('Sign in with your account first.');
+                void run('Switching', async () => {
+                  if (!actor) throw new Error('Sign in first.');
                   const oldKey = keyState.publicKey;
                   const wasEnrolled = enrolmentFor(oldKey);
                   const label = wasEnrolled?.deviceLabel ?? '';
@@ -179,13 +179,13 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
                     await enrolDeviceKey(actor, newKey, label, wasEnrolled ? oldKey : undefined);
                   });
                   lockActiveSigner();
-                  return `Switched to new key ${fingerprint(pub)}. Unlock with your new PIN.`;
+                  return 'Done. Unlock with your new PIN.';
                 })
               }
               onCancel={() =>
                 void run('Cancelling', async () => {
                   await cancelReplacement();
-                  return 'Replacement cancelled.';
+                  return 'Cancelled.';
                 })
               }
             />

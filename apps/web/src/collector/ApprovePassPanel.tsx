@@ -19,9 +19,9 @@ import { approvePass, explainPassError, listTripPasses, type CollectorPass, type
 
 const STATUS_TEXT: Readonly<Record<PassStatus, string>> = {
   awaiting_guardian_approval: 'Waiting for You',
-  pending: 'Pending',
+  pending: 'Getting Ready',
   ready: 'Ready',
-  stale: 'Stale',
+  stale: 'Out Of Date',
   used: 'Used',
 };
 
@@ -97,11 +97,11 @@ export function ApprovePassPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Collector Passes</strong>
+        <strong>Pickup Passes</strong>
         <IconButton icon="refresh" label="Refresh" onClick={() => void load()} />
       </div>
       {passes === null && !error && <p className="muted">Loading passes…</p>}
-      {passes !== null && passes.length === 0 && <p className="muted">No collector has accepted an invite yet.</p>}
+      {passes !== null && passes.length === 0 && <p className="muted">Nobody has accepted an invite yet.</p>}
 
       {passes !== null && passes.length > 0 && (
         <ul className="roster-list">
@@ -115,17 +115,16 @@ export function ApprovePassPanel({
                   <strong>{p.collectorName}</strong>{' '}
                   <span className="muted">
                     · {p.riderIds.map(nameOf).join(', ')} · {p.location === 'school_gate' ? 'school gate' : 'home stop'}
-                    {p.status !== 'awaiting_guardian_approval' && ` · plan v${p.planVersion}`}
+                    
                   </span>
                   {p.status === 'awaiting_guardian_approval' && (
                     <>
                       <p className="muted">
-                        Fingerprint on their phone must be exactly: <strong>{fp}</strong>
+                        Their match code must be: <strong>{fp}</strong>
                       </p>
                       {coordinatorDisagrees && (
                         <p className="state-box state-error">
-                          The coordinator&apos;s record for this pass does not match its key. Do not approve; make a new
-                          invite.
+                          Something does not match on this pass. Do not approve. Make a new invite.
                         </p>
                       )}
                       <label>
@@ -142,10 +141,10 @@ export function ApprovePassPanel({
                           disabled={!signer || checked[p.passId] !== true || coordinatorDisagrees || busy !== null}
                           onClick={() => void approve(p)}
                         >
-                          {busy === p.passId ? 'Approving…' : 'Approve and Sign'}
+                          {busy === p.passId ? 'Approving…' : 'Approve'}
                         </button>
                       </div>
-                      {!signer && <p className="muted">Unlock this phone&apos;s key in Device Setup to approve.</p>}
+                      {!signer && <p className="muted">Enter your PIN in My Phone to approve.</p>}
                     </>
                   )}
                 </div>

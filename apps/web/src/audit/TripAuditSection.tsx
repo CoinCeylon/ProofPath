@@ -48,15 +48,15 @@ export function TripAuditSection({ actor }: { actor: Actor }) {
   return (
     <section className="card">
       <div className="trip-header">
-        <div>
-          <h2>Trip Audit</h2>
+        <div className="trip-title-block">
+          <h2>Trip Records</h2>
           <p className="muted">
-            Check the trip seal, compare gate lists, and review missing evidence.
+            See whether each trip was fully recorded and where the phones disagreed.
           </p>
         </div>
         <div className="trip-actions">
           {trips && trips.length > 0 && (
-            <select aria-label="Trip to audit" value={tripId ?? ''} onChange={(e) => setTripId(e.target.value)}>
+            <select aria-label="Choose Trip" value={tripId ?? ''} onChange={(e) => setTripId(e.target.value)}>
               {trips.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.vanLabel} · {t.date} · {t.status}
@@ -68,7 +68,7 @@ export function TripAuditSection({ actor }: { actor: Actor }) {
       </div>
       {error && <p className="state-box state-error">{error}</p>}
       {trips === null && !error && <p className="state-box">Loading trips…</p>}
-      {trips !== null && trips.length === 0 && <p className="state-box">No trips to audit.</p>}
+      {trips !== null && trips.length === 0 && <p className="state-box">No trips yet.</p>}
       {tripId && <SealAuditCard key={tripId} actor={actor} tripId={tripId} riderName={riderName} refName={refName} />}
     </section>
   );

@@ -3,6 +3,7 @@ import type { Actor } from '../api.js';
 import { Button, StatusBadge } from '../ui/primitives.js';
 import { listOutbox, WITNESS_CHANGED } from '../witness/witnessStore.js';
 import { flushOutbox, type FlushSummary } from './outbox.js';
+import { useAppMode } from '../ui/mode.js';
 
 const RETRY_MS = 30_000;
 const MAX_RETRY_MS = 10 * 60_000;
@@ -12,13 +13,13 @@ const SKEW_WARN_MS = 120_000;
 type Counts = { total: number; fresh: number; waiting: number };
 
 function describe(s: FlushSummary): string {
-  if (s.offline) return 'Offline. Handovers stay on this phone and sync automatically.';
-  if (s.error) return `Sync error: ${s.error}`;
+  if (s.offline) return 'No connection. Handovers are saved on this phone and will send by themselves.';
+  if (s.error) return 'Could not send yet. It will try again by itself.';
   const parts: string[] = [];
-  if (s.committed) parts.push(`${s.committed} recorded`);
+  if (s.committed) parts.push(`${s.committed} sent`);
   if (s.waiting) parts.push(`${s.waiting} waiting`);
-  if (s.disputed) parts.push(`${s.disputed} disputed`);
-  return parts.length ? `Last sync: ${parts.join(', ')}.` : 'All synced.';
+  if (s.disputed) parts.push(`${s.disputed} need checking`);
+  return parts.length ? `Last send: ${parts.join(', ')}.` : 'All sent.';
 }
 
 export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecords: () => void }) {
@@ -28,6 +29,7 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
   const [last, setLast] = useState<FlushSummary | null>(null);
   const timer = useRef<number | null>(null);
   const backoff = useRef({ until: 0, step: RETRY_MS });
+  const { isDev } = useAppMode();
 
   const count = useCallback(async (): Promise<Counts> => {
     try {
@@ -102,12 +104,13 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
 
   const skew = last?.clockSkewMs ?? null;
   if (counts.total === 0 && !last && online) return null;
+  if (!isDev && counts.total === 0 && online) return null;
 
   return (
     <section className="card compact">
       <div className="check-top">
         <div className="check-top-left">
-          <strong>Sync Outbox</strong>
+          <strong>{counts.total > 0 ? 'Waiting To Send' : 'Sending'}</strong>
           <StatusBadge tone={online ? 'pass' : 'danger'}>{online ? 'Online' : 'Offline'}</StatusBadge>
         </div>
         <div className="session-actions">
@@ -123,20 +126,20 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
             {sending ? 'Sending…' : 'Send Now'}
           </Button>
           <Button size="compact" variant="secondary" onClick={onOpenRecords}>
-            Records
+            History
           </Button>
         </div>
       </div>
       <p className="muted">
         {counts.total === 0
-          ? 'All signed handovers have synced.'
-          : `${counts.total} handover(s) queued on this phone${counts.waiting ? ` (${counts.waiting} waiting on earlier step)` : ''}.`}
+          ? 'All handovers have been sent.'
+          : `${counts.total} handover${counts.total === 1 ? '' : 's'} saved on this phone, waiting to send.`}
         {last ? ` ${describe(last)}` : ''}
       </p>
-      {last?.flagged && <p className="state-box">Sent to review due to handover timing.</p>}
+      {last?.flagged && <p className="state-box">The safeguarding team will check the timing of this handover.</p>}
       {skew !== null && Math.abs(skew) > SKEW_WARN_MS && (
         <p className="state-box state-error">
-          Phone clock differs by {Math.round(Math.abs(skew) / 1000)}s from server.
+          This phone&apos;s clock is {Math.round(Math.abs(skew) / 1000)} seconds off. Set the right time in your phone settings.
         </p>
       )}
     </section>

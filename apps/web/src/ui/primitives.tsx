@@ -126,7 +126,7 @@ export function childStatusView(
       child.currentHolder === 'guardian'
         ? 'pass'
         : child.currentHolder === 'driver'
-          ? 'warn'
+          ? 'brand'
           : child.currentHolder === 'school'
             ? 'info'
             : 'idle';
@@ -136,24 +136,26 @@ export function childStatusView(
     return { label: 'Not Riding', tone: 'idle' };
   }
   if (afterAfternoonBoarding(child as ChildPlan)) {
-    return { label: 'Ready for Pickup', tone: 'pass' };
+    return { label: 'Ready For Pickup', tone: 'pass' };
   }
   const map: Readonly<Record<Holder, { label: string; tone: BadgeTone }>> = {
     guardian: child.lastReceiptHash ? { label: 'Picked Up', tone: 'pass' } : { label: 'At Home', tone: 'idle' },
-    driver: { label: 'On Van', tone: 'warn' },
+    driver: { label: 'On Van', tone: 'brand' },
     school: { label: 'In School', tone: 'info' },
     collector: { label: 'With Collector', tone: 'pass' },
-    released: { label: 'Self-Released', tone: 'pass' },
+    released: { label: 'Walked Home', tone: 'pass' },
   };
   return map[child.currentHolder];
 }
 
-const STEP_META: readonly { phase: Phase; short: string; label: string }[] = [
-  { phase: 'H1', short: 'H1', label: 'Morning Boarding' },
-  { phase: 'H2', short: 'H2', label: 'School Arrival' },
-  { phase: 'H3', short: 'H3', label: 'Afternoon Boarding' },
-  { phase: 'H4', short: 'H4', label: 'Home Pickup' },
+const STEP_META: readonly { phase: Phase; short: string; label: string; icon: 'bus' | 'gate_staff' | 'home' }[] = [
+  { phase: 'H1', short: 'Boarded', label: 'Morning Pickup', icon: 'bus' },
+  { phase: 'H2', short: 'At School', label: 'School Arrival', icon: 'gate_staff' },
+  { phase: 'H3', short: 'Ride Home', label: 'Afternoon Pickup', icon: 'bus' },
+  { phase: 'H4', short: 'Home Safe', label: 'Home Drop-Off', icon: 'home' },
 ];
+
+const NOW_LABELS = ['Not Started', 'On The Van', 'In School', 'On The Way Home', 'Home Safe'];
 
 function progressIndexFor(plans: ChildPlan[]): number {
   let max = -1;
@@ -167,22 +169,163 @@ function progressIndexFor(plans: ChildPlan[]): number {
   return max;
 }
 
-export function CustodyStepper({ plans }: { plans: ChildPlan[] }) {
+function stepTimeFor(plans: ChildPlan[], phase: Phase): string | null {
+  const matches: number[] = [];
+  for (const p of plans) {
+    for (const w of p.witnessAccounts) {
+      const hit =
+        w.event === phase ||
+        (phase === 'H2' && w.event === 'direct_dropoff') ||
+        (phase === 'H4' && (w.event === 'gate_pickup' || w.event === 'self_release'));
+      if (hit) {
+        const ms = Date.parse(w.capturedAt);
+        if (!Number.isNaN(ms)) matches.push(ms);
+      }
+    }
+  }
+  if (matches.length === 0) return null;
+  const earliest = Math.min(...matches);
+  return new Date(earliest).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Sky Track vertical journey spine: shows where the children are right now along the 4-stage day. */
+export function CustodyStepper({
+  plans,
+  activeBody,
+}: {
+  plans: ChildPlan[];
+  activeBody?: ReactNode;
+}) {
   const doneIdx = progressIndexFor(plans);
+  const activeIdx = Math.max(0, Math.min(doneIdx, 3));
+  const allDone = doneIdx >= 3;
+  const nowLabel = NOW_LABELS[doneIdx + 1] ?? 'Not Started';
+
   return (
-    <div className="pp-stepper" aria-label="Custody Progress">
-      <div className="pp-stepper-label">Custody Progress</div>
-      <ol className="pp-stepper-track">
-        {STEP_META.map((s, idx) => {
-          const state = idx <= doneIdx ? 'done' : idx === doneIdx + 1 ? 'next' : 'upcoming';
-          return (
-            <li key={s.phase} className={`pp-step pp-step-${state}`}>
-              <span className="pp-step-node">{s.short}</span>
-              <span className="pp-step-text">{s.label}</span>
-            </li>
-          );
-        })}
-      </ol>
+    <ol className="sky-spine" aria-label="Today's Journey">
+      {STEP_META.map((step, idx) => {
+        const isCurrent = idx === activeIdx;
+        const isDone = idx < activeIdx || (allDone && idx === 3);
+        const isNext = !allDone && idx === activeIdx + 1;
+        const stepTime = stepTimeFor(plans, step.phase);
+        const stepClass = isCurrent
+          ? allDone
+            ? 'sky-step sky-step-complete'
+            : 'sky-step sky-step-active'
+          : isDone
+            ? 'sky-step sky-step-done'
+            : isNext
+              ? 'sky-step sky-step-next'
+              : 'sky-step sky-step-upcoming';
+
+        return (
+          <li key={step.phase} className={stepClass} title={step.label}>
+            <div className="sky-rail-col" aria-hidden="true">
+              <span className="sky-node">
+                {isCurrent ? (
+                  <AppIcon name={allDone ? 'check' : step.icon} size={19} />
+                ) : isDone ? (
+                  <AppIcon name="check" size={16} />
+                ) : null}
+              </span>
+              <span className="sky-line" />
+            </div>
+
+            <div className="sky-step-content">
+              {isCurrent ? (
+                <div className="sky-step-panel">
+                  <div className="sky-step-panel-head">
+                    <div>
+                      <span className="sky-now-eyebrow">Right Now</span>
+                      <div className="sky-now-title" role="status">{nowLabel}</div>
+                    </div>
+                    {stepTime && (
+                      <StatusBadge tone={allDone ? 'pass' : 'info'}>
+                        {step.short} · {stepTime}
+                      </StatusBadge>
+                    )}
+                  </div>
+                  {activeBody}
+                </div>
+              ) : (
+                <div className="sky-step-row">
+                  <span className="sky-step-label">{step.short}</span>
+                  {isDone && stepTime && <span className="sky-step-time">{stepTime}</span>}
+                </div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Crisp 2-step micro-path bar for the two-phone handover flow. */
+export function HandoverStepBar({
+  step1,
+  step2,
+  current,
+}: {
+  step1: string;
+  step2: string;
+  current: 1 | 2 | 'done';
+}) {
+  return (
+    <div className="handover-steps" aria-label="Handover steps">
+      <div className={`handover-step ${current === 1 ? 'handover-step-active' : 'handover-step-done'}`}>
+        {current !== 1 && <AppIcon name="check" size={14} />}
+        <span>1 · {step1}</span>
+      </div>
+      <div
+        className={`handover-step ${
+          current === 2 ? 'handover-step-active' : current === 'done' ? 'handover-step-done' : ''
+        }`.trim()}
+      >
+        {current === 'done' && <AppIcon name="check" size={14} />}
+        <span>2 · {step2}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Navy countdown bar with live animated Sky progress fill for QR offers. */
+export function CountdownStrip({
+  secondsLeft,
+  totalSeconds = 30,
+}: {
+  secondsLeft: number;
+  totalSeconds?: number;
+}) {
+  const expired = secondsLeft <= 0;
+  const pct = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));
+  return (
+    <div className={`countdown-bar ${expired ? 'countdown-bar-expired' : ''}`.trim()} role="status">
+      <div className="countdown-bar-text">
+        <span>{expired ? 'Code Expired' : `${secondsLeft} Second${secondsLeft === 1 ? '' : 's'} Left`}</span>
+        <span>{expired ? 'Show A New Code' : 'Live Code'}</span>
+      </div>
+      <div className="countdown-track" aria-hidden="true">
+        <div className="countdown-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Shown when the signing key is locked: a coloured strip with one action, reason behind the ?. */
+export function LockCta({ reason, onUnlock }: { reason: string; onUnlock: () => void }) {
+  return (
+    <div className="lock-cta-box">
+      <span className="lock-icon"><AppIcon name="lock" size={20} /></span>
+      <strong>Enter Your PIN</strong>
+      <span className="session-actions">
+        <DetailHelp label="Why Do I Need My PIN?">
+          <p>{reason}</p>
+        </DetailHelp>
+        <Button size="action" variant="primary" onClick={onUnlock}>
+          Unlock
+        </Button>
+      </span>
     </div>
   );
 }

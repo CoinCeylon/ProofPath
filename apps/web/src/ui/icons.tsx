@@ -18,13 +18,19 @@ const paths = {
   refresh: 'M20 4v6h-6 M20 10a8 8 0 1 0 .3 4',
   arrow: 'M4 12h15m-6-6 6 6-6 6',
   chevron: 'm9 5 7 7-7 7',
-  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M9 9a3 3 0 1 1 5 2.2c-1.1.9-2 1.3-2 3 M12 17h.01',
+  help: 'M8.5 8.5a3.5 3.5 0 1 1 5.8 2.6c-1.3 1.1-2.3 1.6-2.3 3.6 M12 18.5v.5',
   close: 'm6 6 12 12 M18 6 6 18',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   signing: 'm4 16-1 5 5-1L20 8l-4-4z M13 7l4 4',
   offline: 'M4 4h16v12H4z M8 20h8 M12 16v4',
   audio: 'M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
   wake: 'M12 2v9 M7 5a8 8 0 1 0 10 0',
+  lock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
+  unlock: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 7.5-2',
+  bus: 'M5 4h14v12H5z M5 10h14 M8 19v-3 M16 19v-3',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  warn: 'M12 3l10 18H2z M12 10v5 M12 18v.5',
+  idle: 'M6 12h12',
 };
 
 export type IconName = keyof typeof paths;
@@ -36,8 +42,8 @@ export function AppIcon({ name, size = 24, className = '' }: {
 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
-      fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
-      strokeLinejoin="round" className={`pp-icon ${className}`.trim()}>
+      fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square"
+      strokeLinejoin="miter" className={`pp-icon ${className}`.trim()}>
       <path d={paths[name]} />
     </svg>
   );

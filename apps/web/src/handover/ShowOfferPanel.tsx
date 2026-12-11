@@ -6,20 +6,13 @@ import { fingerprint } from '../device/session.js';
 import { useSecondsUntil } from '../enrol/KeySteps.js';
 import { QrCode } from '../qr/QrCode.js';
 import { QrScanner } from '../qr/QrScanner.js';
+import { AppIcon } from '../ui/icons.js';
+import { useAppMode } from '../ui/mode.js';
+import { Button, CountdownStrip, HandoverStepBar } from '../ui/primitives.js';
 import { commitStopHandover, explainCommitError, type CommitResult } from './coordinator.js';
 import { DevCopyCode, DevPasteCode } from './DevCodeTools.js';
 import type { SignedOffer } from './stopSigning.js';
 import { useHold } from './useHold.js';
-
-// The RECEIVER's side of a stop handover (driver at H1, guardian at H4):
-// 1. show a signed offer QR, live for 30 seconds;
-// 2. scan the giver's signed return QR and check the pair;
-// 3. send the pair to the coordinator, which moves custody.
-// If nobody answers in time the offer simply expires and custody does not move.
-// A collector's pickup passes its own `commit` (the pass redemption) instead
-// of the normal handover commit.
-// While an offer is open the page does not refresh, so this panel (and the
-// way to scan the giver's return) cannot vanish before the pair is complete.
 
 type Status =
   | { kind: 'idle' }
@@ -50,7 +43,9 @@ export function ShowOfferPanel({
   commit?: (actor: Actor, evidence: StopEvidence) => Promise<CommitResult>;
   explainError?: (e: unknown) => string;
 }) {
+  const { isDev } = useAppMode();
   const [shown, setShown] = useState<SignedOffer | null>(null);
+  const [totalSeconds, setTotalSeconds] = useState(30);
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -69,7 +64,9 @@ export function ShowOfferPanel({
     setStatus({ kind: 'idle' });
     setScanning(false);
     try {
-      setShown(makeOffer(signer));
+      const next = makeOffer(signer);
+      setTotalSeconds(Math.max(10, Math.ceil((next.offer.expiresAt - Date.now()) / 1000)));
+      setShown(next);
     } catch (e) {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -101,100 +98,136 @@ export function ShowOfferPanel({
       return false;
     }
     if (qr.kind !== 'stop-return') {
-      setScanNote(`That is a ${qr.kind} code. Scan the return code on the other phone.`);
+      setScanNote('That is the wrong code. Scan the code on their phone.');
       return false;
     }
     const verdict = checkStopPair(shown.offer, shown.signature, qr.ret, qr.signature);
     if (verdict.errors.includes('offer_digest_mismatch')) {
-      setScanNote('That return answers a different offer. Scan the return for the offer shown here.');
+      setScanNote('That code is for a different handover. Scan the code on their phone.');
       return false;
     }
     setScanning(false);
     if (!verdict.ok) {
-      setStatus({ kind: 'error', message: `The pair did not verify: ${verdict.errors.join(', ')}` });
+      setStatus({ kind: 'error', message: 'Something did not match, so nothing was handed over. Show a new code.' });
       return true;
     }
     void commit(shown, qr.ret, qr.signature);
     return true;
   }
 
-  return (
-    <div className="check-row">
-      <div className="check-top">
-        <strong>{title}</strong>
-        {shown && status.kind === 'idle' && (
-          <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'Expired'}
-          </span>
-        )}
-        {status.kind === 'done' && <span className="badge badge-pass">Custody Moved</span>}
-      </div>
+  const isOpen = shown !== null || status.kind !== 'idle';
+  const stepState: 1 | 2 | 'done' = status.kind === 'done' ? 'done' : scanning ? 2 : 1;
 
-      {!shown && (
-        <button type="button" onClick={newOffer}>
-          Show Signed Offer
-        </button>
+  return (
+    <div className={`handover-card ${isOpen ? 'handover-card-open' : ''}`.trim()}>
+      {!shown && status.kind === 'idle' && (
+        <>
+          <span className="eyebrow">{title}</span>
+          <Button size="full" variant="primary" onClick={newOffer}>
+            <AppIcon name="handover" size={18} />
+            Show My Code
+          </Button>
+        </>
+      )}
+
+      {isOpen && (
+        <>
+          <div className="check-top">
+            <strong>{title}</strong>
+            {status.kind === 'idle' && (
+              <Button size="compact" variant="secondary" onClick={close}>
+                Close
+              </Button>
+            )}
+          </div>
+          <HandoverStepBar step1="Show My Code" step2="Scan Back" current={stepState} />
+        </>
       )}
 
       {shown && status.kind === 'idle' && (
         <>
-          <p className="muted">
-            {shown.offer.event} at {shown.offer.stopId} · children:{' '}
-            {shown.offer.children.map((c) => childName(c.childRef)).join(', ')} · signed by this phone{' '}
-            <code>{fingerprint(signer.publicKey)}</code>
-          </p>
-          {secondsLeft > 0 ? (
-            <>
-              <QrCode text={shown.qr} label="Signed Handover Offer" />
+          {secondsLeft > 0 && !scanning ? (
+            <div className="qr-stage">
+              <QrCode text={shown.qr} label="My Code" />
               <DevCopyCode text={shown.qr} />
-            </>
-          ) : (
+            </div>
+          ) : !scanning ? (
             <p className="state-box">
-              The offer expired without an answer, so custody did not move. If the other phone already scanned it, scan
-              its return code below; otherwise show a new offer.
+              This code ran out of time, so nothing was handed over. If they already scanned it, scan their code below.
+              If not, show a new code.
+            </p>
+          ) : null}
+
+          <div className="handover-who">
+            <span className="handover-who-label">Handing Over</span>
+            <span className="handover-who-names">
+              {shown.offer.children.map((c) => childName(c.childRef)).join(', ')}
+            </span>
+          </div>
+
+          {isDev && (
+            <p className="muted">
+              {shown.offer.event} at {shown.offer.stopId} · signed by <code>{fingerprint(signer.publicKey)}</code>
             </p>
           )}
-          <div className="trip-actions">
-            <button type="button" onClick={() => setScanning(true)} disabled={scanning}>
-              Scan the Other Phone&apos;s Return
-            </button>
-            <button type="button" onClick={newOffer}>
-              New Offer
-            </button>
-            <button type="button" onClick={close}>
-              Close
-            </button>
-          </div>
-          {scanning && (
+
+          <CountdownStrip secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
+
+          {!scanning ? (
+            <div className="btn-grid-2">
+              <Button size="grid" variant="primary" onClick={() => setScanning(true)}>
+                Scan Their Code
+              </Button>
+              <Button size="grid" variant="secondary" onClick={newOffer}>
+                New Code
+              </Button>
+            </div>
+          ) : (
             <QrScanner
-              prompt="Scan the Return Code on the Other Phone"
+              prompt="Point At The Code On Their Phone"
               onScan={onScan}
               onCancel={() => setScanning(false)}
             />
           )}
+
           <DevPasteCode onCode={onScan} />
           {scanNote && <p className="state-box state-error">{scanNote}</p>}
         </>
       )}
 
-      {status.kind === 'committing' && <p className="state-box">Sending the signed pair to the coordinator…</p>}
+      {status.kind === 'committing' && <p className="state-box">Saving…</p>}
+
       {status.kind === 'done' && (
-        <p className="state-box">
-          Receipt <code>{status.result.receiptHash.slice(0, 16)}…</code>
-          {status.result.idempotentReplay ? ' (the other phone had already sent it)' : ''}.{' '}
-          {status.result.updatedRiders.map((r) => `${r.riderId} → ${r.currentHolder}`).join(', ')}
-        </p>
+        <div className="handover-success" role="status">
+          <span className="handover-success-icon">
+            <AppIcon name="check" size={18} />
+          </span>
+          <div className="handover-success-copy">
+            <strong>Handed Over</strong>
+            <span>
+              Saved safely on this phone.
+              {isDev && (
+                <>
+                  {' '}Receipt <code>{status.result.receiptHash.slice(0, 16)}…</code>
+                  {status.result.idempotentReplay ? ' (already sent by other phone)' : ''}.{' '}
+                  {status.result.updatedRiders.map((r) => `${r.riderId} → ${r.currentHolder}`).join(', ')}
+                </>
+              )}
+            </span>
+          </div>
+        </div>
       )}
+
       {status.kind === 'error' && (
         <>
           <p className="state-box state-error">{status.message}</p>
-          <div className="trip-actions">
-            <button type="button" onClick={newOffer}>
-              Show a New Offer
-            </button>
-            <button type="button" onClick={close}>
+          <div className="btn-grid-2">
+            <Button size="grid" variant="primary" onClick={newOffer}>
+              Show A New Code
+            </Button>
+            <Button size="grid" variant="secondary" onClick={close}>
               Close
-            </button>
+            </Button>
           </div>
         </>
       )}

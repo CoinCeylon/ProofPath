@@ -63,11 +63,11 @@ export function SelfReleasePanel({
       const result = await commitSelfRelease(actor, signed);
       if (id) await markWitness(id, { committedAt: result.committedAt }).catch(() => undefined);
       setSeen(false);
-      onDone(`Self-release recorded: ${result.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}`);
+      onDone('Saved. The child walked home alone.');
     } catch (e) {
       const message =
         e instanceof CoordinatorError && e.code === 'offline'
-          ? 'No connection. The signed self-release is kept on this phone and the outbox sends it when the phone is back online.'
+          ? 'No connection. This is saved on this phone and will send by itself.'
           : explainFallbackError(e);
       if (id) await markWitness(id, { error: message }).catch(() => undefined);
       setError(message);
@@ -80,18 +80,17 @@ export function SelfReleasePanel({
     <div className="check-row">
       <div className="check-top">
         <strong>Self-Release · {names}</strong>
-        <span className="badge badge-running">Guardian Permission</span>
+        <span className="badge badge-running">Parent Said Yes</span>
       </div>
       <p className="muted">
-        The guardian signed that {names} may leave the van alone at {stopId} today. No adult receives them; only this
-        phone signs.
+        The parent said {names} may walk home alone from this stop today.
       </p>
       <label>
         <input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} /> I have watched {names}{' '}
         leave the van at this stop by themselves.
       </label>
       <button type="button" disabled={busy || !seen} onClick={() => void release()}>
-        {busy ? 'Signing…' : 'Sign the Self-Release'}
+        {busy ? 'Saving…' : 'Confirm'}
       </button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>

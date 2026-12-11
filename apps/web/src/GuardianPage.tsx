@@ -21,6 +21,7 @@ import {
   DetailHelp,
   CustodyStepper,
   StatusBadge,
+  LockCta,
 } from './ui/primitives.js';
 
 const needsH1 = (c: ChildPlan) =>
@@ -38,14 +39,14 @@ function samePlan(kids: ChildPlan[]): ChildPlan[] {
 }
 
 const EVENT_NAMES: Readonly<Record<string, string>> = {
-  H1: 'Morning Boarding',
+  H1: 'Morning Pickup',
   H2: 'School Arrival',
-  H3: 'Afternoon Boarding',
-  H4: 'Home Pickup',
+  H3: 'Afternoon Pickup',
+  H4: 'Home Drop-Off',
   direct_dropoff: 'Direct Drop-Off',
   gate_pickup: 'Gate Pickup',
-  self_release: 'Self-Release',
-  driver_transfer: 'Driver Transfer',
+  self_release: 'Walked Home Alone',
+  driver_transfer: 'Driver Swap',
 };
 
 function CaseNotes({ child, isDev }: { child: ChildPlan; isDev: boolean }) {
@@ -54,7 +55,7 @@ function CaseNotes({ child, isDev }: { child: ChildPlan; isDev: boolean }) {
     <ul className="phase-list">
       {child.openCases.map((c) => (
         <li key={c.id}>
-          <StatusBadge tone="warn">Open Case</StatusBadge> {c.summary}
+          <StatusBadge tone="warn">Being Checked</StatusBadge> {c.summary}
         </li>
       ))}
       {child.resolutions.map((r) => (
@@ -127,211 +128,220 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
   const toggleDrawer = (tab: Exclude<DrawerTab, null>) =>
     setDrawer((cur) => (cur === tab ? null : tab));
 
+  const childrenInsideActiveStep = (
+    <ul className="sky-child-list">
+      {plans.map((c) => {
+        const st = childStatusView(c, isDev);
+        const hasHistory =
+          c.witnessAccounts.length > 0 || c.openCases.length > 0 || c.resolutions.length > 0;
+        return (
+          <li key={c.riderId} className="sky-child-row">
+            <div className="sky-child-row-top">
+              <div className="inline-heading">
+                <span className="sky-child-name">{c.displayName}</span>
+                <DetailHelp label={`Rider Details For ${c.displayName}`}>
+                  <p>Grade {c.grade} · {schoolName.get(c.schoolId) ?? c.schoolId}</p>
+                  {isDev && <p>Plan version {c.planVersion}</p>}
+                </DetailHelp>
+              </div>
+              <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+            </div>
+
+            {c.authorizedCollector && (
+              <p className="muted">
+                Someone else is collecting at the{' '}
+                {c.authorizedCollector.stopId.startsWith('gate:') ? 'school gate' : 'home stop'} today.
+              </p>
+            )}
+            {(c.openCases.length > 0 || c.resolutions.length > 0) && (
+              <CaseNotes child={c} isDev={isDev} />
+            )}
+            {hasHistory && (
+              <CollapsiblePanel
+                title="Today's Timeline"
+                subtitle={`${c.witnessAccounts.length} confirmed`}
+              >
+                <Timeline accounts={c.witnessAccounts} isDev={isDev} />
+              </CollapsiblePanel>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <div className="check-list">
-      <section className="card">
-        <div className="trip-header">
-          <div className="trip-title-block">
-            <h2>Today · {trip.vanLabel}</h2>
-            <p className="muted">
-              {trip.date}
-            </p>
-          </div>
-          <div className="trip-actions">
-            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
-            <IconButton
-              icon={held ? 'clock' : 'refresh'}
-              label={held ? 'Refresh After Handover' : 'Refresh'}
-              onClick={() => void reload()}
-            />
-          </div>
+      <div className="trip-header">
+        <div className="trip-title-block">
+          <h2>Today · {trip.vanLabel}</h2>
+          <p className="muted">{trip.date}</p>
         </div>
+        <div className="trip-actions">
+          {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+          <IconButton
+            icon={held ? 'clock' : 'refresh'}
+            label={held ? 'Refresh After Handover' : 'Refresh'}
+            onClick={() => void reload()}
+          />
+        </div>
+      </div>
 
-        <CustodyStepper plans={plans} />
+      {notice && <p className="state-box">{notice}</p>}
 
-        {notice && <p className="state-box">{notice}</p>}
+      <div className="sky-grid sky-grid-guardian">
+        {/* Left Column: Signature Sky Track Vertical Journey Spine */}
+        <section className="sky-col" aria-label="Child Journey">
+          <CustodyStepper plans={plans} activeBody={childrenInsideActiveStep} />
+        </section>
 
-        {/* Compact Children List */}
-        <ul className="roster-list">
-          {plans.map((c) => {
-            const st = childStatusView(c, isDev);
-            const hasHistory =
-              c.witnessAccounts.length > 0 || c.openCases.length > 0 || c.resolutions.length > 0;
-            return (
-              <li key={c.riderId} className="check-row">
-                <div className="check-top">
-                  <div className="inline-heading">
-                    <strong>{c.displayName}</strong>
-                    <DetailHelp label={`Rider Details for ${c.displayName}`}>
-                      <p>Grade {c.grade} · {schoolName.get(c.schoolId) ?? c.schoolId}</p>
-                      {isDev && <p>Plan version {c.planVersion}</p>}
-                    </DetailHelp>
-                  </div>
-                  <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
-                </div>
-
-                {c.authorizedCollector && (
-                  <p>Collector at {c.authorizedCollector.stopId.startsWith('gate:') ? 'school gate' : 'home stop'}</p>
-                )}
-                {(c.openCases.length > 0 || c.resolutions.length > 0) && (
-                  <CaseNotes child={c} isDev={isDev} />
-                )}
-
-                {hasHistory && (
-                  <CollapsiblePanel
-                    title="Timeline"
-                    subtitle={`${c.witnessAccounts.length} confirmed`}
-                  >
-                    <Timeline accounts={c.witnessAccounts} isDev={isDev} />
-                  </CollapsiblePanel>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-
-        {/* Signing Key Lock CTA or Active Handover Panel */}
-        {!signer && hasPendingHandover && (
-          <div className="lock-cta-box">
-            <div>
-              <strong>Signing Key: Locked</strong>
-              <p className="muted">Unlock with your PIN to confirm handovers.</p>
+        {/* Right Column (or bottom thumb zone on mobile): Active Handover + Secondary Workflows */}
+        <section className="sky-col" aria-label="Handover And Options">
+          {!signer && hasPendingHandover && (
+            <div className="sky-dock">
+              <LockCta
+                reason="Your PIN lets this phone confirm when you hand over or collect your child. It stays on this phone."
+                onUnlock={onOpenSetup}
+              />
             </div>
-            <Button size="full" variant="primary" onClick={onOpenSetup}>
-              Open Device Setup
-            </Button>
+          )}
+
+          {signer && h1.length > 0 && (
+            <div className="sky-dock">
+              <ScanOfferPanel
+                key={`h1-${h1.map((k) => k.riderId).join()}`}
+                actor={actor}
+                signer={signer}
+                title="Morning Pickup · Scan The Driver's Code"
+                expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
+                childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
+                onCommitted={(r) => {
+                  setNotice(`Handed over (${r.updatedRiders.length} child${r.updatedRiders.length === 1 ? '' : 'ren'}).`);
+                  void reload();
+                }}
+                onHold={(on) => hold('h1', on)}
+              />
+            </div>
+          )}
+
+          {signer && dropoff.length > 0 && (
+            <div className="sky-dock">
+              <ScanOfferPanel
+                key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
+                actor={actor}
+                signer={signer}
+                title="Drop-Off At School · Scan The Gate Code"
+                expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
+                childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
+                onCommitted={(r) => {
+                  setNotice(`Dropped off at school (${r.updatedRiders.length}).`);
+                  void reload();
+                }}
+                onHold={(on) => hold('dropoff', on)}
+              />
+            </div>
+          )}
+
+          {signer && firstH4 && (
+            <div className="sky-dock">
+              <ShowOfferPanel
+                key={`h4-${h4.map((k) => k.riderId).join()}`}
+                actor={actor}
+                signer={signer}
+                title="Home Drop-Off · Show Your Code"
+                makeOffer={(s) =>
+                  makeStopOffer(s, {
+                    event: 'H4',
+                    tripId: trip.id,
+                    stopId: homeStopId(firstH4.guardianIds[0] ?? actor.id),
+                    planVersion: firstH4.planVersion,
+                    giverRole: 'driver',
+                    receiverRole: 'guardian',
+                    children: childLinks('H4', h4),
+                  })
+                }
+                childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
+                onCommitted={(r) => {
+                  setNotice(`Received at home (${r.updatedRiders.length}).`);
+                  void reload();
+                }}
+                onHold={(on) => hold('h4', on)}
+              />
+            </div>
+          )}
+
+          {/* Secondary Guardian Tabs */}
+          <div className="card compact">
+            <div className="action-tab-bar" role="tablist" aria-label="Guardian Actions">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawer === 'collector'}
+                className={`action-tab-btn ${drawer === 'collector' ? 'active' : ''}`}
+                onClick={() => toggleDrawer('collector')}
+              >
+                Collector Pass
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawer === 'plan'}
+                className={`action-tab-btn ${drawer === 'plan' ? 'active' : ''}`}
+                onClick={() => toggleDrawer('plan')}
+              >
+                Change Plan
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawer === 'receipts'}
+                className={`action-tab-btn ${drawer === 'receipts' ? 'active' : ''}`}
+                onClick={() => toggleDrawer('receipts')}
+              >
+                History
+              </button>
+            </div>
+
+            {drawer === 'collector' && (
+              <div className="check-list">
+                <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
+                <ApprovePassPanel
+                  actor={actor}
+                  signer={signer}
+                  tripId={trip.id}
+                  kids={plans}
+                  onApproved={() => void reload()}
+                />
+              </div>
+            )}
+
+            {drawer === 'plan' && (
+              <PlanEditorPanel
+                actor={actor}
+                signer={signer}
+                tripId={trip.id}
+                kids={plans}
+                onSaved={(message) => {
+                  setNotice(message);
+                  setDrawer(null);
+                  void reload();
+                }}
+              />
+            )}
+
+            {drawer === 'receipts' && (
+              <div className="check-list">
+                <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
+                <FamilyReceiptsCard
+                  actor={actor}
+                  tripId={trip.id}
+                  riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
+                />
+              </div>
+            )}
           </div>
-        )}
-
-        {signer && h1.length > 0 && (
-          <ScanOfferPanel
-            key={`h1-${h1.map((k) => k.riderId).join()}`}
-            actor={actor}
-            signer={signer}
-            title="Morning Boarding · Scan Driver Offer"
-            expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
-            childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
-            onCommitted={(r) => {
-              setNotice(`Handed over (${r.updatedRiders.length} child${r.updatedRiders.length === 1 ? '' : 'ren'}).`);
-              void reload();
-            }}
-            onHold={(on) => hold('h1', on)}
-          />
-        )}
-
-        {signer && dropoff.length > 0 && (
-          <ScanOfferPanel
-            key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
-            actor={actor}
-            signer={signer}
-            title="Direct Drop-Off · Scan School Gate Offer"
-            expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
-            childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
-            onCommitted={(r) => {
-              setNotice(`Dropped off at school (${r.updatedRiders.length}).`);
-              void reload();
-            }}
-            onHold={(on) => hold('dropoff', on)}
-          />
-        )}
-
-        {signer && firstH4 && (
-          <ShowOfferPanel
-            key={`h4-${h4.map((k) => k.riderId).join()}`}
-            actor={actor}
-            signer={signer}
-            title="Home Pickup · Show QR to Driver"
-            makeOffer={(s) =>
-              makeStopOffer(s, {
-                event: 'H4',
-                tripId: trip.id,
-                stopId: homeStopId(firstH4.guardianIds[0] ?? actor.id),
-                planVersion: firstH4.planVersion,
-                giverRole: 'driver',
-                receiverRole: 'guardian',
-                children: childLinks('H4', h4),
-              })
-            }
-            childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
-            onCommitted={(r) => {
-              setNotice(`Received at home (${r.updatedRiders.length}).`);
-              void reload();
-            }}
-            onHold={(on) => hold('h4', on)}
-          />
-        )}
-      </section>
-
-      {/* Compact Action Drawer Bar — keeps secondary workflows 1 tap away without clutter */}
-      <section className="card compact">
-        <div className="action-tab-bar" role="tablist" aria-label="Guardian actions">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={drawer === 'collector'}
-            className={`action-tab-btn ${drawer === 'collector' ? 'active' : ''}`}
-            onClick={() => toggleDrawer('collector')}
-          >
-            Collector Pass
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={drawer === 'plan'}
-            className={`action-tab-btn ${drawer === 'plan' ? 'active' : ''}`}
-            onClick={() => toggleDrawer('plan')}
-          >
-            Change Plan
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={drawer === 'receipts'}
-            className={`action-tab-btn ${drawer === 'receipts' ? 'active' : ''}`}
-            onClick={() => toggleDrawer('receipts')}
-          >
-            Receipts &amp; Sync
-          </button>
-        </div>
-
-        {drawer === 'collector' && (
-          <div className="check-list">
-            <InviteCollectorPanel actor={actor} tripId={trip.id} kids={plans} />
-            <ApprovePassPanel
-              actor={actor}
-              signer={signer}
-              tripId={trip.id}
-              kids={plans}
-              onApproved={() => void reload()}
-            />
-          </div>
-        )}
-
-        {drawer === 'plan' && (
-          <PlanEditorPanel
-            actor={actor}
-            signer={signer}
-            tripId={trip.id}
-            kids={plans}
-            onSaved={(message) => {
-              setNotice(message);
-              setDrawer(null);
-              void reload();
-            }}
-          />
-        )}
-
-        {drawer === 'receipts' && (
-          <div className="check-list">
-            <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
-            <FamilyReceiptsCard
-              actor={actor}
-              tripId={trip.id}
-              riderName={(id) => plans.find((p) => p.riderId === id)?.displayName ?? id}
-            />
-          </div>
-        )}
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

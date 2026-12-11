@@ -38,8 +38,8 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
           <AppIcon name="collector" size={26} />
           <div className="trip-title-block">
             <div className="inline-heading">
-              <h2>Collector Passes</h2>
-              <DetailHelp label="About Collector">One-time pickup passes locked with your PIN.</DetailHelp>
+              <h2>Pickup Passes</h2>
+              <DetailHelp label="About Pickup Passes">A parent can send you a one-time pass to collect their child. Your PIN keeps it safe.</DetailHelp>
             </div>
           </div>
         </div>
@@ -63,7 +63,7 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
         )}
 
         {entries.length === 0 && !linkIsNew && (
-          <p className="state-box">No pickup passes on this phone yet. Open an invite link from a guardian.</p>
+          <p className="state-box">No pickup passes yet. Open the invite link a parent sent you.</p>
         )}
       </div>
     </section>

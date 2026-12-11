@@ -13,10 +13,10 @@ export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCre
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. Create Device Key</strong>
-        <StatusBadge tone="idle">No Key</StatusBadge>
+        <strong>1. Set A PIN</strong>
+        <StatusBadge tone="idle">Not Set</StatusBadge>
       </div>
-      <p className="muted">Choose a 6–12 digit PIN to protect signing on this phone.</p>
+      <p className="muted">Choose a 6 to 12 digit PIN. You will enter it to confirm handovers on this phone.</p>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
       <PinField label="Confirm PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
       {mismatch && <p className="state-box state-error">PINs do not match.</p>}
@@ -26,7 +26,7 @@ export function CreateKeyStep({ disabled, onCreate }: { disabled: boolean; onCre
         disabled={disabled || tooShort || pin !== pin2}
         onClick={() => onCreate(pin)}
       >
-        Create Signing Key
+        Set PIN
       </Button>
     </div>
   );
@@ -67,22 +67,22 @@ export function KeyStatusStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. Signing Key</strong>
+        <strong>1. Phone Lock</strong>
         <StatusBadge tone={unlocked ? 'pass' : 'idle'}>{unlocked ? 'Unlocked' : 'Locked'}</StatusBadge>
       </div>
-      <DetailHelp label="Signing Key Details">
-        Key <code>{fingerprint(publicKey)}</code>
-        {isDev ? ` · Created ${new Date(createdAt).toLocaleString()}` : ''}
+      <DetailHelp label="Phone Lock">
+        Unlock with your PIN before you confirm handovers. Lock it when you are done.
+        {isDev ? <> · Key <code>{fingerprint(publicKey)}</code> · Created {new Date(createdAt).toLocaleString()}</> : ''}
       </DetailHelp>
       {unlocked ? (
         <Button size="action" variant="secondary" onClick={onLock}>
-          Lock Key
+          Lock
         </Button>
       ) : (
         <div className="check-list">
           <PinField label="Enter PIN" value={pin} onChange={setPin} autoComplete="current-password" />
           {waitSeconds > 0 && (
-            <p className="state-box state-error">Too many wrong PINs. Wait {waitSeconds}s.</p>
+            <p className="state-box state-error">Too many wrong PINs. Wait {waitSeconds} seconds.</p>
           )}
           <Button
             size="full"
@@ -93,7 +93,7 @@ export function KeyStatusStep({
               setPin('');
             }}
           >
-            Unlock Key
+            Unlock
           </Button>
         </div>
       )}

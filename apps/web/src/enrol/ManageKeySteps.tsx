@@ -4,6 +4,7 @@ import { fingerprint } from '../device/session.js';
 import { Button, StatusBadge } from '../ui/primitives.js';
 import { useSecondsUntil } from './KeySteps.js';
 import { PinField } from './PinField.js';
+import { useAppMode } from '../ui/mode.js';
 
 export function ChangePinStep({
   disabled,
@@ -25,7 +26,7 @@ export function ChangePinStep({
       <div className="diag-row">
         <div className="diag-info">
           <span className="diag-title">3. Change PIN</span>
-          <span className="muted">Keep your current key under a new PIN.</span>
+          <span className="muted">Pick a new PIN for this phone.</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>
           Change PIN
@@ -82,6 +83,7 @@ export function ReplaceKeyStep({
   onFinish: () => void;
   onCancel: () => void;
 }) {
+  const { isDev } = useAppMode();
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
@@ -90,17 +92,22 @@ export function ReplaceKeyStep({
     return (
       <div className="check-row">
         <div className="check-top">
-          <strong>4. Replace Key</strong>
-          <StatusBadge tone="warn">Pending Switch</StatusBadge>
+          <strong>4. Start Over</strong>
+          <StatusBadge tone="warn">Waiting</StatusBadge>
         </div>
         <p className="muted">
-          Current: <code>{fingerprint(oldKey)}</code> → New: <code>{fingerprint(pendingKey)}</code>
+          If you are staff, give this new phone code to your van company or school: <code>{fingerprint(pendingKey)}</code>
         </p>
-        <code style={{ wordBreak: 'break-all' }}>{pendingKey}</code>
-        {!actor && <p className="state-box">Sign in first to finish switching.</p>}
+        {isDev && (
+          <>
+            <p className="muted">Current: <code>{fingerprint(oldKey)}</code></p>
+            <code style={{ wordBreak: 'break-all' }}>{pendingKey}</code>
+          </>
+        )}
+        {!actor && <p className="state-box">Sign in first to finish.</p>}
         <div className="btn-grid-2">
           <Button size="grid" variant="primary" disabled={disabled || !actor} onClick={onFinish}>
-            Switch to New Key
+            Finish
           </Button>
           <Button size="grid" variant="secondary" disabled={disabled} onClick={onCancel}>
             Cancel
@@ -114,11 +121,11 @@ export function ReplaceKeyStep({
     return (
       <div className="diag-row">
         <div className="diag-info">
-          <span className="diag-title">4. Replace Key</span>
-          <span className="muted">Use if PIN is forgotten or device was compromised.</span>
+          <span className="diag-title">4. Forgot Your PIN?</span>
+          <span className="muted">Start over with a new PIN. Use this if you forgot your PIN or lost the phone.</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>
-          Replace Key
+          Start Over
         </Button>
       </div>
     );
@@ -126,9 +133,9 @@ export function ReplaceKeyStep({
 
   return (
     <div className="check-row">
-      <strong>4. Replace Key</strong>
+      <strong>4. Start Over</strong>
       <p className="muted">
-        Generates a new key under a new PIN. Current key <code>{fingerprint(oldKey)}</code> stays active until switched.
+        Choose a new PIN. Your old PIN keeps working until you finish.
       </p>
       <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
       <PinField label="Confirm New PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
@@ -144,7 +151,7 @@ export function ReplaceKeyStep({
             setPin2('');
           }}
         >
-          Make New Key
+          Set New PIN
         </Button>
         <Button size="grid" variant="secondary" onClick={() => setOpen(false)}>
           Cancel

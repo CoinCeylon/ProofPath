@@ -74,7 +74,7 @@ export function GiveTransferPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Driver Transfer · Giving</strong>
+        <strong>Swap Driver · Handing Over</strong>
       </div>
       {!setup && (
         <>
@@ -100,12 +100,12 @@ export function GiveTransferPanel({
             1. Let the other driver scan this setup code. It only tells their phone which children to offer for; nothing
             moves until both phones sign.
           </p>
-          <QrCode text={setup.code} label="Driver Transfer Setup Code" />
+          <QrCode text={setup.code} label="Swap Code" />
           <DevCopyCode text={setup.code} />
           <ScanOfferPanel
             actor={actor}
             signer={signer}
-            title="2. Scan the Other Driver's Signed Offer"
+            title="2. Scan The Other Driver's Code"
             expect={{ event: 'driver_transfer', tripId, giverRole: 'driver' }}
             childName={(ref) => setup.kids.find((k) => k.saltedRef === ref)?.displayName ?? null}
             onCommitted={onCommitted}
@@ -117,7 +117,7 @@ export function GiveTransferPanel({
               setTicked(new Set());
             }}
           >
-            Close the Transfer
+            Done
           </button>
         </>
       )}
@@ -154,19 +154,19 @@ export function ReceiveTransferCard({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Driver Transfer · Receiving</strong>
+        <strong>Swap Driver · Taking Over</strong>
       </div>
       <p className="muted">
-        Taking over children from another driver? Scan their transfer setup code, then show your signed offer.
+        Taking over children from another driver? Scan their swap code, then show them your code.
       </p>
-      {!signer && <p className="state-box">Unlock this phone&apos;s key in Device Setup to take over children.</p>}
+      {!signer && <p className="state-box">Enter your PIN in My Phone to take over children.</p>}
       {signer && !setup && !scanning && (
         <button type="button" onClick={() => setScanning(true)}>
-          Scan the Transfer Setup Code
+          Scan The Swap Code
         </button>
       )}
       {signer && scanning && (
-        <QrScanner prompt="Scan the Other Driver's Transfer Setup Code" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt="Scan The Other Driver's Swap Code" onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {signer && !setup && <DevPasteCode onCode={onScan} />}
       {note && <p className="state-box state-error">{note}</p>}
@@ -179,7 +179,7 @@ export function ReceiveTransferCard({
           <ShowOfferPanel
             actor={actor}
             signer={signer}
-            title="Show This Signed Offer to the Giving Driver"
+            title="Show This Code To The Other Driver"
             makeOffer={(s) =>
               makeStopOffer(s, {
                 event: 'driver_transfer',

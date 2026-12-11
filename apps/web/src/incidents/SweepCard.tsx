@@ -41,7 +41,7 @@ export function SweepCard({
     setError(null);
     try {
       const res = await closeRoute(actor, signer, tripId);
-      onClosed(`Route closed at ${new Date(res.closedAt).toLocaleTimeString()}.`);
+      onClosed(`Route finished at ${new Date(res.closedAt).toLocaleTimeString()}.`);
       await load();
     } catch (e) {
       setError(explainIncidentError(e));
@@ -57,7 +57,7 @@ export function SweepCard({
   return (
     <div className="check-list">
       <div className="check-top">
-        <strong>Route Close Check</strong>
+        <strong>Is The Van Empty?</strong>
         {sweep && (
           <StatusBadge tone={closed ? 'idle' : blocked.length > 0 ? 'danger' : 'pass'}>
             {closed ? 'Closed' : blocked.length > 0 ? `${blocked.length} Still on Van` : 'Van Empty'}
@@ -65,7 +65,7 @@ export function SweepCard({
         )}
       </div>
 
-      {sweep === null && !error && <p className="muted">Checking van roster…</p>}
+      {sweep === null && !error && <p className="muted">Checking…</p>}
       {closed && (
         <p className="muted">
           Route closed{sweep.closedAt ? ` at ${new Date(sweep.closedAt).toLocaleTimeString()}` : ''}.
@@ -75,7 +75,7 @@ export function SweepCard({
       {sweep && !closed && blocked.length > 0 && (
         <>
           <p className="state-box state-error">
-            Route cannot close until every child is handed over or resolved by a reviewer.
+            You can finish the route once every child has been handed over.
           </p>
           <ul className="roster-list">
             {blocked.map((r) => (
@@ -91,18 +91,18 @@ export function SweepCard({
         </>
       )}
       {sweep && !closed && blocked.length === 0 && (
-        <p className="muted">No children left on the van. Ready to close route.</p>
+        <p className="muted">No children left on the van. You can finish the route.</p>
       )}
 
       {sweep && !closed && (
         <div className="trip-actions">
-          <IconButton icon="refresh" label="Re-Check" onClick={() => void load()} />
+          <IconButton icon="refresh" label="Check Again" onClick={() => void load()} />
           <Button size="action" variant="primary" disabled={!signer || busy} onClick={() => void close()}>
-            {busy ? 'Closing…' : 'Sign & Close'}
+            {busy ? 'Finishing…' : 'Finish Route'}
           </Button>
         </div>
       )}
-      {sweep && !closed && !signer && <p className="muted">Unlock your signing key in Device Setup first.</p>}
+      {sweep && !closed && !signer && <p className="muted">Enter your PIN in My Phone first.</p>}
       {error && <p className="state-box state-error">{error}</p>}
     </div>
   );

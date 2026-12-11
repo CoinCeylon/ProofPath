@@ -292,17 +292,17 @@ export function explainPassError(e: unknown): string {
     case 'version_conflict':
       return "The children's plan changed since the invite was made. Ask the guardian for a new invite.";
     case 'collector_signature_invalid':
-      return "The collector's signature on the pass did not match. The plan probably changed; ask for a new invite.";
+      return "Something on the pass does not match. Ask for a new invite.";
     case 'guardian_key_not_active':
-      return "This phone's key is not an active guardian key. Check Device Setup.";
+      return "This phone is not set up for a parent. Check My Phone.";
     case 'proof_service_unavailable':
-      return 'The pass proof service is not running on the coordinator.';
+      return 'Pickup passes are not working right now. Try again later.';
     case 'https_required':
-      return 'The pass secret can only be sent over HTTPS.';
+      return 'This page must be opened with a secure link (https).';
     case 'pass_pending':
-      return 'The plan for this pass is not confirmed on chain yet.';
+      return 'The pass is still getting ready. Try again in a minute.';
     case 'pass_stale':
-      return "This pass is stale: the children's plan has changed since it was approved.";
+      return "This pass is out of date because the children's plan changed. Ask for a new one.";
     case 'pass_used':
     case 'pass_already_used':
       return 'This pass has already been used.';

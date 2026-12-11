@@ -56,11 +56,11 @@ const STORAGE_MODE_KEY = 'proofpath.mode';
 const APP_VERSION = __APP_VERSION__;
 
 const USER_ROLES: readonly { role: Role; label: string; subtitle: string }[] = [
-  { role: 'guardian', label: 'Guardian', subtitle: 'Track & confirm pickup' },
-  { role: 'driver', label: 'Driver', subtitle: 'Route, stops & gate' },
-  { role: 'gate_staff', label: 'School Gate', subtitle: 'Arrival & boarding' },
-  { role: 'collector', label: 'Collector', subtitle: 'One-time pickup pass' },
-  { role: 'reviewer', label: 'Safeguarding', subtitle: 'Cases & trip audit' },
+  { role: 'guardian', label: 'Guardian', subtitle: 'Track & Confirm Pickup' },
+  { role: 'driver', label: 'Driver', subtitle: 'Route, Stops & Gate' },
+  { role: 'gate_staff', label: 'School Gate', subtitle: 'Arrival & Boarding' },
+  { role: 'collector', label: 'Collector', subtitle: 'One-Time Pickup Pass' },
+  { role: 'reviewer', label: 'Safeguarding', subtitle: 'Check Problems & Trips' },
 ];
 
 const TOOL_ROUTES: readonly RouteKey[] = ['issuer', 'walkthrough', 'checks', 'handover'];
@@ -305,8 +305,8 @@ export function App() {
           status: 'empty',
           reason:
             currentActor.role === 'collector'
-              ? 'No active collector pass assigned to you yet.'
-              : 'No trips are currently scheduled for this account.',
+              ? 'You have no pickup pass yet.'
+              : 'No trips today.',
         });
         return;
       }
@@ -315,7 +315,7 @@ export function App() {
       if (roster.riders.length === 0) {
         setRosterState({
           status: 'empty',
-          reason: 'No riders are assigned in your scope for this trip.',
+          reason: 'No children on this trip for you.',
         });
         return;
       }
@@ -344,20 +344,21 @@ export function App() {
 
   return (
     <ModeProvider value={{ mode: devMode ? 'dev' : mode, isDev: devMode }}>
-      <div className="app-shell">
+      <div className={`app-shell ${devMode ? 'app-shell-dev' : ''}`.trim()}>
         <header className="top-bar">
-          <div className="brand">
-            <img className="brand-mark" src="/favicon.svg" alt="" width={30} height={30} />
-            <h1>ProofPath</h1>
-          </div>
+          <button type="button" className="brand" onClick={backToStart} aria-label="ProofPath. Back To Start" title="Back To Start">
+            <img className="brand-mark" src="/favicon.svg" alt="" width={32} height={32} />
+            <span className="brand-name">ProofPath</span>
+            <span className="version-chip">V{APP_VERSION}</span>
+          </button>
           <div className="top-right">
             {devMode ? (
               <span className="mode-pill">Developer</span>
             ) : mode === 'user' ? (
-              <span className="mode-pill">Families &amp; Staff</span>
+              <span className="mode-pill">Families</span>
             ) : null}
             <DetailHelp label="About ProofPath">
-              <p>ProofPath records signed handovers between families, drivers and school staff.</p>
+              <p>ProofPath keeps a safe record each time your child is handed between home, the van and school, so everyone knows who has them.</p>
               <p className="muted">Version {APP_VERSION}</p>
             </DetailHelp>
           </div>
@@ -365,12 +366,12 @@ export function App() {
 
         {!online && (
           <div className="banner banner-offline" role="status">
-            <span>Offline. Signed handovers stay on this phone and sync automatically.</span>
+            <span>No Connection. Handovers Are Saved And Will Send Later.</span>
           </div>
         )}
         {health.status === 'error' && (
           <div className="banner banner-error" role="alert">
-            <span>Cannot reach ProofPath server.</span>
+            <span>Can&apos;t Connect Right Now.</span>
             <Button size="compact" variant="secondary" onClick={() => void loadBootstrap()}>
               Retry
             </Button>
@@ -378,7 +379,7 @@ export function App() {
         )}
         {mismatch && (
           <div className="banner banner-error" role="alert">
-            <span>App update required. Reload this page.</span>
+            <span>A New Version Is Ready. Reload This Page.</span>
           </div>
         )}
 
@@ -393,42 +394,42 @@ export function App() {
               {HandoverTest && navButton('handover', 'QR Test', 'handover')}
             </nav>
 
-            <div className="dev-strip">
-              <div className="dev-strip-left">
-                <span>{currentActor ? 'Signed In' : 'Signed Out'}</span>
-                <DetailHelp label="Developer Session Details">
-                  <span className="muted">
-                    {health.status === 'ok'
-                      ? `API v${health.protocolVersion}`
-                      : health.status === 'loading'
-                        ? 'Connecting…'
-                        : 'API Offline'}
-                    {currentActor ? ` · ${currentActor.displayName}` : ' · No Account'}
-                  </span>
-                </DetailHelp>
+            <div className="health-grid" aria-label="Developer Session">
+              <div className={`health-tile ${health.status === 'ok' ? 'health-ok' : health.status === 'loading' ? 'health-info' : 'health-bad'}`}>
+                <span className="eyebrow">Server</span>
+                <strong>{health.status === 'ok' ? 'Online' : health.status === 'loading' ? 'Connecting' : 'Offline'}</strong>
               </div>
-              <div className="dev-strip-actions">
-                {currentActor && (
-                  <Button
-                    size="compact"
-                    variant={route === currentActor.role ? 'primary' : 'secondary'}
-                    onClick={() => {
-                      setShowDevAccounts(false);
-                      navigate(currentActor.role);
-                    }}
-                  >
-                    Role View
-                  </Button>
-                )}
+              <div className={`health-tile ${mismatch ? 'health-bad' : 'health-info'}`}>
+                <span className="eyebrow">Protocol</span>
+                <strong>{health.status === 'ok' ? `V${health.protocolVersion}` : '—'}</strong>
+              </div>
+              <div className={`health-tile ${currentActor ? 'health-ok' : 'health-warn'}`}>
+                <span className="eyebrow">Account</span>
+                <strong>{currentActor ? currentActor.displayName : 'None'}</strong>
+              </div>
+            </div>
+
+            <div className={currentActor ? 'btn-grid-2' : ''}>
+              {currentActor && (
                 <Button
-                  size="compact"
-                  variant={showDevAccounts ? 'primary' : 'secondary'}
-                  aria-expanded={showDevAccounts}
-                  onClick={() => setShowDevAccounts((v) => !v)}
+                  size="grid"
+                  variant={route === currentActor.role ? 'accent' : 'secondary'}
+                  onClick={() => {
+                    setShowDevAccounts(false);
+                    navigate(currentActor.role);
+                  }}
                 >
-                  {showDevAccounts ? 'Close' : 'Accounts'}
+                  Role View
                 </Button>
-              </div>
+              )}
+              <Button
+                size="grid"
+                variant={showDevAccounts ? 'accent' : 'primary'}
+                aria-expanded={showDevAccounts}
+                onClick={() => setShowDevAccounts((v) => !v)}
+              >
+                {showDevAccounts ? 'Close Accounts' : 'Switch Account'}
+              </Button>
             </div>
 
             {showDevAccounts && (
@@ -444,35 +445,32 @@ export function App() {
         {!ackLink && !devMode && currentActor && (
           <nav className="role-nav" aria-label="Main navigation">
             {navButton(currentActor.role, 'Home', 'home')}
-            {navButton('records', 'My Records', 'records')}
-            {navButton('enrol', 'Device Setup', 'device')}
+            {navButton('records', 'History', 'records')}
+            {navButton('enrol', 'My Phone', 'device')}
           </nav>
         )}
 
-        {/* Compact End User Identity Strip */}
+        {/* Who is signed in; the key state is the coloured lock square */}
         {!ackLink && !devMode && currentActor && (
           <div className="session-bar">
-            <div className="session-top">
-              <div className="session-id">
-                <AppIcon name={currentActor.role} size={24} />
-                <span className="session-name">{currentActor.displayName}</span>
-              </div>
-              <StatusBadge tone="idle">{ROLE_LABELS[currentActor.role]}</StatusBadge>
+            <span className="session-role"><AppIcon name={currentActor.role} size={20} /></span>
+            <div className="session-who">
+              <span className="session-name">{currentActor.displayName}</span>
+              <span className="muted">{ROLE_LABELS[currentActor.role]}</span>
             </div>
-            <div className="session-controls">
-              <StatusBadge tone={signer ? 'pass' : 'idle'}>
-                {signer ? 'Key Unlocked' : 'Key Locked'}
-              </StatusBadge>
-              <div className="session-actions">
-                {signer && (
-                  <Button size="compact" variant="secondary" onClick={lockActiveSigner}>
-                    Lock
-                  </Button>
-                )}
-                <Button size="action" variant="secondary" onClick={signOut}>
-                  Switch Account
-                </Button>
-              </div>
+            <div className="session-actions">
+              <button
+                type="button"
+                className={`key-btn ${signer ? 'unlocked' : 'locked'}`}
+                aria-label={signer ? 'Unlocked. Tap To Lock' : 'Locked. Tap To Enter Your PIN'}
+                title={signer ? 'Unlocked · Tap To Lock' : 'Locked · Tap To Enter Your PIN'}
+                onClick={() => (signer ? lockActiveSigner() : navigate('enrol'))}
+              >
+                <AppIcon name={signer ? 'unlock' : 'lock'} size={18} />
+              </button>
+              <button type="button" className="session-switch-btn" onClick={signOut}>
+                Switch
+              </button>
             </div>
           </div>
         )}
@@ -573,11 +571,11 @@ export function App() {
               <div className={currentActor ? 'btn-grid-2' : ''}>
                 <Button size="full" variant="ghost" onClick={enterDeveloperMode}>
                   <AppIcon name="mode-dev" size={18} />
-                  Developer Mode
+                  Developer
                 </Button>
                 {currentActor && (
                   <Button size="full" variant="ghost" onClick={backToStart}>
-                    Back to Start
+                    Back To Start
                   </Button>
                 )}
               </div>
@@ -592,19 +590,36 @@ export function App() {
 function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
   return (
     <section className="workspace-picker" aria-labelledby="workspace-heading">
-      <h2 id="workspace-heading">Choose Your Workspace</h2>
+      <div>
+        <span className="eyebrow">Welcome</span>
+        <h2 id="workspace-heading">Choose Your Workspace</h2>
+      </div>
       <div className="mode-grid">
         <button type="button" className="mode-tile mode-tile-user" onClick={() => onPick('user')}>
-          <span className="workspace-icon"><AppIcon name="mode-user" size={28} /></span>
-          <span className="tile-v">Families &amp; Staff</span>
-          <span className="tile-description">Manage trips and handovers</span>
-          <AppIcon name="arrow" className="tile-arrow" size={22} />
+          <span className="tile-top">
+            <span className="workspace-icon"><AppIcon name="mode-user" size={44} /></span>
+            <span className="tile-chip">{USER_ROLES.length} Roles</span>
+          </span>
+          <span className="tile-bottom">
+            <span className="tile-text">
+              <span className="tile-v">Families &amp; Staff</span>
+              <span className="tile-description">Track And Confirm Every Handover</span>
+            </span>
+            <AppIcon name="arrow" className="tile-arrow" size={28} />
+          </span>
         </button>
         <button type="button" className="mode-tile" onClick={() => onPick('dev')}>
-          <span className="workspace-icon"><AppIcon name="mode-dev" size={28} /></span>
-          <span className="tile-v">Developer</span>
-          <span className="tile-description">Test devices and inspect records</span>
-          <AppIcon name="arrow" className="tile-arrow" size={22} />
+          <span className="tile-top">
+            <span className="workspace-icon"><AppIcon name="mode-dev" size={44} /></span>
+            <span className="tile-chip">Tools</span>
+          </span>
+          <span className="tile-bottom">
+            <span className="tile-text">
+              <span className="tile-v">Developer</span>
+              <span className="tile-description">Test Devices And Inspect Records</span>
+            </span>
+            <AppIcon name="arrow" className="tile-arrow" size={28} />
+          </span>
         </button>
       </div>
     </section>
@@ -615,18 +630,18 @@ function RolePicker({ onPick, onBack }: { onPick: (role: Role) => void; onBack: 
   return (
     <section className="check-list">
       <div className="section-head">
-        <h2>Choose Your Role</h2>
         <IconButton icon="back" label="Back" onClick={onBack} />
+        <span className="eyebrow">Families &amp; Staff</span>
       </div>
+      <h2>Choose Your Role</h2>
       <div className="tile-grid">
         {USER_ROLES.map(({ role, label, subtitle }) => (
           <button key={role} type="button" className="role-tile" onClick={() => onPick(role)}>
-            <AppIcon name={role} size={23} />
+            <span className="role-tile-icon"><AppIcon name={role} size={26} /></span>
             <span className="role-tile-text">
               <span className="role-tile-title">{label}</span>
               <span className="role-tile-sub">{subtitle}</span>
             </span>
-            <AppIcon name="chevron" className="tile-arrow" size={16} />
           </button>
         ))}
       </div>
@@ -648,11 +663,12 @@ function AccountPicker({ role, state, onSignIn, onBack, onRetry }: AccountPicker
   return (
     <section className="check-list">
       <div className="section-head">
-        <div className="session-id">
-          <AppIcon name={role} size={26} />
-          <h2>{label}</h2>
-        </div>
         <IconButton icon="back" label="Back" onClick={onBack} />
+        <span className="eyebrow">Choose Account</span>
+      </div>
+      <div className="session-id">
+        <span className="role-tile-icon"><AppIcon name={role} size={26} /></span>
+        <h2>{label}</h2>
       </div>
 
       {state.status === 'loading' && <p className="state-box">Loading accounts…</p>}

@@ -4,9 +4,9 @@ import { StatusBadge, type BadgeTone } from '../ui/primitives.js';
 import { riderSyncStates, useTripRecords, type RiderSyncState } from './riderSync.js';
 
 const BADGE: Readonly<Record<RiderSyncState, { tone: BadgeTone; text: string }>> = {
-  committed: { tone: 'pass', text: 'Synced' },
-  pending: { tone: 'warn', text: 'Pending' },
-  disputed: { tone: 'danger', text: 'Disputed' },
+  committed: { tone: 'pass', text: 'Sent' },
+  pending: { tone: 'warn', text: 'Waiting' },
+  disputed: { tone: 'danger', text: 'Needs Checking' },
   not_started: { tone: 'idle', text: 'Not Started' },
 };
 
@@ -18,7 +18,7 @@ export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: 
   return (
     <div className="check-list">
       <p className="muted">
-        {count('committed')} synced · {count('pending')} pending · {count('disputed')} disputed
+        {count('committed')} sent · {count('pending')} waiting · {count('disputed')} need checking
       </p>
       <ul className="roster-list">
         {plans.map((p) => {

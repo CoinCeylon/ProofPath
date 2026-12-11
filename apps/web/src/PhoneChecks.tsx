@@ -415,13 +415,17 @@ const statusLabels: Record<CheckStatus, string> = {
   idle: 'Untested', running: 'Checking…', pass: 'Passed', fail: 'Failed',
 };
 
+const statusIcons: Partial<Record<CheckStatus, IconName>> = { pass: 'check', fail: 'close' };
+
 function CheckRow({ title, icon, description, result, actionLabel, activeLabel, onAction, children }: CheckRowProps) {
   return (
     <div className="diag-row">
-      <AppIcon name={icon} size={21} />
+      <span className={`diag-status result-${result.status}`} title={statusLabels[result.status]}>
+        <AppIcon name={statusIcons[result.status] ?? icon} size={20} />
+      </span>
       <div className="diag-info">
         <strong>{title}</strong>
-        <span className={`check-result result-${result.status}`} role="status">
+        <span className={activeLabel ? `check-result result-${result.status}` : 'sr-only'} role="status">
           {activeLabel ?? statusLabels[result.status]}
         </span>
       </div>

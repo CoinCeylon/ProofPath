@@ -81,7 +81,7 @@ export function SealedInclusion({
       </p>
     );
   }
-  if (chain.status === 'loading') return <p className="state-box">Reading the seal from Cardano…</p>;
+  if (chain.status === 'loading') return <p className="state-box">Checking the public record…</p>;
   if (chain.status === 'error') {
     return (
       <div className="state-box state-error">
@@ -108,19 +108,18 @@ export function SealedInclusion({
       </p>
       {pub && (pub.receiptsRoot !== c.receiptsRoot || pub.cardanoTxHash !== c.txHash) && (
         <p className="state-box state-error">
-          The coordinator&apos;s record of the seal (transaction or root) does not match the seal on Cardano. Trust the
-          chain.
+          ProofPath&apos;s copy does not match the public record. Trust the public record.
         </p>
       )}
       {seal.receiptsRoot !== c.receiptsRoot && (
         <p className="state-box">
-          The coordinator&apos;s receipts have changed since the seal: receipts added after it are not in the sealed root.
+          Some handovers were added after the day was locked in, so they are not in the public record.
         </p>
       )}
       <ul className="phase-list">
         {results.map(({ proof, included: ok }) => (
           <li key={`${proof.kind}-${proof.receiptHash}`}>
-            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'Included' : 'Not in the Sealed Root'}</span>{' '}
+            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'Included' : 'Not In The Record'}</span>{' '}
             {label(proof)} · receipt <code>{proof.receiptHash.slice(0, 10)}…</code>
           </li>
         ))}

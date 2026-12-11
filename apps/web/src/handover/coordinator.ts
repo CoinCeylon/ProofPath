@@ -136,28 +136,28 @@ export function explainCommitError(e: unknown): string {
   if (!(e instanceof CoordinatorError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case 'expired_offer':
-      return 'The live offer expired before the coordinator received it. This phone kept the signed pair, and the outbox sends it as an offline handover, which the coordinator checks against the offer window.';
+      return 'The code ran out of time before it was saved. This phone kept the handover and will send it by itself.';
     case 'nonce_reused':
-      return 'This offer was already used for a different handover. Show a new offer.';
+      return 'That code was already used. Show a new code.';
     case 'device_key_disabled':
-      return 'One of the two phones signed with a key that has been replaced or revoked.';
+      return 'One of the two phones needs to be set up again. Open My Phone.';
     case 'parent_receipt_mismatch':
     case 'holder_mismatch':
     case 'invalid_parent_stage':
-      return `The coordinator's custody record does not match this handover (${e.code}). Refresh and try again.`;
+      return 'This does not match who has the child right now. Refresh and try again.';
     case 'stale_plan_version':
-      return 'The plan changed since this offer was made. Refresh and show a new offer.';
+      return 'Today\'s plan changed. Refresh and show a new code.';
     case 'guardian_not_authorized':
-      return 'This guardian is not listed for every child in the offer.';
+      return 'This parent is not listed for every child here.';
     case 'guardian_key_not_enrolled':
-      return 'The guardian phone key is not registered. Register it in Device Setup.';
+      return 'The parent\'s phone is not set up yet. Set it up in My Phone.';
     case 'not_registered':
     case 'wrong_role':
     case 'expired':
     case 'operator_not_approved':
-      return `The driver's key has no valid credential (${e.code}). The van operator must approve it.`;
+      return 'This driver is not approved yet. Ask the van company to approve this phone.';
     case 'offline':
-      return 'Could not reach the coordinator. Both phones keep the signed pair, and the outbox sends it automatically when the phone is back online.';
+      return 'No connection. The handover is saved on both phones and will send by itself when you are back online.';
     default:
       return e.message;
   }

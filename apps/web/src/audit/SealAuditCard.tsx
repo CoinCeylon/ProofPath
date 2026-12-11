@@ -1,4 +1,5 @@
 import { IconButton } from '../ui/primitives.js';
+import { useAppMode } from '../ui/mode.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from '../api.js';
 import {
@@ -65,9 +66,10 @@ export function SealAuditCard({
   }, [load]);
 
   const { chain, reread } = useChainSeal(seal);
+  const { isDev } = useAppMode();
 
-  if (error) return <p className="state-box state-error">Could not load the seal for {tripId}: {error}</p>;
-  if (!seal) return <p className="state-box">Building the seal view…</p>;
+  if (error) return <p className="state-box state-error">Could not load this trip: {error}</p>;
+  if (!seal) return <p className="state-box">Loading…</p>;
 
   const names = (ids: string[]) => ids.map(riderName).join(', ');
   const pub = seal.publishedSeal;
@@ -79,11 +81,14 @@ export function SealAuditCard({
       <div className="check-row">
         <div className="check-top">
           <strong>
-            Seal · {seal.tripRef.slice(0, 12)}… · {seal.date} · Van {seal.vanId}
+            Trip Record · {seal.date} · Van {seal.vanId}
           </strong>
-          <span className={`badge ${OUTCOME_CLS[seal.outcome] ?? 'badge-idle'}`}>{seal.outcome.toUpperCase()}</span>
+          <span className={`badge ${OUTCOME_CLS[seal.outcome] ?? 'badge-idle'}`}>
+            {seal.outcome === 'Complete' ? 'All Good' : seal.outcome === 'Discrepancy' ? 'Problem Found' : seal.outcome === 'Incomplete' ? 'Something Missing' : seal.outcome}
+          </span>
         </div>
-        <p className="muted">
+        <p className="muted">{seal.totalReceiptsCount} handovers recorded</p>
+        {isDev && <p className="muted">
           Faults: {seal.faults.length ? seal.faults.join(' and ') : 'none'} · {seal.totalReceiptsCount} receipts · receipts
           root <code>{seal.receiptsRoot.slice(0, 16)}…</code> · plan v{seal.planVersion} · day manifest{' '}
           {seal.manifestExported ? (
@@ -93,24 +98,24 @@ export function SealAuditCard({
           ) : (
             'not exported yet'
           )}
-        </p>
+        </p>}
         <IconButton icon="refresh" label="Refresh" onClick={() => void load()} />
       </div>
 
       <section className="audit-section">
-        <h3>Missing Evidence</h3>
+        <h3>Missing Handovers</h3>
         {m.missingGates.length === 0 && m.missingStops === 0 ? (
-          <p className="state-box">Nothing required is missing: every expected gate batch and stop handover arrived.</p>
+          <p className="state-box">Nothing is missing. Every expected handover was recorded.</p>
         ) : (
           <ul className="phase-list">
             {m.missingGates.map((g) => (
               <li key={`${g.schoolId}-${g.phase}`}>
-                <span className="badge badge-fail">Missing</span> {g.phase} gate batch at {g.schoolId}
+                <span className="badge badge-fail">Missing</span> Gate list for {({ H1: 'morning pickup', H2: 'school arrival', H3: 'afternoon pickup', H4: 'home drop-off' } as Record<string, string>)[g.phase] ?? g.phase}
               </li>
             ))}
             {m.missingStops > 0 && (
               <li>
-                <span className="badge badge-fail">Missing</span> {m.missingStops} required stop handover(s) with no receipt
+                <span className="badge badge-fail">Missing</span> {m.missingStops} stop handover{m.missingStops === 1 ? '' : 's'} not recorded
               </li>
             )}
           </ul>
@@ -118,25 +123,25 @@ export function SealAuditCard({
       </section>
 
       <section className="audit-section">
-        <h3>Mismatches</h3>
+        <h3>Problems</h3>
         {mm.mismatchedBatchIds.length === 0 && mm.refusedBatches.length === 0 && mm.openCaseCount === 0 ? (
-          <p className="state-box">No mismatches: every signed list agrees and no case is open.</p>
+          <p className="state-box">No problems. Every list agrees and nothing is waiting for review.</p>
         ) : (
           <ul className="phase-list">
             {mm.mismatchedBatchIds.map((id) => (
               <li key={id}>
-                <span className="badge badge-fail">Lists Differ</span> batch {id} (see the gate lists below)
+                <span className="badge badge-fail">Lists Differ</span> The two phones counted different children. See the gate lists below.{isDev && ` (${id})`}
               </li>
             ))}
             {mm.refusedBatches.map((b) => (
               <li key={b.batchId}>
-                <span className="badge badge-fail">Refused</span> {b.phase} batch {b.batchId} at {b.schoolId}: {b.reasons.join(', ')}
+                <span className="badge badge-fail">Not Accepted</span> Gate list for {({ H1: 'morning pickup', H2: 'school arrival', H3: 'afternoon pickup', H4: 'home drop-off' } as Record<string, string>)[b.phase] ?? b.phase}{isDev && ` · ${b.batchId} at ${b.schoolId}: ${b.reasons.join(', ')}`}
               </li>
             ))}
             {mm.openCaseCount > 0 && (
               <li>
-                <span className="badge badge-running">Open Cases</span> {mm.openCaseCount}
-                {mm.openCaseIds.length ? `: ${mm.openCaseIds.join(', ')}` : ''}
+                <span className="badge badge-running">Waiting For Review</span> {mm.openCaseCount}
+                {isDev && mm.openCaseIds.length ? `: ${mm.openCaseIds.join(', ')}` : ''}
               </li>
             )}
           </ul>
@@ -145,33 +150,34 @@ export function SealAuditCard({
 
       {claims !== null && (
         <section className="audit-section">
-          <h3>Independent Gate Lists</h3>
+          <h3>Gate Lists</h3>
           <GateListsCompare claims={claims} nameOf={refName} />
         </section>
       )}
 
       <section className="audit-section">
-        <h3>Weak Attestations</h3>
+        <h3>Text Code Handovers</h3>
         {seal.weakAttestations.length === 0 ? (
-          <p className="state-box">None: every handover was confirmed by two signing phones.</p>
+          <p className="state-box">None. Every handover was confirmed by scanning on both phones.</p>
         ) : (
           <ul className="phase-list">
             {seal.weakAttestations.map((w) => (
               <li key={w.receiptHash}>
-                <span className="badge badge-running">SMS Code</span> {w.event} · {names(w.riderIds)} ·{' '}
-                {new Date(w.committedAt).toLocaleString()} · receipt <code>{w.receiptHash.slice(0, 12)}…</code>
+                <span className="badge badge-running">Text Code</span> {({ H1: 'morning pickup', H2: 'school arrival', H3: 'afternoon pickup', H4: 'home drop-off' } as Record<string, string>)[w.event] ?? w.event} · {names(w.riderIds)} ·{' '}
+                {new Date(w.committedAt).toLocaleString()}
+                {isDev && <> · receipt <code>{w.receiptHash.slice(0, 12)}…</code></>}
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section className="audit-section">
+      {isDev && <section className="audit-section">
         <h3>Family Receipt Inclusion</h3>
         <SealedInclusion seal={seal} chain={chain} reread={reread} riderName={riderName} />
-      </section>
+      </section>}
 
-      <section className="audit-section">
+      {isDev && <section className="audit-section">
         <h3>Live Transactions</h3>
         <ul className="phase-list">
           <li>
@@ -235,7 +241,7 @@ export function SealAuditCard({
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </div>
   );
 }

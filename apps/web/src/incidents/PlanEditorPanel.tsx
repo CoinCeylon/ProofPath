@@ -21,23 +21,23 @@ import { Button } from '../ui/primitives.js';
 
 const CHANGE_TEXT: Readonly<Record<PlanChangeKind, { label: string; effect: string }>> = {
   direct_dropoff: {
-    label: 'Direct drop-off at school',
-    effect: 'I take the child to school myself today. No morning van (H1, H2).',
+    label: 'I Will Take Them To School',
+    effect: 'No morning van today. You drop your child at the school gate yourself.',
   },
   self_release: {
-    label: 'Self-release at the home stop',
-    effect: 'The driver lets the child walk home alone from the home stop. No adult receives them (no H4).',
+    label: 'Can Walk Home Alone',
+    effect: 'The driver lets your child walk home alone from the stop. Nobody meets them.',
   },
   confirmed_absence: {
-    label: 'Confirmed absence',
+    label: 'Not Going Today',
     effect: 'The child is not travelling today. No handovers are expected.',
   },
   schedule_edit: {
-    label: 'Schedule edit',
-    effect: 'An authorised change to the school schedule for these children (explain it in the note).',
+    label: 'Other Change (School)',
+    effect: 'A school change to these children\'s day. Explain it in the note.',
   },
-  gate_pickup: { label: 'Gate pickup by a collector', effect: '' },
-  home_collector: { label: 'Home stop collector', effect: '' },
+  gate_pickup: { label: 'Someone Else Collects At The Gate', effect: '' },
+  home_collector: { label: 'Someone Else Collects At Home', effect: '' },
 };
 
 const GUARDIAN_CHANGES: PlanChangeKind[] = ['direct_dropoff', 'self_release', 'confirmed_absence'];
@@ -68,15 +68,15 @@ export function PlanEditorPanel({
   const versions = new Set(chosen.map((k) => k.planVersion));
   const names = chosen.map((k) => k.displayName).join(', ');
   const problem = !signer
-    ? "Unlock this phone's key in Device Setup to sign a plan change."
+    ? "Enter your PIN in My Phone to change the plan."
     : chosen.length === 0
       ? 'Tick at least one child.'
       : versions.size > 1
-        ? 'These children are on different plan versions. Change them one at a time.'
+        ? 'These children have different plans today. Change them one at a time.'
         : kind === 'self_release' && !explicit
-          ? 'Tick the self-release statement to sign it.'
+          ? 'Tick the box to say they can walk home alone.'
           : kind === 'schedule_edit' && note.trim().length === 0
-            ? 'Explain the schedule edit in the note.'
+            ? 'Explain the change in the note.'
             : null;
 
   async function save() {
@@ -143,7 +143,7 @@ export function PlanEditorPanel({
       </label>
       {problem && <p className="muted">{problem}</p>}
       <Button size="full" variant="primary" disabled={busy || problem !== null} onClick={() => void save()}>
-        {busy ? 'Signing…' : 'Sign & Save Plan Change'}
+        {busy ? 'Saving…' : 'Save Change'}
       </Button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>

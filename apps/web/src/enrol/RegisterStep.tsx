@@ -15,17 +15,17 @@ import { IconButton, DetailHelp, Button, StatusBadge, type BadgeTone } from '../
 
 function enrolmentBadge(check: KeyCheck<EnrolledKey> | null): { text: string; tone: BadgeTone } {
   if (!check) return { text: 'Checking…', tone: 'idle' };
-  if (check.state === 'unavailable') return { text: 'Unavailable', tone: 'danger' };
-  if (check.state === 'missing') return { text: 'Not Registered', tone: 'idle' };
+  if (check.state === 'unavailable') return { text: 'Can\'t Check', tone: 'danger' };
+  if (check.state === 'missing') return { text: 'Not Linked', tone: 'idle' };
   return check.value.status === 'active'
-    ? { text: 'Registered', tone: 'pass' }
+    ? { text: 'Linked', tone: 'pass' }
     : { text: check.value.status, tone: 'danger' };
 }
 
 function credentialText(check: KeyCheck<RegistryCredential> | null): { text: string; ok: boolean } {
   if (!check) return { text: 'Checking…', ok: false };
-  if (check.state === 'unavailable') return { text: `Error: ${check.message}`, ok: false };
-  if (check.state === 'missing') return { text: 'No credential yet', ok: false };
+  if (check.state === 'unavailable') return { text: 'Can\'t Check', ok: false };
+  if (check.state === 'missing') return { text: 'Waiting', ok: false };
   const c = check.value;
   if (c.status === 'active') {
     return {
@@ -80,19 +80,19 @@ export function RegisterStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>2. Account Registration</strong>
+        <strong>2. Link To Your Account</strong>
         <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
       </div>
 
-      {!actor && <p className="state-box">Sign in to register this device key.</p>}
+      {!actor && <p className="state-box">Sign in to link this phone.</p>}
 
       {actor && enrolment?.state === 'unavailable' && (
-        <p className="state-box state-error">Could not check registration: {enrolment.message}</p>
+        <p className="state-box state-error">Could not check right now. Try again later.</p>
       )}
 
       {actor && enrolment?.state === 'found' && (
-        <DetailHelp label="Registration Details">
-          {enrolment.value.deviceLabel} · Registered {new Date(enrolment.value.enrolledAt).toLocaleDateString()}
+        <DetailHelp label="Linked Phone">
+          {enrolment.value.deviceLabel} · Linked {new Date(enrolment.value.enrolledAt).toLocaleDateString()}
           {isDev && ` · ${enrolment.value.keyId}`}
         </DetailHelp>
       )}
@@ -100,11 +100,11 @@ export function RegisterStep({
       {actor && !registered && (
         <div className="check-list">
           <label className="field">
-            <span>Device Name</span>
+            <span>Phone Name</span>
             <input type="text" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
           <Button size="full" variant="primary" disabled={disabled} onClick={() => onRegister(label)}>
-            Register as {actor.displayName}
+            Link This Phone
           </Button>
         </div>
       )}
@@ -112,21 +112,21 @@ export function RegisterStep({
       {needsCredential && (
         <div className="check-list">
           <div className="check-top">
-            <span className="muted">Staff Credential</span>
+            <span className="muted">Approved By {actor?.role === 'driver' ? 'Van Company' : 'School'}</span>
             <StatusBadge tone={cred.ok ? 'pass' : 'danger'}>{cred.text}</StatusBadge>
           </div>
           <div className="inline-heading">
-            Key Details
-            <DetailHelp label="Staff Credential Key Details">
+            Phone Code
+            <DetailHelp label="Phone Code">
               <p>
-                Share fingerprint <code>{fingerprint(publicKey)}</code> with your{' '}
-                {actor?.role === 'driver' ? 'van operator' : 'school'}.
+                Give this code to your {actor?.role === 'driver' ? 'van company' : 'school'} so they can approve this phone:{' '}
+                <code>{fingerprint(publicKey)}</code>
               </p>
-              <code>{publicKey}</code>
+              {isDev && <code>{publicKey}</code>}
             </DetailHelp>
           </div>
           <div className="trip-actions">
-            <IconButton icon="refresh" label="Re-Check" disabled={disabled} onClick={() => void recheck()} />
+            <IconButton icon="refresh" label="Check Again" disabled={disabled} onClick={() => void recheck()} />
             {isDev && (
               <Button size="action" variant="dev" onClick={onOpenIssuer}>
                 Issuer Controls

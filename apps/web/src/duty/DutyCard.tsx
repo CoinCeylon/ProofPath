@@ -1,20 +1,63 @@
 import type { Duty } from './useDuty.js';
 import { Button, StatusBadge } from '../ui/primitives.js';
 
-export function DutyCard({ duty }: { duty: Duty }) {
+export function DutyCard({
+  duty,
+  variant = 'card',
+}: {
+  duty: Duty;
+  variant?: 'card' | 'banner';
+}) {
+  if (variant === 'banner') {
+    return (
+      <>
+        <div className="route-banner-actions">
+          <span className={`route-shift-pill ${duty.onDuty ? 'route-shift-on' : 'route-shift-off'}`}>
+            {duty.onDuty ? 'On Shift' : 'Off Shift'}
+          </span>
+          {duty.onDuty ? (
+            <>
+              <button
+                type="button"
+                className="route-banner-btn-muted"
+                onClick={duty.alarm}
+                disabled={!duty.audioReady}
+              >
+                Test Alarm
+              </button>
+              <button type="button" className="route-banner-btn-end" onClick={duty.stop}>
+                End
+              </button>
+            </>
+          ) : (
+            <button type="button" className="route-banner-btn" onClick={() => void duty.start()}>
+              Start Shift
+            </button>
+          )}
+        </div>
+        {duty.onDuty && (
+          <p className="route-shift-note">
+            Screen stays awake and an alarm sounds if a child needs attention.
+          </p>
+        )}
+        {duty.error && <p className="state-box state-error">{duty.error}</p>}
+      </>
+    );
+  }
+
   return (
     <div className="check-row">
       <div className="check-top">
         <div className="check-top-left">
-          <strong>Duty Mode</strong>
+          <strong>Shift</strong>
           <StatusBadge tone={duty.onDuty ? 'pass' : 'idle'}>
-            {duty.onDuty ? 'On Duty' : 'Off Duty'}
+            {duty.onDuty ? 'On Shift' : 'Off Shift'}
           </StatusBadge>
         </div>
         {duty.onDuty ? (
           <div className="session-actions">
             <Button size="compact" variant="secondary" onClick={duty.alarm} disabled={!duty.audioReady}>
-              Beep
+              Test Alarm
             </Button>
             <Button size="compact" variant="danger" onClick={duty.stop}>
               End
@@ -22,13 +65,13 @@ export function DutyCard({ duty }: { duty: Duty }) {
           </div>
         ) : (
           <Button size="action" variant="primary" onClick={() => void duty.start()}>
-            Start Duty
+            Start Shift
           </Button>
         )}
       </div>
       {duty.onDuty && (
         <p className="muted">
-          Wake lock: <strong>{duty.wake}</strong> · Alarm: <strong>{duty.audioReady ? 'ready' : 'off'}</strong>
+          Keep this page open. The screen stays on and an alarm sounds if a child needs attention.
         </p>
       )}
       {duty.error && <p className="state-box state-error">{duty.error}</p>}

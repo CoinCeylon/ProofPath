@@ -97,17 +97,16 @@ export function SmsFallbackPanel({
         <strong>
           {event} by SMS Code · {names}
         </strong>
-        <span className="badge badge-running">Weaker</span>
+        <span className="badge badge-running">Backup</span>
       </div>
       <p className="muted">
-        Use this only when the guardian cannot scan. It is recorded as a weaker SMS-code handover, and the reviewer sees
-        it.
+        Only use this if scanning does not work. The parent gets a text message with a code and reads it out to you.
       </p>
 
       {!challenge && !done && (
         <div className="trip-actions">
           <button type="button" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sending…' : "Send a Code to the Guardian's Phone"}
+            {busy ? 'Sending…' : "Text A Code To The Parent"}
           </button>
           <button type="button" onClick={() => setOpen(false)}>
             Cancel
@@ -122,7 +121,7 @@ export function SmsFallbackPanel({
             {new Date(challenge.expiresAt).toLocaleTimeString()}. Ask the guardian to read it to you.
           </p>
           <label className="field">
-            <span>Code the Guardian Reads Out</span>
+            <span>Code The Parent Reads Out</span>
             <input
               value={code}
               inputMode="numeric"
@@ -133,7 +132,7 @@ export function SmsFallbackPanel({
           </label>
           <div className="trip-actions">
             <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirm()}>
-              {busy ? 'Signing…' : 'Confirm the Handover'}
+              {busy ? 'Saving…' : 'Confirm Handover'}
             </button>
             <button type="button" disabled={busy} onClick={() => void send()}>
               Send a New Code
