@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
+import { Button } from '../ui/primitives.js';
 
 // Reads QR codes from the rear camera. Uses the browser's BarcodeDetector
 // where it exists (Chrome on Android) and falls back to jsQR on canvas frames
@@ -115,9 +116,9 @@ export function QrScanner({ onScan, onCancel, prompt }: Props) {
       </p>
       <video ref={videoRef} className="camera-preview" playsInline muted />
       <p className={failed ? 'state-box state-error' : 'muted'}>{status}</p>
-      <button type="button" onClick={onCancel}>
-        Cancel scan
-      </button>
+      <Button size="action" variant="secondary" onClick={onCancel}>
+        Cancel Scan
+      </Button>
     </div>
   );
 }

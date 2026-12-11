@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
 // In development the PWA calls the coordinator through this proxy, so the
 // browser only ever talks to one origin (the same shape as HTTPS staging).
@@ -9,6 +12,7 @@ import react from '@vitejs/plugin-react';
 // (src/audit/chainSeal.ts). `vite preview` uses the same proxies.
 export default defineConfig({
   plugins: [react()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   server: {
     port: 5173,
     proxy: {

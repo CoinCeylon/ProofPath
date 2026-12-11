@@ -28,7 +28,7 @@ export function ApprovalsSection({
 
   return (
     <div className="check-row">
-      <strong>{kind === 'school' ? 'Approved van operators' : 'Schools that approve this operator'}</strong>
+      <strong>{kind === 'school' ? 'Approved Van Operators' : 'Schools That Approve This Operator'}</strong>
       {mine.length === 0 ? (
         <p className="muted">None.</p>
       ) : (
@@ -50,7 +50,7 @@ export function ApprovalsSection({
                     )
                   }
                 >
-                  Remove approval
+                  Remove Approval
                 </button>
               )}
             </li>
@@ -73,7 +73,7 @@ export function ApprovalsSection({
               void act((base) => ({ type: 'approve', ...base, operatorId: chosen }), `Approved ${chosen}`)
             }
           >
-            Approve operator
+            Approve Operator
           </button>
         </div>
       )}

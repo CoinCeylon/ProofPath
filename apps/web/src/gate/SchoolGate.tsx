@@ -82,17 +82,17 @@ export function SchoolGate({
   const holdFor = (key: string) => (on: boolean) => onHold?.(key, on);
   const keyOf = (phase: string, v: number, list: ChildPlan[]) =>
     `${batchKey(phase, v)}-${list.map((k) => k.riderId).join()}`;
-  const titleOf = (text: string, v: number, versions: number[]) => (versions.length > 1 ? `${text} (plan v${v})` : text);
+  const titleOf = (text: string, v: number, versions: number[]) => (versions.length > 1 ? `${text} (Group ${versions.indexOf(v) + 1})` : text);
   const arrivingVersions = versionsOf(arriving);
   const boardingVersions = versionsOf(boarding);
 
   return (
-    <div className="check-row">
+    <div className="check-list">
       <div className="check-top">
-        <strong>Gate checklist · {schoolName}</strong>
+        <strong>Gate Handover · {schoolName}</strong>
       </div>
       {arriving.length === 0 && boarding.length === 0 && (
-        <p className="muted">Nothing to sign at this gate right now.</p>
+        <p className="muted">Nothing to do at the gate right now.</p>
       )}
 
       {arrivingVersions.map((v) => {
@@ -102,7 +102,7 @@ export function SchoolGate({
           <GateGiverPanel
             key={keyOf('H2', v, these)}
             {...common}
-            title={titleOf("H2 · School arrival: scan the gate staff's offer", v, arrivingVersions)}
+            title={titleOf('School Arrival · Scan The Gate Code', v, arrivingVersions)}
             phase="H2"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
@@ -114,7 +114,7 @@ export function SchoolGate({
           <GateReceiverPanel
             key={keyOf('H2', v, these)}
             {...common}
-            title={titleOf('H2 · School arrival: tick who you see, then show the driver', v, arrivingVersions)}
+            title={titleOf('School Arrival · Tick Children, Show Your Code', v, arrivingVersions)}
             phase="H2"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}
@@ -131,7 +131,7 @@ export function SchoolGate({
           <GateGiverPanel
             key={keyOf('H3', v, these)}
             {...common}
-            title={titleOf("H3 · Afternoon boarding: scan the driver's offer", v, boardingVersions)}
+            title={titleOf("Afternoon Pickup · Scan The Driver's Code", v, boardingVersions)}
             phase="H3"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: !ready(k) }))}
@@ -143,7 +143,7 @@ export function SchoolGate({
           <GateReceiverPanel
             key={keyOf('H3', v, these)}
             {...common}
-            title={titleOf('H3 · Afternoon boarding: tick who boards, then show the gate staff', v, boardingVersions)}
+            title={titleOf('Afternoon Pickup · Tick Children, Show Your Code', v, boardingVersions)}
             phase="H3"
             planVersion={v}
             riders={kids.map((k) => ({ ...base(k), disabled: k.planVersion !== v }))}

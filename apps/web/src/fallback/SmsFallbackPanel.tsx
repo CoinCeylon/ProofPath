@@ -10,7 +10,7 @@ import { confirmSmsCode, explainFallbackError, requestSmsCode, type FallbackComm
 // coordinator sends a one-time code by SMS straight to the guardian's
 // registered phone (the code never comes back to this phone). The guardian
 // reads the code out, the driver types it in and signs the confirmation.
-// The handover is recorded as the WEAKER `sms_otp` attestation, counted
+// The handover is recorded as the Weaker `sms_otp` attestation, counted
 // separately in the day's seal and shown to the reviewer.
 // While a code is waiting to be typed in, the page does not refresh.
 
@@ -86,7 +86,7 @@ export function SmsFallbackPanel({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}>
-        Guardian can&apos;t scan? Use an SMS code ({event})
+        Guardian Can&apos;t Scan? Use an SMS Code ({event})
       </button>
     );
   }
@@ -95,19 +95,18 @@ export function SmsFallbackPanel({
     <div className="check-row">
       <div className="check-top">
         <strong>
-          {event} by SMS code · {names}
+          {event} by SMS Code · {names}
         </strong>
-        <span className="badge badge-running">WEAKER</span>
+        <span className="badge badge-running">Backup</span>
       </div>
       <p className="muted">
-        Use this only when the guardian cannot scan. It is recorded as a weaker SMS-code handover, and the reviewer sees
-        it.
+        Only use this if scanning does not work. The parent gets a text message with a code and reads it out to you.
       </p>
 
       {!challenge && !done && (
         <div className="trip-actions">
           <button type="button" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sending…' : "Send a code to the guardian's phone"}
+            {busy ? 'Sending…' : "Text A Code To The Parent"}
           </button>
           <button type="button" onClick={() => setOpen(false)}>
             Cancel
@@ -122,7 +121,7 @@ export function SmsFallbackPanel({
             {new Date(challenge.expiresAt).toLocaleTimeString()}. Ask the guardian to read it to you.
           </p>
           <label className="field">
-            <span>Code the guardian reads out</span>
+            <span>Code The Parent Reads Out</span>
             <input
               value={code}
               inputMode="numeric"
@@ -133,10 +132,10 @@ export function SmsFallbackPanel({
           </label>
           <div className="trip-actions">
             <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirm()}>
-              {busy ? 'Signing…' : 'Confirm the handover'}
+              {busy ? 'Saving…' : 'Confirm Handover'}
             </button>
             <button type="button" disabled={busy} onClick={() => void send()}>
-              Send a new code
+              Send a New Code
             </button>
           </div>
         </>

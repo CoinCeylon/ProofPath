@@ -1,11 +1,7 @@
 import { useState } from 'react';
 import { ackAlertBySmsLink, explainIncidentError, type AckResult } from './incidents/incidentApi.js';
-
-// The page an alert SMS links to: /ack?alertId=...&token=...
-// Opening the link does nothing by itself (a phone may preview links in the
-// background); only an explicit Confirm tap posts the one-use acknowledgement,
-// which stops the alert escalating. The token is read once and removed from
-// the address bar, so it does not stay in the browser's history.
+import { AppIcon } from './ui/icons.js';
+import { Button, StatusBadge } from './ui/primitives.js';
 
 export function isAckPath(): boolean {
   return window.location.pathname.replace(/\/+$/, '') === '/ack';
@@ -43,32 +39,37 @@ export function AckPage() {
 
   return (
     <section className="card">
-      <h2>Acknowledge alert</h2>
+      <div className="trip-header">
+        <div className="session-id">
+          <AppIcon name="alerts" size={26} />
+          <h2>Acknowledge Alert</h2>
+        </div>
+        {done && <StatusBadge tone="pass">Confirmed</StatusBadge>}
+      </div>
       {!link && (
         <p className="state-box state-error">
-          This link is incomplete. Open the whole link from the SMS, or acknowledge the alert in the app.
+          Incomplete alert link. Open the full link from the SMS or acknowledge inside ProofPath.
         </p>
       )}
       {link && !done && (
-        <>
+        <div className="check-list">
           <p>
-            ProofPath sent you alert <strong>{link.alertId}</strong>. Confirm that you have seen it and are dealing with it.
-            This stops it being escalated to the next contact. The link works once.
+            Confirm that you have seen alert <strong>{link.alertId}</strong> and are handling it.
           </p>
-          <button type="button" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Confirming…' : 'Confirm I have seen this alert'}
-          </button>
-        </>
+          <Button size="full" variant="accent" disabled={busy} onClick={() => void confirm()}>
+            {busy ? 'Confirming…' : 'Confirm Alert Seen'}
+          </Button>
+        </div>
       )}
       {done && (
         <p className="state-box">
-          Acknowledged at {new Date(done.acknowledgedAt).toLocaleTimeString()} by {done.acknowledgedBy}. The escalation has
+          Acknowledged at {new Date(done.acknowledgedAt).toLocaleTimeString()} by {done.acknowledgedBy}. Escalation
           stopped.
         </p>
       )}
       {error && <p className="state-box state-error">{error}</p>}
       <p>
-        <a href="/">Open ProofPath</a>
+        <a href="/">Open ProofPath →</a>
       </p>
     </section>
   );

@@ -98,9 +98,9 @@ export function explainGateError(e: unknown): string {
 
 /** A one-line summary of what the coordinator did with a batch. */
 export function describeGateResult(r: GateClaimResult, name: (riderId: string) => string): string {
-  const parts = [`moved: ${r.matchedRiderIds.map(name).join(', ') || 'nobody'}`];
-  if (r.mismatchRiderIds.length) parts.push(`ticked on one phone only (kept holder, case opened): ${r.mismatchRiderIds.map(name).join(', ')}`);
-  if (r.pendingParentRiderIds.length) parts.push(`waiting for an earlier handover: ${r.pendingParentRiderIds.map(name).join(', ')}`);
-  if (r.conflictRiderIds.length) parts.push(`parent receipt conflict (case opened): ${r.conflictRiderIds.map(name).join(', ')}`);
+  const parts = [`Handed over: ${r.matchedRiderIds.map(name).join(', ') || 'nobody'}`];
+  if (r.mismatchRiderIds.length) parts.push(`Ticked on one phone only, sent to safeguarding: ${r.mismatchRiderIds.map(name).join(', ')}`);
+  if (r.pendingParentRiderIds.length) parts.push(`Waiting for an earlier handover: ${r.pendingParentRiderIds.map(name).join(', ')}`);
+  if (r.conflictRiderIds.length) parts.push(`Records do not match, sent to safeguarding: ${r.conflictRiderIds.map(name).join(', ')}`);
   return parts.join(' · ');
 }

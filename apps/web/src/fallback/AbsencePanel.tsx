@@ -40,7 +40,7 @@ export function AbsencePanel({
   if (candidates.length === 0) return null;
   const chosen = candidates.filter((k) => ticked.has(k.saltedRef));
   const problem = !signer
-    ? "Unlock this phone's key in Device Setup to sign an absence."
+    ? "Enter your PIN in My Phone to mark children absent."
     : chosen.length === 0
       ? 'Tick the children who are absent.'
       : note.trim().length === 0
@@ -53,7 +53,7 @@ export function AbsencePanel({
     setError(null);
     try {
       await submitBulkSchedule(actor, signer, { tripId, schoolId, changeKind: 'confirmed_absence', kids: chosen, note });
-      onSaved(`Absence signed by the school for ${chosen.map((k) => k.displayName).join(', ')}. No handovers are expected for them today.`);
+      onSaved(`Marked absent: ${chosen.map((k) => k.displayName).join(', ')}.`);
       setTicked(new Set());
       setNote('');
     } catch (e) {
@@ -66,25 +66,24 @@ export function AbsencePanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Mark absent (school)</strong>
+        <strong>Mark Absent</strong>
       </div>
       <RiderTicks
-        title="Absent today"
+        title="Absent Today"
         riders={candidates.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion}` }))}
         ticked={ticked}
         onChange={setTicked}
       />
       <label className="field">
-        <span>How the school knows (required)</span>
+        <span>How the School Knows (Required)</span>
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
       <p className="muted">
-        One signature covers every ticked child, even on different plan versions. Each moves to its next plan version
-        with no handovers expected.
+        Ticked children will not be expected on the van or at the gate today.
       </p>
       {problem && <p className="muted">{problem}</p>}
       <button type="button" disabled={busy || problem !== null} onClick={() => void save()}>
-        {busy ? 'Signing…' : 'Sign the absence'}
+        {busy ? 'Saving…' : 'Mark Absent'}
       </button>
       {error && <p className="state-box state-error">{error}</p>}
     </div>

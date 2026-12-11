@@ -1,6 +1,7 @@
 import { saltedOrder, verifyGateEvidence } from '@proofpath/protocol';
 import { fingerprint } from '../device/session.js';
 import type { GateClaimRecord } from './auditApi.js';
+import { useAppMode } from '../ui/mode.js';
 
 // Independent gate lists, side by side. At H2 and H3 each phone signed its
 // OWN list of the children it saw; neither phone could see the other's list.
@@ -23,6 +24,7 @@ function verdict(r: Row): { text: string; cls: string } {
 }
 
 function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: string) => string }) {
+  const { isDev } = useAppMode();
   const e = claim.evidence;
   const check = verifyGateEvidence(e);
   const receiverSet = new Set(e.receiverObserved);
@@ -34,55 +36,57 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
     <div className="check-row">
       <div className="check-top">
         <strong>
-          {claim.phase} · {claim.schoolId} · batch {claim.batchId}
+          {claim.phase} · {claim.schoolId} · Batch {claim.batchId}
         </strong>
         <span className={`badge ${oneSided === 0 ? 'badge-pass' : 'badge-fail'}`}>
-          {oneSided === 0 ? 'LISTS AGREE' : `${oneSided} ON ONE LIST ONLY`}
+          {oneSided === 0 ? 'Lists Agree' : `${oneSided} On One List Only`}
         </span>
       </div>
       <p className="muted">
-        Receiving: {claim.receivingActorId ?? e.offer.receiverRole} (<code>{fingerprint(e.offer.receiverKey)}</code>) ticked{' '}
-        {e.receiverObserved.length} · Giving: {claim.givingActorId ?? e.offer.giverRole} (
-        <code>{fingerprint(e.ret.giverKey)}</code>) ticked {e.giverObserved.length} · roster {e.roster.length} · plan v
-        {claim.planVersion} · committed {new Date(claim.committedAt).toLocaleString()}
+        {claim.receivingActorId ?? e.offer.receiverRole} ticked {e.receiverObserved.length} ·{' '}
+        {claim.givingActorId ?? e.offer.giverRole} ticked {e.giverObserved.length} · {e.roster.length} children ·{' '}
+        {new Date(claim.committedAt).toLocaleString()}
+        {isDev && <> · keys <code>{fingerprint(e.offer.receiverKey)}</code> / <code>{fingerprint(e.ret.giverKey)}</code> · plan v{claim.planVersion}</>}
       </p>
       <p className={`state-box ${check.ok ? '' : 'state-error'}`}>
         {check.ok
-          ? 'Checked on this phone: both signatures are valid and each signed list root matches the list shown.'
-          : `This batch did NOT check out on this phone: ${check.errors.join(', ')}.`}
+          ? 'Checked: both phones signed these lists and nothing was changed.'
+          : `Warning: these lists could not be checked.${isDev ? ` (${check.errors.join(', ')})` : ''}`}
       </p>
-      <table className="audit-table">
-        <thead>
-          <tr>
-            <th>Child</th>
-            <th>Receiving phone</th>
-            <th>Giving phone</th>
-            <th>Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const v = verdict(r);
-            return (
-              <tr key={r.ref}>
-                <td>{nameOf(r.ref)}</td>
-                <td>{r.receiver ? '✓' : '—'}</td>
-                <td>{r.giver ? '✓' : '—'}</td>
-                <td>
-                  <span className={`badge ${v.cls}`}>{v.text}</span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="table-scroll" role="region" aria-label="Gate List Comparison" tabIndex={0}>
+        <table className="audit-table">
+          <thead>
+            <tr>
+              <th>Child</th>
+              <th>Receiving Phone</th>
+              <th>Giving Phone</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const v = verdict(r);
+              return (
+                <tr key={r.ref}>
+                  <td>{nameOf(r.ref)}</td>
+                  <td>{r.receiver ? '✓' : '—'}</td>
+                  <td>{r.giver ? '✓' : '—'}</td>
+                  <td>
+                    <span className={`badge ${v.cls}`}>{v.text}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {claim.caseIds.length > 0 && <p className="muted">Review case(s) opened: {claim.caseIds.join(', ')}</p>}
     </div>
   );
 }
 
 export function GateListsCompare({ claims, nameOf }: { claims: GateClaimRecord[]; nameOf: (ref: string) => string }) {
-  if (claims.length === 0) return <p className="state-box">No gate batches have been signed on this trip yet.</p>;
+  if (claims.length === 0) return <p className="state-box">No gate lists on this trip yet.</p>;
   const sorted = [...claims].sort((a, b) => a.phase.localeCompare(b.phase) || a.schoolId.localeCompare(b.schoolId));
   return (
     <>
