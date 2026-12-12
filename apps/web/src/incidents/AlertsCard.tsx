@@ -1,23 +1,18 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actor } from '../api.js';
+import { AppIcon } from '../ui/icons.js';
+import { Button, StatusBadge } from '../ui/primitives.js';
 import { ackAlertInApp, explainIncidentError, fetchAlerts, type CustodyAlert } from './incidentApi.js';
-
-// Alerts for the signed-in account (alert acknowledgement). The coordinator's
-// watchdog raises an alert when a handover window is missed, two phones'
-// headcounts differ, receipts conflict or the end-of-route sweep fails, and
-// escalates it if nobody acknowledges. This card checks every 20 seconds,
-// sounds an alarm for a new critical alert (once alarm sound is turned on by
-// a tap), and lets an eligible person tap "I've seen this", which posts the
-// same one-use acknowledgement as the SMS link and stops the escalation.
 
 const POLL_MS = 20_000;
 
 const KIND_TEXT: Readonly<Record<CustodyAlert['kind'], string>> = {
   routine_handover: 'Handover',
-  missed_window: 'Missed handover window',
-  gate_mismatch: 'Gate headcount mismatch',
-  parent_conflict: 'Receipt conflict',
-  sweep_failure: 'Child still on the van',
+  missed_window: 'Handover Missed',
+  gate_mismatch: 'Gate Count Does Not Match',
+  parent_conflict: 'Records Do Not Match',
+  sweep_failure: 'Child Still on Van',
 };
 
 function playAlarm(ctx: AudioContext): void {
@@ -36,6 +31,7 @@ function playAlarm(ctx: AudioContext): void {
 }
 
 export function AlertsCard({ actor }: { actor: Actor }) {
+  const t = useText();
   const [alerts, setAlerts] = useState<CustodyAlert[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,7 +43,6 @@ export function AlertsCard({ actor }: { actor: Actor }) {
     try {
       const all = await fetchAlerts(actor);
       const active = all.filter((a) => a.tier >= 2 && (a.status === 'open' || a.status === 'escalated'));
-      // Sound the alarm only for critical alerts that appeared since the last check.
       if (seenRef.current !== null && audioRef.current) {
         const fresh = active.some((a) => a.dutyAlarm && !seenRef.current!.has(a.id));
         if (fresh) playAlarm(audioRef.current);
@@ -94,14 +89,18 @@ export function AlertsCard({ actor }: { actor: Actor }) {
 
   if (alerts !== null && alerts.length === 0 && !error) {
     return (
-      <section className="card compact">
+      <section className="alerts-strip" aria-label={t("Alerts")}>
         <div className="check-top">
-          <strong>Alerts</strong>
-          <span className="badge badge-pass">NONE OPEN</span>
-          {!soundOn && (
-            <button type="button" onClick={turnOnSound}>
-              Turn on alarm sound
-            </button>
+          <div className="check-top-left">
+            <AppIcon name="alerts" size={18} className="result-pass" />
+            <span className="alerts-strip-quiet-text">{t("No Active Alerts")}</span>
+          </div>
+          {!soundOn ? (
+            <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
+              {t("Enable Alarm")}
+            </Button>
+          ) : (
+            <StatusBadge tone="pass">{t("Alarm Ready")}</StatusBadge>
           )}
         </div>
       </section>
@@ -109,39 +108,46 @@ export function AlertsCard({ actor }: { actor: Actor }) {
   }
 
   return (
-    <section className="card">
+    <section className="alerts-strip alerts-strip-active" aria-label={t("Alerts")}>
       <div className="check-top">
-        <strong>Alerts</strong>
-        {alerts && alerts.length > 0 && <span className="badge badge-fail">{alerts.length} OPEN</span>}
-        {!soundOn && (
-          <button type="button" onClick={turnOnSound}>
-            Turn on alarm sound
-          </button>
+        <div className="check-top-left">
+          <AppIcon name="alerts" size={18} className="result-fail" />
+          <strong>{t("Alerts")}</strong>
+          {alerts && alerts.length > 0 && (
+            <StatusBadge tone="danger">{alerts.length} {t("Open")}</StatusBadge>
+          )}
+        </div>
+        {!soundOn ? (
+          <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
+            {t("Enable Alarm")}
+          </Button>
+        ) : (
+          <StatusBadge tone="pass">{t("Alarm Ready")}</StatusBadge>
         )}
       </div>
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
       <ul className="roster-list">
         {(alerts ?? []).map((a) => (
-          <li key={a.id} className="roster-row">
-            <div>
+          <li key={a.id} className="roster-row tone-danger">
+            <div className="roster-row-info">
               <strong>
-                {KIND_TEXT[a.kind]}
+                {t(KIND_TEXT[a.kind])}
                 {a.event ? ` · ${a.event}` : ''}
               </strong>
-              <div>{a.summary}</div>
-              <div className="muted">
-                {new Date(a.createdAt).toLocaleTimeString()} · trip {a.tripId}
-                {a.status === 'escalated' && ' · escalated to the next contact'}
-              </div>
-            </div>
-            <div className="trip-actions">
-              <span className={`badge ${a.status === 'escalated' ? 'badge-fail' : 'badge-running'}`}>
-                {a.status === 'escalated' ? 'ESCALATED' : 'TIER 2'}
+              <span>{a.summary}</span>
+              <span className="muted">
+                {new Date(a.createdAt).toLocaleTimeString()}
+                {a.status === 'escalated' ? t(' · Escalated') : ''}
               </span>
+            </div>
+            <div className="session-actions">
+              <StatusBadge tone={a.status === 'escalated' ? 'danger' : 'warn'}>
+                {a.status === 'escalated' ? t('Escalated') : t('Active')}
+              </StatusBadge>
               {canAck(a) && (
-                <button type="button" disabled={busy !== null} onClick={() => void ack(a)}>
-                  {busy === a.id ? 'Sending…' : "I've seen this"}
-                </button>
+                <Button size="compact" variant="primary" disabled={busy !== null} onClick={() => void ack(a)}>
+                  {busy === a.id ? t('Sending…') : t('Acknowledge')}
+                </Button>
               )}
             </div>
           </li>

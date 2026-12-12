@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { checkGatePair, decodeHandoverQr, verifyGateEvidence, type GateReturn, type Hex } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -7,18 +8,13 @@ import { DevCopyCode, DevPasteCode } from '../handover/DevCodeTools.js';
 import { useHold } from '../handover/useHold.js';
 import { QrCode } from '../qr/QrCode.js';
 import { QrScanner } from '../qr/QrScanner.js';
+import { AppIcon } from '../ui/icons.js';
+import { useAppMode } from '../ui/mode.js';
+import { Button, CountdownStrip, HandoverStepBar } from '../ui/primitives.js';
 import { describeGateResult, explainGateError, submitGateClaim, type GateClaimResult } from './gateApi.js';
 import { decodeGateList, isGateListCode, type GateList } from './gateLists.js';
 import { makeGateOffer, newBatchId, type GatePhase, type SignedGateOffer } from './gateSigning.js';
 import { RiderTicks, type TickRider } from './RiderTicks.js';
-
-// The RECEIVER's side of a gate batch (gate staff at H2, the driver at H3):
-// 1. tick the children this phone actually sees, and sign that headcount as
-//    a gate offer (live for 30 seconds), shown as an offer code and a list code;
-// 2. scan the giver's return code and list code, and check them;
-// 3. send the whole batch to the coordinator.
-// While an offer is open the page does not refresh, so this panel cannot
-// vanish before this phone has scanned the giver's codes and kept the batch.
 
 type Shown = { signed: SignedGateOffer; observed: Hex[] };
 type GiverList = Extract<GateList, { kind: 'giver' }>;
@@ -50,17 +46,18 @@ export function GateReceiverPanel({
   tripId: string;
   schoolId: string;
   planVersion: number;
-  /** Every child at this school on this trip: the batch roster. */
   riders: TickRider[];
   defaultTicked: Hex[];
   riderName: (riderId: string) => string;
   onDone: (result: GateClaimResult) => void;
-  /** Called with true while an offer is open here, and false once it is done or closed. */
   onHold?: (on: boolean) => void;
 }) {
+  const t = useText();
+  const { isDev } = useAppMode();
   const roster = riders.map((r) => r.ref);
   const [ticked, setTicked] = useState<Set<Hex>>(() => new Set(defaultTicked));
   const [shown, setShown] = useState<Shown | null>(null);
+  const [totalSeconds, setTotalSeconds] = useState(30);
   const [ret, setRet] = useState<{ ret: GateReturn; signature: Hex } | null>(null);
   const [giverList, setGiverList] = useState<GiverList | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -75,7 +72,13 @@ export function GateReceiverPanel({
     setGiverList(null);
     setStatus({ kind: 'idle' });
     const observed = roster.filter((r) => ticked.has(r));
-    const signed = makeGateOffer(signer, { tripId, schoolId, phase, batchId: newBatchId(phase, schoolId), planVersion }, roster, observed);
+    const signed = makeGateOffer(
+      signer,
+      { tripId, schoolId, phase, batchId: newBatchId(phase, schoolId), planVersion },
+      roster,
+      observed,
+    );
+    setTotalSeconds(Math.max(10, Math.ceil((signed.offer.expiresAt - Date.now()) / 1000)));
     setShown({ signed, observed });
   }
 
@@ -101,7 +104,7 @@ export function GateReceiverPanel({
     };
     const verdict = verifyGateEvidence(evidence);
     if (!verdict.ok) {
-      setStatus({ kind: 'error', message: `The other phone's batch did not check out: ${verdict.errors.join(', ')}` });
+      setStatus({ kind: 'error', message: t('Something did not match, so nothing was handed over. Start again.') });
       return;
     }
     setStatus({ kind: 'committing' });
@@ -122,7 +125,7 @@ export function GateReceiverPanel({
       if (isGateListCode(text)) {
         const list = decodeGateList(text);
         if (list.kind !== 'giver') {
-          setNote('That is a receiver list. Scan the list code on the other phone.');
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         nextList = list;
@@ -130,16 +133,16 @@ export function GateReceiverPanel({
       } else {
         const qr = decodeHandoverQr(text);
         if (qr.kind !== 'gate-return') {
-          setNote(`That is a ${qr.kind} code. Scan the return code on the other phone.`);
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         const verdict = checkGatePair(shown.signed.offer, shown.signed.signature, qr.ret, qr.signature);
         if (verdict.errors.includes('offer_digest_mismatch')) {
-          setNote('That return answers a different offer. Scan the return for the offer shown here.');
+          setNote(t('That code is for a different handover. Scan the code on their phone.'));
           return false;
         }
         if (!verdict.ok) {
-          setNote(`The return did not verify: ${verdict.errors.join(', ')}`);
+          setNote(t('That code did not check out. Ask them to show it again.'));
           return false;
         }
         nextRet = { ret: qr.ret, signature: qr.signature };
@@ -155,80 +158,102 @@ export function GateReceiverPanel({
       void finish(shown, nextRet, nextList);
       return true;
     }
-    setNote(nextRet ? 'Return code read. Now scan the list code.' : 'List code read. Now scan the return code.');
+    setNote(nextRet ? t('Got the first code. Now scan the second one.') : t('Got the second code. Now scan the first one.'));
     return false;
   }
 
+  const stepState: 1 | 2 | 'done' = status.kind === 'done' ? 'done' : scanning ? 2 : 1;
+
   return (
-    <div className="check-row">
+    <div className="handover-card">
       <div className="check-top">
         <strong>{title}</strong>
-        {shown && status.kind === 'idle' && (
-          <span className={`badge ${secondsLeft > 0 ? 'badge-running' : 'badge-fail'}`}>
-            {secondsLeft > 0 ? `${secondsLeft}s left` : 'EXPIRED'}
-          </span>
-        )}
-        {status.kind === 'done' && <span className="badge badge-pass">BATCH RECORDED</span>}
       </div>
 
       {!shown && (
         <>
-          <RiderTicks title="Children I can see now" riders={riders} ticked={ticked} onChange={setTicked} />
-          <button type="button" onClick={showOffer}>
-            Sign my headcount and show offer
-          </button>
+          <RiderTicks title={t("Children I Can See Now")} riders={riders} ticked={ticked} onChange={setTicked} />
+          <Button size="full" variant="primary" onClick={showOffer}>
+            <AppIcon name="handover" size={18} />
+            {t("Confirm Count And Show Code")}
+          </Button>
         </>
       )}
 
       {shown && status.kind === 'idle' && (
         <>
-          <p className="muted">
-            Batch {shown.signed.offer.scope.batchId} · I ticked {shown.observed.length} of {roster.length}. Let the other
-            phone scan both codes.
-          </p>
-          {secondsLeft > 0 ? (
-            <>
-              <p>
-                <strong>1. Offer code</strong>
-              </p>
-              <QrCode text={shown.signed.qr} label="Signed gate offer" />
-              <DevCopyCode text={shown.signed.qr} />
-              <p>
-                <strong>2. List code</strong>
-              </p>
-              <QrCode text={shown.signed.listQr} label="Gate headcount list" />
-              <DevCopyCode text={shown.signed.listQr} />
-            </>
-          ) : (
-            <p className="state-box">
-              The offer expired. Nobody moves. If the other phone already confirmed, scan its codes below; otherwise make
-              a new offer.
-            </p>
-          )}
-          <div className="trip-actions">
-            <button type="button" onClick={() => setScanning(true)} disabled={scanning}>
-              Scan the other phone&apos;s return and list
-            </button>
-            <button type="button" onClick={startOver}>
-              Change ticks / new offer
-            </button>
+          <HandoverStepBar step1={t("Show My Codes")} step2={t("Scan Their Codes")} current={stepState} />
+
+          <div className="handover-who">
+            <span className="handover-who-label">{t("Count Confirmed")}</span>
+            <span className="handover-who-names">
+              {shown.observed.length} {t("Of")} {roster.length} {t("Children Ticked")}
+            </span>
           </div>
-          {scanning && (
-            <QrScanner prompt="Scan the return code, then the list code" onScan={onScan} onCancel={() => setScanning(false)} />
+
+          {isDev && <p className="muted">Batch {shown.signed.offer.scope.batchId}</p>}
+
+          <CountdownStrip secondsLeft={secondsLeft} totalSeconds={totalSeconds} />
+
+          {secondsLeft > 0 && !scanning ? (
+            <>
+              <div className="qr-stage">
+                <strong>{t("1 · First Code")}</strong>
+                <QrCode text={shown.signed.qr} label={t("Code 1")} reveal />
+                <DevCopyCode text={shown.signed.qr} />
+              </div>
+              <div className="qr-stage">
+                <strong>{t("2 · Second Code")}</strong>
+                <QrCode text={shown.signed.listQr} label={t("Code 2")} />
+                <DevCopyCode text={shown.signed.listQr} />
+              </div>
+            </>
+          ) : !scanning ? (
+            <p className="state-box">
+              {t("The codes ran out of time, so nothing was handed over. If they already scanned them, scan their codes below. If not, start again.")}
+            </p>
+          ) : null}
+
+          {!scanning ? (
+            <div className="btn-grid-2">
+              <Button size="grid" variant="primary" onClick={() => setScanning(true)}>
+                {t("Scan Their Codes")}
+              </Button>
+              <Button size="grid" variant="secondary" onClick={startOver}>
+                {t("Change Ticks")}
+              </Button>
+            </div>
+          ) : (
+            <QrScanner
+              prompt={t("Scan Their First Code, Then The Second")}
+              onScan={onScan}
+              onCancel={() => setScanning(false)}
+            />
           )}
+
           <DevPasteCode onCode={onScan} />
-          {note && <p className="state-box">{note}</p>}
+          {note && <p className="state-box">{t(note)}</p>}
         </>
       )}
 
-      {status.kind === 'committing' && <p className="state-box">Sending the batch to the coordinator…</p>}
-      {status.kind === 'done' && <p className="state-box">{describeGateResult(status.result, riderName)}</p>}
+      {status.kind === 'committing' && <p className="state-box">{t("Saving…")}</p>}
+      {status.kind === 'done' && (
+        <div className="handover-success" role="status">
+          <span className="handover-success-icon">
+            <AppIcon name="check" size={18} />
+          </span>
+          <div className="handover-success-copy">
+            <strong>{t("Handed Over")}</strong>
+            <span>{describeGateResult(status.result, riderName)}</span>
+          </div>
+        </div>
+      )}
       {status.kind === 'error' && (
         <>
-          <p className="state-box state-error">{status.message}</p>
-          <button type="button" onClick={startOver}>
-            Start again
-          </button>
+          <p className="state-box state-error">{t(status.message)}</p>
+          <Button size="full" variant="primary" onClick={startOver}>
+            {t("Start Again")}
+          </Button>
         </>
       )}
     </div>

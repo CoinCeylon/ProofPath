@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { DAY_CREDENTIAL_MAX_MS, ROLE_ISSUER, type IssuerKind } from '@proofpath/protocol';
 import { fingerprint } from '../device/session.js';
@@ -21,6 +22,7 @@ export function IssueSection({
   disabled: boolean;
   onIssue: (publicKey: string, dayKeyHours: number | null) => void;
 }) {
+  const t = useText();
   const [key, setKey] = useState('');
   const [dayKey, setDayKey] = useState(false);
   const [hours, setHours] = useState(12);
@@ -31,7 +33,7 @@ export function IssueSection({
 
   return (
     <div className="check-row">
-      <strong>Issue a {role === 'driver' ? 'driver' : 'gate staff'} credential</strong>
+      <strong>Issue a {role === 'driver' ? t('Driver') : t('Gate Staff')} Credential</strong>
       <p className="muted">
         {ROLE_ISSUER[role] === 'operator'
           ? 'Van operators issue driver credentials. Use a day key for a substitute driver.'
@@ -39,7 +41,7 @@ export function IssueSection({
         Check the fingerprint matches the one on the holder&apos;s phone before you sign.
       </p>
       <label className="field">
-        <span>Device public key (64 hex characters)</span>
+        <span>Device Public Key (64 Hex Characters)</span>
         <input type="text" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
       </label>
       {validKey && (
@@ -49,12 +51,12 @@ export function IssueSection({
       )}
       {phoneKey && (
         <button type="button" onClick={() => setKey(phoneKey)}>
-          Use this phone&apos;s key ({fingerprint(phoneKey)})
+          Use This Phone&apos;s Key ({fingerprint(phoneKey)})
         </button>
       )}
       {pendingKey && (
         <button type="button" onClick={() => setKey(pendingKey)}>
-          Use this phone&apos;s new waiting key ({fingerprint(pendingKey)})
+          Use This Phone&apos;s New Waiting Key ({fingerprint(pendingKey)})
         </button>
       )}
       {kind === 'operator' && (
@@ -86,7 +88,7 @@ export function IssueSection({
           setKey('');
         }}
       >
-        Sign and issue
+        {t("Sign and Issue")}
       </button>
     </div>
   );

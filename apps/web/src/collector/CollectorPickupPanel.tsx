@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useEffect, useRef, useState } from 'react';
 import type { Actor } from '../api.js';
 import { WrongPinError } from '../device/pinEnvelope.js';
@@ -20,6 +21,7 @@ import { redeemPickup } from './pickupCommit.js';
 // checks the pair, keeps a copy and sends it as the pass redemption.
 
 export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry; onUsed: () => void }) {
+  const t = useText();
   const { link } = entry;
   const actor: Actor = { id: link.collectorActorId, role: 'collector', displayName: link.collectorName };
   const event = link.location === 'school_gate' ? 'gate_pickup' : 'H4';
@@ -45,14 +47,14 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
       unlocked = await unlockCollectorEntry(entry.token, pin);
       const { plans } = await fetchPlans(actor, link.tripId);
       const kids = plans.filter((p) => link.childRefs.includes(p.saltedRef));
-      if (kids.length !== link.childRefs.length) throw new Error('The coordinator does not list every child on this pass for you.');
+      if (kids.length !== link.childRefs.length) throw new Error(t('Not every child on this pass is listed for you. Call the parent.'));
       openRef.current = unlocked;
       setOpen({ pass: unlocked, kids });
       setPin('');
       unlocked = null;
     } catch (e) {
       if (e instanceof PinLockedError) setLockedUntil(e.lockedUntil);
-      setError(e instanceof WrongPinError ? 'Wrong PIN.' : explainPassError(e));
+      setError(e instanceof WrongPinError ? t('Wrong PIN.') : explainPassError(e));
     } finally {
       unlocked?.lock();
       setBusy(false);
@@ -69,18 +71,17 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
     return (
       <div className="check-row">
         <div className="check-top">
-          <strong>Pickup</strong>
+          <strong>{t("Pickup")}</strong>
         </div>
         <p className="muted">
-          At the {link.location === 'school_gate' ? 'school gate' : 'home stop'}, enter your PIN to show your signed pickup
-          code to the {giverRole === 'gate_staff' ? 'gate staff' : 'driver'}.
+          {t`At the ${link.location === 'school_gate' ? t('school gate') : t('home stop')}, enter your PIN to show your signed pickup code to the ${giverRole === 'gate_staff' ? t('gate staff') : t('driver')}.`}
         </p>
         <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
-        {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try again in {lockSeconds}s.</p>}
+        {lockSeconds > 0 && <p className="muted">{t("Too many wrong PINs. Try again in")} {lockSeconds}{t("s.")}</p>}
         <button type="button" disabled={busy || pin.length < 6 || lockSeconds > 0} onClick={() => void start()}>
-          {busy ? 'Opening…' : 'Start pickup'}
+          {busy ? t('Opening…') : t('Start Pickup')}
         </button>
-        {error && <p className="state-box state-error">{error}</p>}
+        {error && <p className="state-box state-error">{t(error)}</p>}
       </div>
     );
   }
@@ -93,14 +94,13 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
     <div className="check-list">
       {notHere.length > 0 && (
         <p className="state-box">
-          The coordinator shows {notHere.map((k) => `${k.displayName} with ${k.currentHolder}`).join(', ')}, not with the{' '}
-          {expectedHolder}. The pickup will be refused until that is right.
+          {t`The coordinator shows ${notHere.map((k) => `${k.displayName} with ${k.currentHolder}`).join(', ')}, not with the ${expectedHolder}. The pickup will be refused until that is right.`}
         </p>
       )}
       <ShowOfferPanel
         actor={actor}
         signer={open.pass.signer}
-        title={`${event === 'gate_pickup' ? 'Gate pickup' : 'H4 · Home stop'}: show this to the ${giverRole === 'gate_staff' ? 'gate staff' : 'driver'}`}
+        title={t`${event === 'gate_pickup' ? t('School Gate Pickup') : t('Home Stop Pickup')} · Show This To The ${giverRole === 'gate_staff' ? t('Gate Staff') : t('Driver')}`}
         makeOffer={(s) =>
           makeStopOffer(s, {
             event,
@@ -115,7 +115,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
         childName={(ref) => kids.find((k) => k.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
         commit={async (a, evidence) => {
           const view = await fetchProofView(entry.bindingDigest);
-          if (view.status !== 'ready' || !view.tag) throw new Error(`The pass is ${view.status}, not ready.`);
+          if (view.status !== 'ready' || !view.tag) throw new Error(t('The pass is not ready yet.'));
           return redeemPickup(a, entry.passId ?? entry.bindingDigest, view.tag, evidence);
         }}
         explainError={explainPassError}
@@ -125,7 +125,7 @@ export function CollectorPickupPanel({ entry, onUsed }: { entry: CollectorEntry;
         }}
       />
       <button type="button" onClick={end}>
-        Lock the pass
+        {t("Lock the Pass")}
       </button>
     </div>
   );

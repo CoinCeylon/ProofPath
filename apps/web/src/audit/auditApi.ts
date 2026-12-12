@@ -155,7 +155,7 @@ export function explainAuditError(e: unknown): string {
     case 'school_scope_mismatch':
       return 'This account cannot see that trip.';
     case 'offline':
-      return 'Could not reach the coordinator.';
+      return 'No connection. Try again.';
     default:
       return e.message;
   }

@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WrongPinError } from '../device/pinEnvelope.js';
 import { PinLockedError } from '../device/pinGuard.js';
@@ -12,6 +13,7 @@ import {
   type UnlockedPass,
 } from './collectorWallet.js';
 import { explainPassError, fetchProofView, uploadWitness, type ProofView } from './passApi.js';
+import { useAppMode } from '../ui/mode.js';
 
 // One pass on the collector's phone (pass delivery, step 4, and the pass
 // status for the pickup page). It checks the proof service every 15 seconds:
@@ -37,6 +39,8 @@ const MAX_TRIES = 12;
 type Live = { kind: 'checking' } | { kind: 'not_approved' } | { kind: 'view'; view: ProofView } | { kind: 'error'; message: string };
 
 export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; onChange: () => void }) {
+  const t = useText();
+  const { isDev } = useAppMode();
   const [live, setLive] = useState<Live>({ kind: 'checking' });
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,12 +88,12 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
       stopSending();
       updateCollectorEntry(entry.token, { witnessSentAt: Date.now(), lastStatus: view.status });
       setLive({ kind: 'view', view });
-      setNote(view.status === 'ready' ? 'The pass is ready for the pickup.' : 'Sent. The pass is being prepared.');
+      setNote(view.status === 'ready' ? t('The pass is ready for the pickup.') : t('Getting your pass ready.'));
       onChange();
     } catch (e) {
       if (e instanceof CoordinatorError && e.code === 'pass_pending' && n < MAX_TRIES) {
         setRetrying(true);
-        setNote(`The plan is not confirmed on chain yet. Sending again by itself in 10 seconds (try ${n} of ${MAX_TRIES}). Keep this page open.`);
+        setNote(t('Still getting ready. Trying again by itself. Keep this page open.'));
         timerRef.current = window.setTimeout(() => void attempt(open, n + 1), RETRY_MS);
         return;
       }
@@ -97,7 +101,7 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
       if (e instanceof CoordinatorError && (e.code === 'pass_proving' || e.code === 'pass_ready')) {
         // An earlier send got through; nothing more to send.
         updateCollectorEntry(entry.token, { witnessSentAt: Date.now() });
-        setNote('Sent. The pass is being prepared.');
+        setNote(t('Getting your pass ready.'));
         void check();
         return;
       }
@@ -115,7 +119,7 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
       await attempt(open, 1);
     } catch (e) {
       if (e instanceof PinLockedError) setLockedUntil(e.lockedUntil);
-      setNote(e instanceof WrongPinError ? 'Wrong PIN.' : explainPassError(e));
+      setNote(e instanceof WrongPinError ? t('Wrong PIN.') : explainPassError(e));
     } finally {
       setBusy(false);
     }
@@ -135,82 +139,80 @@ export function CollectorPassCard({ entry, onChange }: { entry: CollectorEntry; 
   const fingerprintMismatch = view?.fingerprint !== undefined && entry.fingerprint !== undefined && view.fingerprint !== entry.fingerprint;
   const badge =
     status === 'ready'
-      ? ['badge-pass', 'READY']
+      ? ['badge-pass', t('Ready')]
       : status === 'stale'
-        ? ['badge-fail', 'STALE']
+        ? ['badge-fail', t('Out Of Date')]
         : status === 'used'
-          ? ['badge-idle', 'USED']
+          ? ['badge-idle', t('Used')]
           : status === 'pending'
-            ? ['badge-running', 'PENDING']
+            ? ['badge-running', t('Getting Ready')]
             : live.kind === 'not_approved'
-              ? ['badge-idle', 'WAITING FOR GUARDIAN']
+              ? ['badge-idle', t('Waiting For Parent')]
               : ['badge-idle', '…'];
 
   return (
     <div className="check-row">
       <div className="check-top">
         <strong>
-          Pass for {entry.link.childRefs.length} child(ren) ·{' '}
-          {entry.link.location === 'school_gate' ? `school gate ${entry.link.stopId.slice(5)}` : 'home stop'}
+          {t("Pickup ·")} {entry.link.childRefs.length === 1 ? t`${entry.link.childRefs.length} Child` : t`${entry.link.childRefs.length} Children`} ·{' '}
+          {entry.link.location === 'school_gate' ? t`School Gate ${entry.link.stopId.slice(5)}` : t('Home Stop')}
         </strong>
         <span className={`badge ${badge[0]}`}>{badge[1]}</span>
       </div>
       <p className="muted">
-        Trip {entry.link.tripId} · plan v{entry.link.planVersion} · fingerprint <strong>{entry.fingerprint ?? '—'}</strong>
-        {view?.mode === 'local_adapter' && ' · proof service: local test mode'}
+        Match code <strong>{entry.fingerprint ?? '—'}</strong>
+        {isDev && ` · Trip ${entry.link.tripId} · plan v${entry.link.planVersion}`}
+        {isDev && view?.mode === 'local_adapter' && ' · proof service: local test mode'}
       </p>
 
       {fingerprintMismatch && (
         <p className="state-box state-error">
-          The proof service holds a different key for this pass than this phone. Do not use it; ask the guardian for a new
-          invite.
+          {t("Something does not match on this pass. Do not use it. Ask the parent for a new invite.")}
         </p>
       )}
       {live.kind === 'not_approved' && (
-        <p className="muted">Waiting for the guardian to check you and approve the pass. This page checks again by itself.</p>
+        <p className="muted">{t("Waiting for the parent to approve. This page checks by itself.")}</p>
       )}
       {live.kind === 'error' && <p className="state-box state-error">{live.message}</p>}
 
       {planConfirming && (
         <p className="muted">
-          Approved. The plan is being confirmed on chain; this can take a little while. When it is, this card asks for your
-          PIN to send the pass secret.
+          {t("Approved. Getting your pass ready. This can take a little while. You will be asked for your PIN.")}
         </p>
       )}
       {takesSecret && !fingerprintMismatch && !retrying && (
         <>
           <p className="muted">
-            The plan is confirmed. Enter your PIN to send the pass secret to the proof service, once, over a secure
-            connection.
+            {t("Almost ready. Enter your PIN to finish your pass.")}
           </p>
           <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
-          {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try again in {lockSeconds}s.</p>}
+          {lockSeconds > 0 && <p className="muted">{t("Too many wrong PINs. Try again in")} {lockSeconds} {t("seconds.")}</p>}
           <button type="button" disabled={busy || pin.length < 6 || lockSeconds > 0} onClick={() => void sendSecret()}>
-            {busy ? 'Sending…' : 'Send pass secret'}
+            {busy ? t('Finishing…') : t('Finish Pass')}
           </button>
         </>
       )}
       {retrying && (
         <button type="button" onClick={stopSending}>
-          Stop sending
+          {t("Stop Sending")}
         </button>
       )}
-      {view?.stage === 'proving' && <p className="muted">Pass secret received. The pass is being prepared.</p>}
-      {status === 'ready' && <p className="muted">Ready. At the pickup, open this pass and show your pickup code.</p>}
+      {view?.stage === 'proving' && <p className="muted">{t("Getting your pass ready.")}</p>}
+      {status === 'ready' && <p className="muted">{t("Ready. At the pickup, open this pass and show your code.")}</p>}
       {(status === 'stale' || status === 'used') && (
         <>
           <p className="muted">
             {status === 'stale'
-              ? "This pass no longer works because the children's plan changed. Ask the guardian for a new invite."
-              : 'This pass has been used.'}
+              ? t("This pass no longer works because the children's plan changed. Ask the guardian for a new invite.")
+              : t('This pass has been used.')}
           </p>
           <button type="button" onClick={() => void remove()}>
-            Remove from this phone
+            {t("Remove from This Phone")}
           </button>
         </>
       )}
 
-      {note && <p className="state-box">{note}</p>}
+      {note && <p className="state-box">{t(note)}</p>}
     </div>
   );
 }

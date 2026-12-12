@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="ProofPath">
+  <rect width="120" height="120" fill="#84bff0"/>
+  <path fill="white" fill-rule="evenodd" d="M27 95V24h37c16 0 26 9 26 23S80 70 64 70H43v25zm16-40h20c7 0 11-3 11-8s-4-8-11-8H43z"/>
+  <path d="m65 84 11 11 24-27" fill="none" stroke="#16724f" stroke-width="10" stroke-linecap="square"/>
+</svg>

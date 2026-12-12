@@ -1,5 +1,7 @@
+import { useText } from '../ui/language.js';
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
+import { Button } from '../ui/primitives.js';
 
 // Reads QR codes from the rear camera. Uses the browser's BarcodeDetector
 // where it exists (Chrome on Android) and falls back to jsQR on canvas frames
@@ -38,6 +40,7 @@ interface Props {
 }
 
 export function QrScanner({ onScan, onCancel, prompt }: Props) {
+  const t = useText();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
@@ -56,7 +59,7 @@ export function QrScanner({ onScan, onCancel, prompt }: Props) {
         if (!window.isSecureContext) {
           throw new Error(`The camera is blocked because ${location.origin} is not a secure origin. Open the app over HTTPS or as localhost.`);
         }
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser has no camera access');
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('This browser has no camera access'));
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
         if (stopped) return;
         const video = videoRef.current;
@@ -114,10 +117,10 @@ export function QrScanner({ onScan, onCancel, prompt }: Props) {
         <strong>{prompt}</strong>
       </p>
       <video ref={videoRef} className="camera-preview" playsInline muted />
-      <p className={failed ? 'state-box state-error' : 'muted'}>{status}</p>
-      <button type="button" onClick={onCancel}>
-        Cancel scan
-      </button>
+      <p className={failed ? 'state-box state-error' : 'muted'}>{t(status)}</p>
+      <Button size="action" variant="secondary" onClick={onCancel}>
+        {t("Cancel Scan")}
+      </Button>
     </div>
   );
 }

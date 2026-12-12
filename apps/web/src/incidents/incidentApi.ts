@@ -237,7 +237,7 @@ export function explainIncidentError(e: unknown): string {
   if (!(e instanceof CoordinatorError)) return e instanceof Error ? e.message : String(e);
   switch (e.code) {
     case 'end_of_route_sweep_blocked':
-      return 'The route cannot close: a child is still with the driver. A case and an alarm have been raised.';
+      return 'You cannot finish yet: a child is still on the van. The safeguarding team has been alerted.';
     case 'version_conflict':
     case 'stale_plan_version':
       return 'The plan changed since this page loaded. Refresh and try again.';
@@ -246,9 +246,9 @@ export function explainIncidentError(e: unknown): string {
     case 'signer_key_not_active':
     case 'driver_key_not_active':
     case 'reviewer_key_not_active':
-      return "This phone's key is not an active registered key for this account. Check Device Setup.";
+      return "This phone is not set up for this account. Check My Phone.";
     case 'invalid_signature':
-      return 'The coordinator could not verify the signature. Unlock the key again and retry.';
+      return 'That did not go through. Enter your PIN again and retry.';
     case 'case_already_resolved':
       return 'This case was already resolved.';
     case 'trip_closed':
@@ -260,7 +260,7 @@ export function explainIncidentError(e: unknown): string {
     case 'invalid_ack_token':
       return 'This acknowledgement link is not valid for this alert.';
     case 'offline':
-      return 'Could not reach the coordinator. Check the connection and try again.';
+      return 'No connection. Check your internet and try again.';
     default:
       return e.message;
   }

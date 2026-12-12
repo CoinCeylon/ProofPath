@@ -1,19 +1,15 @@
+import { useText } from './ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import { AcceptInvitePanel } from './collector/AcceptInvitePanel.js';
 import { listCollectorEntries, type CollectorEntry } from './collector/collectorWallet.js';
 import { CollectorPassCard } from './collector/CollectorPassCard.js';
 import { CollectorPickupPanel } from './collector/CollectorPickupPanel.js';
 import { readInviteHash, type InviteLink } from './collector/passApi.js';
-
-// The collector's page: everything a named collector does on their own
-// phone, with no account sign-in (the pass key is their identity).
-//   1. Open the guardian's invite link: this page reads it and offers Accept.
-//   2. Each accepted pass shows its status (waiting, pending, ready, stale,
-//      used) and asks for the PIN to send the pass secret once.
-//   3. When a pass is ready, the pickup screen signs the pickup offer.
-// After an invite is accepted, its details are dropped from the address bar.
+import { AppIcon } from './ui/icons.js';
+import { DetailHelp, StatusBadge } from './ui/primitives.js';
 
 export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
+  const t = useText();
   const [entries, setEntries] = useState<CollectorEntry[]>(() => listCollectorEntries());
   const [link, setLink] = useState<InviteLink | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -39,12 +35,20 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
 
   return (
     <section className="card">
-      <h2>Collector</h2>
-      <p className="muted">
-        One-time pickup passes on this phone. Each pass is locked under the PIN you chose when you accepted it.
-      </p>
+      <div className="trip-header">
+        <div className="session-id">
+          <AppIcon name="collector" size={26} />
+          <div className="trip-title-block">
+            <div className="inline-heading">
+              <h2>{t("Pickup Passes")}</h2>
+              <DetailHelp label={t("About Pickup Passes")}>{t("A parent can send you a one-time pass to collect their child. Your PIN keeps it safe.")}</DetailHelp>
+            </div>
+          </div>
+        </div>
+        <StatusBadge tone="idle">{entries.length} Pass{entries.length === 1 ? '' : 'es'}</StatusBadge>
+      </div>
 
-      {linkError && <p className="state-box state-error">{linkError}</p>}
+      {linkError && <p className="state-box state-error">{t(linkError)}</p>}
 
       <div className="check-list">
         {linkIsNew && <AcceptInvitePanel key={link.token} link={link} onAccepted={accepted} />}
@@ -61,7 +65,7 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
         )}
 
         {entries.length === 0 && !linkIsNew && (
-          <p className="state-box">No passes on this phone yet. Open the invite link the guardian sent you.</p>
+          <p className="state-box">{t("No pickup passes yet. Open the invite link a parent sent you.")}</p>
         )}
       </div>
     </section>

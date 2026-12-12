@@ -43,10 +43,12 @@ Each run, on the staging PC, from the repo root (PowerShell):
    `.\staging\start.ps1`. It refuses uncommitted changes, runs the tests,
    builds the app and waits for `PUBLIC_ORIGIN`. Write down the revision it
    prints (`coordinator up locally at <commit>`) in the Results table.
-3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address) and see
-   **Coordinator OK**. The page is secure, so the camera, the PIN-protected
-   key, the service worker and push all work; every handover is scanned by
-   QR.
+3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address), with
+   no red banner under the header, and pick **Developer** on the start
+   screen. Developer mode lists every account and adds **Issuer Controls**,
+   **Walkthrough** and **Phone Checks** to the menu. The page is secure, so
+   the camera, the PIN-protected key, the service worker and push all work;
+   every handover is scanned by QR.
 4. On each phone, for each account it will use: sign in, **Device Setup** →
    set a PIN, register the key, unlock it. Driver and gate keys need their
    credential (**Issuer Controls**) before they can sign. A new store means
@@ -165,6 +167,12 @@ Once, on your PC (PowerShell, Node 22 or later):
 1. Install the tunnel client: `winget install --id Cloudflare.cloudflared`.
 2. In the repo, get the latest `main` and its packages: `git pull`, then
    `npm install`.
+3. Compile the collector contract, which the local pass proofs run on:
+   `npm run compact:compile -- --skip-zk`. Compact only runs on Linux and
+   macOS, so on Windows the script runs it inside WSL: install WSL first
+   (`wsl --install`), then the pinned Compact toolchain inside it as in
+   `contracts/compact/README.md`. The output (`contracts/compact/managed/`)
+   is git-ignored, so compile again after a pull that changes the contract.
 
 Each run, from the repo root:
 
@@ -177,7 +185,9 @@ Each run, from the repo root:
 2. Build the app: `npm run build`.
 3. Start the coordinator, which serves the built app on port 8787, and leave
    it running: `npm run start -w @proofpath/api`. It prints
-   `pass proofs: local adapter`.
+   `pass proofs: local adapter`. If it prints `pass proofs: not attached`
+   instead, the contract isn't compiled (once-step 3): stop it, compile, and
+   start it again.
 4. In a second window, start the tunnel and leave it running:
    `cloudflared tunnel --url http://localhost:8787`. Copy the
    `https://….trycloudflare.com` address it prints.

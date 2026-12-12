@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useEffect, useState } from 'react';
 import { fetchTrips, type Actor, type ScopedTripSummary } from '../api.js';
 import { fetchPlans, type ChildPlan } from '../handover/coordinator.js';
@@ -9,6 +10,7 @@ import { SealAuditCard } from './SealAuditCard.js';
 // lists and receipts read as names instead of salted references.
 
 export function TripAuditSection({ actor }: { actor: Actor }) {
+  const t = useText();
   const [trips, setTrips] = useState<ScopedTripSummary[] | null>(null);
   const [tripId, setTripId] = useState<string | null>(null);
   const [plans, setPlans] = useState<ChildPlan[]>([]);
@@ -48,16 +50,15 @@ export function TripAuditSection({ actor }: { actor: Actor }) {
   return (
     <section className="card">
       <div className="trip-header">
-        <div>
-          <h2>Trip audit</h2>
+        <div className="trip-title-block">
+          <h2>{t("Trip Records")}</h2>
           <p className="muted">
-            The day&apos;s seal for one trip: missing evidence and mismatches kept apart, both gate lists side by side, weak
-            attestations, family receipt inclusion and the live transactions.
+            {t("See whether each trip was fully recorded and where the phones disagreed.")}
           </p>
         </div>
         <div className="trip-actions">
           {trips && trips.length > 0 && (
-            <select aria-label="Trip to audit" value={tripId ?? ''} onChange={(e) => setTripId(e.target.value)}>
+            <select aria-label={t("Choose Trip")} value={tripId ?? ''} onChange={(e) => setTripId(e.target.value)}>
               {trips.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.vanLabel} · {t.date} · {t.status}
@@ -67,9 +68,9 @@ export function TripAuditSection({ actor }: { actor: Actor }) {
           )}
         </div>
       </div>
-      {error && <p className="state-box state-error">{error}</p>}
-      {trips === null && !error && <p className="state-box">Loading trips…</p>}
-      {trips !== null && trips.length === 0 && <p className="state-box">No trips to audit.</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
+      {trips === null && !error && <p className="state-box">{t("Loading trips…")}</p>}
+      {trips !== null && trips.length === 0 && <p className="state-box">{t("No trips yet.")}</p>}
       {tripId && <SealAuditCard key={tripId} actor={actor} tripId={tripId} riderName={riderName} refName={refName} />}
     </section>
   );

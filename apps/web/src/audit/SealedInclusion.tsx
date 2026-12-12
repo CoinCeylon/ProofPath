@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import { cardanoscan, checkInclusionAgainst, type InclusionProofView, type TripSealView } from './auditApi.js';
 import { NotSealedYet, readSealFromChain, type ChainSeal } from './chainSeal.js';
@@ -11,7 +12,7 @@ import { NotSealedYet, readSealFromChain, type ChainSeal } from './chainSeal.js'
 //   not published  no seal token for this trip on chain: nothing is included
 //   reading        reading the seal transaction from Cardano
 //   could not read the chain could not be read: nothing is shown as included
-//   checked        INCLUDED or NOT IN THE SEALED ROOT, receipt by receipt
+//   checked        Included or Not in the Sealed Root, receipt by receipt
 
 export type ChainState =
   | { status: 'not_published' }
@@ -67,6 +68,7 @@ export function SealedInclusion({
   reread: () => void;
   riderName: (riderId: string) => string;
 }) {
+  const t = useText();
   const results = inclusionResults(seal, chain);
   const included = results.filter((r) => r.included).length;
   const pub = seal.publishedSeal;
@@ -81,7 +83,7 @@ export function SealedInclusion({
       </p>
     );
   }
-  if (chain.status === 'loading') return <p className="state-box">Reading the seal from Cardano…</p>;
+  if (chain.status === 'loading') return <p className="state-box">{t("Checking the public record…")}</p>;
   if (chain.status === 'error') {
     return (
       <div className="state-box state-error">
@@ -89,7 +91,7 @@ export function SealedInclusion({
           Could not read the seal from Cardano: {chain.message} Nothing is shown as included until the chain can be read.
         </p>
         <button type="button" onClick={reread}>
-          Try again
+          {t("Try Again")}
         </button>
       </div>
     );
@@ -104,23 +106,22 @@ export function SealedInclusion({
         <a href={cardanoscan.tx(c.txHash)} target="_blank" rel="noreferrer">
           {c.txHash.slice(0, 12)}…
         </a>{' '}
-        ({c.outcome}): {included} of {results.length} included.
+        ({c.outcome}): {included} {t("of")} {results.length} included.
       </p>
       {pub && (pub.receiptsRoot !== c.receiptsRoot || pub.cardanoTxHash !== c.txHash) && (
         <p className="state-box state-error">
-          The coordinator&apos;s record of the seal (transaction or root) does not match the seal on Cardano. Trust the
-          chain.
+          {t("ProofPath's copy does not match the public record. Trust the public record.")}
         </p>
       )}
       {seal.receiptsRoot !== c.receiptsRoot && (
         <p className="state-box">
-          The coordinator&apos;s receipts have changed since the seal: receipts added after it are not in the sealed root.
+          {t("Some handovers were added after the day was locked in, so they are not in the public record.")}
         </p>
       )}
       <ul className="phase-list">
         {results.map(({ proof, included: ok }) => (
           <li key={`${proof.kind}-${proof.receiptHash}`}>
-            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? 'INCLUDED' : 'NOT IN THE SEALED ROOT'}</span>{' '}
+            <span className={`badge ${ok ? 'badge-pass' : 'badge-fail'}`}>{ok ? t('Included') : t('Not In The Record')}</span>{' '}
             {label(proof)} · receipt <code>{proof.receiptHash.slice(0, 10)}…</code>
           </li>
         ))}

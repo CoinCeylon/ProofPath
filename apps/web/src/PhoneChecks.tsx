@@ -1,7 +1,10 @@
+import { useText } from './ui/language.js';
 import { useEffect, useRef, useState } from 'react';
 import { generateKeyPair, sign, utf8, verify } from '@proofpath/protocol';
 import { fetchStagingConfig, type StagingStatus } from './api.js';
 import { runDeviceSignerCheck } from './device/vectorCheck.js';
+import { AppIcon, type IconName } from './ui/icons.js';
+import { Button, DetailHelp } from './ui/primitives.js';
 
 type CheckStatus = 'idle' | 'running' | 'pass' | 'fail';
 
@@ -10,10 +13,10 @@ interface CheckResult {
   detail: string;
 }
 
-
 const INITIAL: CheckResult = { status: 'idle', detail: 'Not tested yet' };
 
 export function PhoneChecks() {
+  const t = useText();
   const [camera, setCamera] = useState<CheckResult>(INITIAL);
   const [cryptoCheck, setCryptoCheck] = useState<CheckResult>(INITIAL);
   const [signerCheck, setSignerCheck] = useState<CheckResult>(INITIAL);
@@ -25,26 +28,29 @@ export function PhoneChecks() {
   const [cameraActive, setCameraActive] = useState(false);
   const [wakeActive, setWakeActive] = useState(false);
 
+  const mounted = useRef(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
+    mounted.current = true;
     fetchStagingConfig()
       .then(setStaging)
       .catch(() => setStaging(null));
 
     return () => {
+      mounted.current = false;
       stopCamera();
       void releaseWakeLock();
     };
   }, []);
 
   useEffect(() => {
-  if (cameraActive && videoRef.current && streamRef.current) {
-    videoRef.current.srcObject = streamRef.current;
-  }
-}, [cameraActive]);
+    if (cameraActive && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [cameraActive]);
 
   function stopCamera() {
     if (streamRef.current) {
@@ -60,7 +66,7 @@ export function PhoneChecks() {
   }
 
   async function testCamera() {
-    setCamera({ status: 'running', detail: 'Requesting camera permission…' });
+    setCamera({ status: 'running', detail: t('Requesting camera permission…') });
     stopCamera();
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -70,6 +76,10 @@ export function PhoneChecks() {
         video: { facingMode: 'environment' },
         audio: false,
       });
+      if (!mounted.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraActive(true);
       if (videoRef.current) {
@@ -89,13 +99,12 @@ export function PhoneChecks() {
   }
 
   async function testWebCrypto() {
-    setCryptoCheck({ status: 'running', detail: 'Testing signing…' });
+    setCryptoCheck({ status: 'running', detail: t('Testing signing…') });
     try {
       if (!window.crypto?.subtle) {
         throw new Error('crypto.subtle unavailable (HTTPS or localhost required)');
       }
 
-      // 1. Standard WebCrypto ECDSA P-256 test
       const data = new Uint8Array([80, 114, 111, 111, 102, 80, 97, 116, 104]);
       const ecPair = await crypto.subtle.generateKey(
         { name: 'ECDSA', namedCurve: 'P-256' },
@@ -114,7 +123,6 @@ export function PhoneChecks() {
         data,
       );
 
-      // 2. Native WebCrypto Ed25519 probe (optional depending on browser version)
       let nativeEd = 'not supported';
       try {
         const edKey = await crypto.subtle.generateKey(
@@ -128,10 +136,9 @@ export function PhoneChecks() {
           nativeEd = edOk ? 'supported' : 'verify failed';
         }
       } catch {
-        nativeEd = 'not supported (using @proofpath/protocol fallback)';
+        nativeEd = 'fallback active';
       }
 
-      // 3. Shared @proofpath/protocol Ed25519 test
       const protoPair = generateKeyPair();
       const payload = utf8('proofpath-capability-check');
       const protoSig = sign('proofpath/device-check/v1', payload, protoPair.secretKey);
@@ -143,7 +150,7 @@ export function PhoneChecks() {
 
       setCryptoCheck({
         status: 'pass',
-        detail: `WebCrypto ECDSA OK · Native Ed25519: ${nativeEd} · Protocol Ed25519 OK`,
+        detail: `ECDSA OK · Native Ed25519: ${nativeEd} · Protocol Ed25519 OK`,
       });
     } catch (e: unknown) {
       setCryptoCheck({
@@ -154,7 +161,7 @@ export function PhoneChecks() {
   }
 
   async function testDeviceSigner() {
-    setSignerCheck({ status: 'running', detail: 'Checking the shared signature vector and PIN-locked key storage…' });
+    setSignerCheck({ status: 'running', detail: 'Checking signature vector and PIN storage…' });
     try {
       setSignerCheck({ status: 'pass', detail: await runDeviceSignerCheck() });
     } catch (e: unknown) {
@@ -175,7 +182,7 @@ export function PhoneChecks() {
       const state = reg.active?.state ?? reg.waiting?.state ?? reg.installing?.state ?? 'registered';
       setSwCheck({
         status: 'pass',
-        detail: `Registered (${state}) · scope: ${reg.scope}`,
+        detail: `Registered (${state})`,
       });
     } catch (e: unknown) {
       setSwCheck({
@@ -186,21 +193,19 @@ export function PhoneChecks() {
   }
 
   async function testPush() {
-    setPushCheck({ status: 'running', detail: 'Checking push & notification support…' });
+    setPushCheck({ status: 'running', detail: t('Checking push support…') });
     try {
       if (!('Notification' in window) || !('PushManager' in window)) {
-        throw new Error('Notifications or PushManager unsupported (on iPhone, install to Home Screen first)');
+        throw new Error('Push unsupported (on iPhone, install to Home Screen first)');
       }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
         throw new Error(`Notification permission: ${perm}`);
       }
-      const vapidNote = staging?.pushConfigured
-        ? 'server VAPID configured'
-        : 'server VAPID keys not configured yet';
+      const vapidNote = staging?.pushConfigured ? 'VAPID ready' : 'VAPID not configured';
       setPushCheck({
         status: 'pass',
-        detail: `Permission granted · PushManager available · ${vapidNote}`,
+        detail: `Permission granted · ${vapidNote}`,
       });
     } catch (e: unknown) {
       setPushCheck({
@@ -211,7 +216,7 @@ export function PhoneChecks() {
   }
 
   async function testAudio() {
-    setAudioCheck({ status: 'running', detail: 'Playing alarm test beep…' });
+    setAudioCheck({ status: 'running', detail: t('Playing alarm beep…') });
     try {
       type AudioContextCtor = typeof AudioContext;
       const Ctor: AudioContextCtor | undefined =
@@ -236,7 +241,7 @@ export function PhoneChecks() {
 
       setAudioCheck({
         status: 'pass',
-        detail: 'Played 880 Hz test alarm tone (confirm you heard a beep)',
+        detail: 'Played 880 Hz test tone',
       });
     } catch (e: unknown) {
       setAudioCheck({
@@ -249,19 +254,23 @@ export function PhoneChecks() {
   async function testWakeLock() {
     setWakeCheck({ status: 'running', detail: 'Requesting Screen Wake Lock…' });
     try {
-       if (!('wakeLock' in navigator)) {
-     throw new Error('Screen Wake Lock API not supported in this browser');
-   }
-   const sentinel = await navigator.wakeLock.request('screen');
+      if (!('wakeLock' in navigator)) {
+        throw new Error('Screen Wake Lock API not supported');
+      }
+      const sentinel = await navigator.wakeLock.request('screen');
+      if (!mounted.current) {
+        await sentinel.release();
+        return;
+      }
       wakeRef.current = sentinel;
       setWakeActive(true);
       sentinel.addEventListener('release', () => {
         setWakeActive(false);
-        setWakeCheck({ status: 'pass', detail: 'Wake lock was acquired and later released' });
+        setWakeCheck({ status: 'pass', detail: 'Wake lock acquired and released' });
       });
       setWakeCheck({
         status: 'pass',
-        detail: 'Screen Wake Lock ACTIVE (screen will stay awake on duty)',
+        detail: 'Screen Wake Lock active',
       });
     } catch (e: unknown) {
       setWakeCheck({
@@ -280,86 +289,113 @@ export function PhoneChecks() {
   }
 
   return (
-    <section className="card">
-      <h2>Phone Capability Checks</h2>
-      <p className="muted">
-        Run the first 4 checks on <strong>both phones</strong>. Run the Duty Phone checks on the
-        driver / gate staff phone.
-      </p>
-
-      <div className="check-list">
-        <CheckRow
-          title="1. Camera (QR scanning)"
-          result={camera}
-          actionLabel={cameraActive ? 'Stop camera' : 'Test camera'}
-          onAction={cameraActive ? stopCamera : () => void testCamera()}
-        >
-          {cameraActive && (
-            <video ref={videoRef} autoPlay playsInline muted className="camera-preview" />
-          )}
-        </CheckRow>
-
-        <CheckRow
-          title="2. WebCrypto & Protocol Signing"
-          result={cryptoCheck}
-          actionLabel="Test signing"
-          onAction={() => void testWebCrypto()}
-        />
-
-        <CheckRow
-          title="3. Device Key & Signature Vector"
-          result={signerCheck}
-          actionLabel="Test device key"
-          onAction={() => void testDeviceSigner()}
-        />
-
-        <CheckRow
-          title="4. Service Worker Registration"
-          result={swCheck}
-          actionLabel="Register SW"
-          onAction={() => void testServiceWorker()}
-        />
+    <section className="card checks-page">
+      <div className="trip-header">
+        <h2>{t("Phone Checks")}</h2>
+        <DetailHelp label={t("About Phone Checks")}>
+          <p>{t("Run the first four checks on every phone. Drivers and gate staff should also run the duty phone checks.")}</p>
+        </DetailHelp>
       </div>
+      <div className="check-groups">
+        <section className="check-group">
+          <h3>{t("All Phones")}</h3>
+          <div className="diagnostics">
+            <CheckRow
+              title="Camera"
+              icon="camera"
+              description={t("Opens a local preview to check QR scanning. Stop the camera when finished.")}
+              result={camera}
+              actionLabel={cameraActive ? t('Stop Camera') : t('Test Camera')}
+              onAction={cameraActive ? () => {
+                stopCamera();
+                setCamera({ status: 'pass', detail: t('Camera test completed. The camera is off.') });
+              } : () => void testCamera()}
+              activeLabel={cameraActive ? 'Camera On' : undefined}
+            >
+              {cameraActive && (
+                <video ref={videoRef} autoPlay playsInline muted className="camera-preview" />
+              )}
+            </CheckRow>
 
-      <h3>Duty Phone Checks (Driver / Gate Staff)</h3>
-      <div className="check-list">
-        <CheckRow
-          title="5. Web Push Notifications"
-          result={pushCheck}
-          actionLabel="Test push"
-          onAction={() => void testPush()}
-        />
+            <CheckRow
+              title="Signing"
+              icon="signing"
+              description={t("Checks whether this browser can sign and verify handover data.")}
+              result={cryptoCheck}
+              actionLabel={t("Test Signing")}
+              onAction={() => void testWebCrypto()}
+            />
 
-        <CheckRow
-          title="6. In-App Audio Alarm"
-          result={audioCheck}
-          actionLabel="Play beep"
-          onAction={() => void testAudio()}
-        />
+            <CheckRow
+              title="Device Key"
+              icon="issuer"
+              description={t("Checks the signing key against a known result and tests PIN-protected storage.")}
+              result={signerCheck}
+              actionLabel={t("Test Key")}
+              onAction={() => void testDeviceSigner()}
+            />
 
-        <CheckRow
-          title="7. Screen Wake Lock"
-          result={wakeCheck}
-          actionLabel={wakeActive ? 'Release lock' : 'Hold wake lock'}
-          onAction={wakeActive ? () => void releaseWakeLock() : () => void testWakeLock()}
-        />
+            <CheckRow
+              title="Offline Support"
+              icon="offline"
+              description={t("Registers the service worker so the app can open offline.")}
+              result={swCheck}
+              actionLabel={t("Register")}
+              onAction={() => void testServiceWorker()}
+            />
+          </div>
+        </section>
+        <section className="check-group">
+          <h3>{t("Duty Phones")}</h3>
+          <div className="diagnostics">
+            <CheckRow
+              title="Push Alerts"
+              icon="alerts"
+              description={t("Checks notification permission and push support on this phone.")}
+              result={pushCheck}
+              actionLabel={t("Test Push")}
+              onAction={() => void testPush()}
+            />
+
+            <CheckRow
+              title="Audio Alarm"
+              icon="audio"
+              description={t("Plays a short test tone through this device.")}
+              result={audioCheck}
+              actionLabel={t("Play Beep")}
+              onAction={() => void testAudio()}
+            />
+
+            <CheckRow
+              title="Screen Wake Lock"
+              icon="wake"
+              description={t("Checks whether this phone can keep its screen on during duty.")}
+              result={wakeCheck}
+              activeLabel={wakeActive ? 'Screen Held On' : undefined}
+              actionLabel={wakeActive ? t('Release Lock') : t('Hold Wake Lock')}
+              onAction={wakeActive ? () => void releaseWakeLock() : () => void testWakeLock()}
+            />
+          </div>
+        </section>
       </div>
 
       {staging && (
-        <div className="staging-box">
-          <h3>Staging Server Status</h3>
-          <p className="muted">
-            HTTPS ready: <strong>{staging.httpsReady ? 'Yes' : 'No'}</strong> · Push configured:{' '}
-            <strong>{staging.pushConfigured ? 'Yes' : 'No'}</strong> · SMS mode:{' '}
-            <strong>{staging.smsMode}</strong>
-          </p>
-          {staging.blockers.length > 0 && (
-            <ul className="blocker-list">
-              {staging.blockers.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ul>
-          )}
+        <div className="staging-box inline-heading">
+          <h3>Staging Server{staging.blockers.length > 0 && ` · ${staging.blockers.length} Pending`}</h3>
+          <DetailHelp label={t("Staging Server Details")}>
+            <p className="muted">
+              HTTPS ready: <strong>{staging.httpsReady ? t('Yes') : t('No')}</strong> · Push configured:{' '}
+              <strong>{staging.pushConfigured ? t('Yes') : t('No')}</strong> · SMS mode:{' '}
+              <strong>{staging.smsMode}</strong>
+            </p>
+            {staging.blockers.length > 0 && (
+              <ul className="blocker-list">
+                {staging.blockers.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            )}
+          </DetailHelp>
         </div>
       )}
     </section>
@@ -368,26 +404,42 @@ export function PhoneChecks() {
 
 interface CheckRowProps {
   title: string;
+  icon: IconName;
+  description: string;
   result: CheckResult;
   actionLabel: string;
+  activeLabel?: string | undefined;
   onAction: () => void;
   children?: React.ReactNode;
 }
 
-function CheckRow({ title, result, actionLabel, onAction, children }: CheckRowProps) {
+const statusLabels: Record<CheckStatus, string> = {
+  idle: 'Untested', running: 'Checking…', pass: 'Passed', fail: 'Failed',
+};
+
+const statusIcons: Partial<Record<CheckStatus, IconName>> = { pass: 'check', fail: 'close' };
+
+function CheckRow({ title, icon, description, result, actionLabel, activeLabel, onAction, children }: CheckRowProps) {
+  const t = useText();
   return (
-    <div className="check-row">
-      <div className="check-top">
-        <div>
-          <strong>{title}</strong>
-          <span className={`badge badge-${result.status}`}>{result.status.toUpperCase()}</span>
-        </div>
-        <button type="button" onClick={onAction} disabled={result.status === 'running'}>
-          {actionLabel}
-        </button>
+    <div className="diag-row">
+      <span className={`diag-status result-${result.status}`} title={t(statusLabels[result.status])}>
+        <AppIcon name={statusIcons[result.status] ?? icon} size={20} />
+      </span>
+      <div className="diag-info">
+        <strong>{title}</strong>
+        <span className={activeLabel ? `check-result result-${result.status}` : 'sr-only'} role="status">
+          {activeLabel ?? t(statusLabels[result.status])}
+        </span>
       </div>
-      <p className="muted">{result.detail}</p>
-      {children}
+      <DetailHelp label={t`${title} Details`}>
+        <p>{description}</p>
+        {result.status !== 'idle' && <p>{result.detail}</p>}
+      </DetailHelp>
+      <Button size="action" variant="primary" onClick={onAction} disabled={result.status === 'running'}>
+        {actionLabel}
+      </Button>
+      {children && <div className="diag-extra">{children}</div>}
     </div>
   );
 }

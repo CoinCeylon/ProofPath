@@ -1,3 +1,5 @@
+import { useText } from '../ui/language.js';
+import { IconButton } from '../ui/primitives.js';
 import { useCallback, useEffect, useState } from 'react';
 import { collectorFingerprint } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -17,11 +19,11 @@ import { approvePass, explainPassError, listTripPasses, type CollectorPass, type
 // if the coordinator's differs, approval is blocked.
 
 const STATUS_TEXT: Readonly<Record<PassStatus, string>> = {
-  awaiting_guardian_approval: 'WAITING FOR YOU',
-  pending: 'PENDING',
-  ready: 'READY',
-  stale: 'STALE',
-  used: 'USED',
+  awaiting_guardian_approval: 'Waiting for You',
+  pending: 'Getting Ready',
+  ready: 'Ready',
+  stale: 'Out Of Date',
+  used: 'Used',
 };
 
 const STATUS_BADGE: Readonly<Record<PassStatus, string>> = {
@@ -45,6 +47,7 @@ export function ApprovePassPanel({
   kids: ChildPlan[];
   onApproved: () => void;
 }) {
+  const t = useText();
   const [passes, setPasses] = useState<CollectorPass[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
@@ -69,7 +72,7 @@ export function ApprovePassPanel({
     const versions = new Set(passKids.map((k) => k?.planVersion));
     const first = passKids[0];
     if (!first || passKids.some((k) => !k) || versions.size !== 1) {
-      setError("These children's plans no longer match the pass. Refresh, and make a new invite if needed.");
+      setError(t("These children's plans no longer match the pass. Refresh, and make a new invite if needed."));
       return;
     }
     setBusy(pass.passId);
@@ -96,13 +99,11 @@ export function ApprovePassPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Collector passes</strong>
-        <button type="button" onClick={() => void load()}>
-          Refresh
-        </button>
+        <strong>{t("Pickup Passes")}</strong>
+        <IconButton icon="refresh" label={t("Refresh")} onClick={() => void load()} />
       </div>
-      {passes === null && !error && <p className="muted">Loading passes…</p>}
-      {passes !== null && passes.length === 0 && <p className="muted">No collector has accepted an invite yet.</p>}
+      {passes === null && !error && <p className="muted">{t("Loading passes…")}</p>}
+      {passes !== null && passes.length === 0 && <p className="muted">{t("Nobody has accepted an invite yet.")}</p>}
 
       {passes !== null && passes.length > 0 && (
         <ul className="roster-list">
@@ -115,18 +116,17 @@ export function ApprovePassPanel({
                 <div>
                   <strong>{p.collectorName}</strong>{' '}
                   <span className="muted">
-                    · {p.riderIds.map(nameOf).join(', ')} · {p.location === 'school_gate' ? 'school gate' : 'home stop'}
-                    {p.status !== 'awaiting_guardian_approval' && ` · plan v${p.planVersion}`}
+                    · {p.riderIds.map(nameOf).join(', ')} · {p.location === 'school_gate' ? t('school gate') : t('home stop')}
+                    
                   </span>
                   {p.status === 'awaiting_guardian_approval' && (
                     <>
                       <p className="muted">
-                        Fingerprint on their phone must be exactly: <strong>{fp}</strong>
+                        {t("Their match code must be:")} <strong>{fp}</strong>
                       </p>
                       {coordinatorDisagrees && (
                         <p className="state-box state-error">
-                          The coordinator&apos;s record for this pass does not match its key. Do not approve; make a new
-                          invite.
+                          {t("Something does not match on this pass. Do not approve. Make a new invite.")}
                         </p>
                       )}
                       <label>
@@ -135,7 +135,7 @@ export function ApprovePassPanel({
                           checked={checked[p.passId] === true}
                           onChange={(e) => setChecked((c) => ({ ...c, [p.passId]: e.target.checked }))}
                         />{' '}
-                        I checked {p.collectorName} in person, and the fingerprint on their phone matches.
+                        {t`I checked ${p.collectorName} in person, and the fingerprint on their phone matches.`}
                       </label>
                       <div className="trip-actions">
                         <button
@@ -143,21 +143,21 @@ export function ApprovePassPanel({
                           disabled={!signer || checked[p.passId] !== true || coordinatorDisagrees || busy !== null}
                           onClick={() => void approve(p)}
                         >
-                          {busy === p.passId ? 'Approving…' : 'Approve and sign'}
+                          {busy === p.passId ? t('Approving…') : t('Approve')}
                         </button>
                       </div>
-                      {!signer && <p className="muted">Unlock this phone&apos;s key in Device Setup to approve.</p>}
+                      {!signer && <p className="muted">{t("Enter your PIN in My Phone to approve.")}</p>}
                     </>
                   )}
                 </div>
-                <span className={`badge ${STATUS_BADGE[p.status]}`}>{STATUS_TEXT[p.status]}</span>
+                <span className={`badge ${STATUS_BADGE[p.status]}`}>{t(STATUS_TEXT[p.status])}</span>
               </li>
             );
           })}
         </ul>
       )}
 
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
     </div>
   );
 }
