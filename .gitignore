@@ -14,7 +14,8 @@ coverage/
 # contract build output
 contracts/aiken/build/
 contracts/aiken/plutus.json
-contracts/compact/managed/
+# the compiled Midnight contract is kept, so passes work on a fresh copy; its 33 MB proving keys are not
+contracts/compact/managed/collector/keys/
 
 # latex build output
 docs/*.aux

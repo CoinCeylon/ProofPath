@@ -14,6 +14,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "demo": "node scripts/demo.mjs",
     "dev:api": "npm run dev -w @proofpath/api",
     "dev:web": "npm run dev -w @proofpath/web",
     "build": "npm run build -w @proofpath/web",

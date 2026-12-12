@@ -1,0 +1,2 @@
+# written by the Compact compiler: keep the bytes as they are
+contracts/compact/managed/** -text linguist-generated

@@ -1,5 +1,5 @@
 import { useText } from '../ui/language.js';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppMode } from '../ui/mode.js';
 import { Button } from '../ui/primitives.js';
 
@@ -8,7 +8,11 @@ import { Button } from '../ui/primitives.js';
 
 export const DEV_CODE_TOOLS = import.meta.env.DEV;
 
-export function DevCopyCode({ text }: { text: string }) {
+// Joins several codes into one copied text. Handover codes never contain it.
+const SEPARATOR = '|';
+
+/** Give it both codes of a school gate batch to copy them in one go. */
+export function DevCopyCode({ text }: { text: string | readonly string[] }) {
   const t = useText();
   const { isDev } = useAppMode();
   const [copied, setCopied] = useState(false);
@@ -20,12 +24,12 @@ export function DevCopyCode({ text }: { text: string }) {
         variant="dev"
         onClick={() =>
           void navigator.clipboard
-            .writeText(text)
+            .writeText(typeof text === 'string' ? text : text.join(SEPARATOR))
             .then(() => setCopied(true))
             .catch(() => setCopied(false))
         }
       >
-        {copied ? t('Code Copied') : t('Copy Code')}
+        {copied ? t('Code Copied') : typeof text === 'string' ? t('Copy Code') : 'Copy Both Codes'}
       </Button>
     </div>
   );
@@ -35,7 +39,20 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
   const t = useText();
   const { isDev } = useAppMode();
   const [value, setValue] = useState('');
+  // The page may render again between two codes, so always call its newest handler.
+  const latest = useRef(onCode);
+  useEffect(() => {
+    latest.current = onCode;
+  });
   if (!DEV_CODE_TOOLS || !isDev) return null;
+
+  async function paste() {
+    for (const code of value.split(SEPARATOR).map((c) => c.trim()).filter(Boolean)) {
+      if (latest.current(code)) setValue('');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
   return (
     <div className="trip-actions paste-code">
       <input
@@ -50,9 +67,7 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
         size="action"
         variant="dev"
         disabled={value.trim().length === 0}
-        onClick={() => {
-          if (onCode(value.trim())) setValue('');
-        }}
+        onClick={() => void paste()}
       >
         {t("Paste Code")}
       </Button>

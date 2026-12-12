@@ -78,7 +78,7 @@ npm run compact:compile -- --skip-zk   # TypeScript and ZKIR only, a few seconds
 npm run compact:compile                # with proving keys
 ```
 
-On Windows the script runs the pinned compiler inside WSL. Output goes to `managed/collector` (git-ignored).
+On Windows the script runs the pinned compiler inside WSL. Output goes to `managed/collector`. The compiled contract is kept in the repository, so the app and the tests work without the compiler. Only the proving keys (about 33 MB) are git-ignored, and you need them only to make real proofs.
 
 ### Test
 
@@ -113,7 +113,7 @@ The end-to-end test runs a plan change on the fixture trip: an aunt is named to 
 
 `npm run compact:compile` (without `--skip-zk`) takes about 12 seconds and writes proving and verifier keys to `managed/collector/keys`: about 22 MB for `collect` and 11 MB for `publishPlan`, 2 KB per verifier key. The simulator runs the circuits without proving; real proofs come from the proof server.
 
-The tests skip when the contract hasn't been compiled, so the rest of the repo's tests run without the Compact toolchain.
+The tests run the compiled contract that's in the repository, so they don't need the Compact toolchain. Compile again after changing `collector.compact`.
 
 ## Setup
 

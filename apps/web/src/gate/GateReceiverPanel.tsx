@@ -197,15 +197,14 @@ export function GateReceiverPanel({
 
           {secondsLeft > 0 && !scanning ? (
             <>
+              <DevCopyCode text={[shown.signed.qr, shown.signed.listQr]} />
               <div className="qr-stage">
                 <strong>{t("1 · First Code")}</strong>
                 <QrCode text={shown.signed.qr} label={t("Code 1")} reveal />
-                <DevCopyCode text={shown.signed.qr} />
               </div>
               <div className="qr-stage">
                 <strong>{t("2 · Second Code")}</strong>
                 <QrCode text={shown.signed.listQr} label={t("Code 2")} />
-                <DevCopyCode text={shown.signed.listQr} />
               </div>
             </>
           ) : !scanning ? (

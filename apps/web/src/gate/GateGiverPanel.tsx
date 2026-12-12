@@ -276,15 +276,14 @@ export function GateGiverPanel({
       {signed && (
         <>
           <p className="muted">{t("Now let them scan both codes. They stay here until you tap Done.")}</p>
+          <DevCopyCode text={[signed.qr, signed.listQr]} />
           <div className="qr-stage">
             <strong>{t("1 · First Code")}</strong>
             <QrCode text={signed.qr} label={t("Code 1")} reveal />
-            <DevCopyCode text={signed.qr} />
           </div>
           <div className="qr-stage">
             <strong>{t("2 · Second Code")}</strong>
             <QrCode text={signed.listQr} label={t("Code 2")} />
-            <DevCopyCode text={signed.listQr} />
           </div>
         </>
       )}
