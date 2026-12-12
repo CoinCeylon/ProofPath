@@ -135,6 +135,8 @@ button {
 button:hover:enabled { background: var(--hover); }
 button:active:enabled { transform: translateY(1px); }
 button:disabled { opacity: 0.42; cursor: not-allowed; }
+/* Plain text buttons carry whole sentences, so they wrap instead of cutting the text off. */
+button:not([class]) { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; }
 
 .pp-btn-action, .pp-btn-compact { justify-self: start; }
 .pp-btn-compact { height: 36px; padding: 0 12px; font-size: 13px; }
@@ -320,6 +322,11 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
   gap: 8px;
 }
 .alerts-strip-active { background: var(--error-wash); }
+/* The strips pull up to touch each other, but a banner above keeps its gap. */
+.banner + .alerts-strip { margin-top: 0; }
+@media (max-width: 767px) {
+  .banner + .role-nav + .session-bar { margin-top: 0; }
+}
 .alerts-strip .check-top { gap: 8px; }
 .alerts-strip-quiet-text { font-size: 13px; font-weight: 500; color: var(--ok); }
 .alerts-strip .pp-btn-compact { height: 38px; padding: 0 10px; font-size: 13px; }
@@ -1008,6 +1015,9 @@ main > * { animation: pp-rise 0.28s ease both; }
   font-size: 13.5px;
   font-weight: 500;
 }
+.banner > span { min-width: 0; overflow-wrap: anywhere; }
+/* Keep the whole label: buttons may shrink elsewhere, so a long message would cut it off. */
+.banner > .pp-btn { flex: 0 0 auto; max-width: 50%; background: var(--surface); }
 .banner-offline { background: var(--navy); color: #ffffff; }
 .state-error, .banner-error { color: var(--error); background: var(--error-wash); }
 
