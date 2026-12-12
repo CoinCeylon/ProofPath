@@ -1,21 +1,21 @@
 # Cardano contracts (Aiken)
 
-On-chain code for Cardano testnet. Owner: Janitha.
+On-chain code for Cardano, live on the Preprod test network.
 
-| Validator / policy | Plan day | Purpose |
-|---|---|---|
-| Credential registry (issuer mint, day credential, burn, school approval) | 26 Nov adapter, 28 Nov deploy | Driver and staff device keys, each checked against its own issuer. |
-| Trip-seal validator | 27 Nov draft, 28 Nov deploy | Checks domain-separated gate roots from distinct driver and staff keys and records `Complete`, `Discrepancy` or `Incomplete`. |
+| Validator / policy | Purpose |
+|---|---|
+| Credential registry (issuer mint, day credential, burn, school approval) | Driver and staff device keys, each checked against its own issuer. |
+| Trip-seal validator | Checks domain-separated gate roots from distinct driver and staff keys and records `Complete`, `Discrepancy` or `Incomplete`. |
 
-### Credential registry (in progress)
+### Credential registry
 
-| Piece | File | Status |
-|---|---|---|
-| Registry types and credential rules | `lib/proofpath/registry.ak` | Done |
-| Credential minting policy, one per issuer | `validators/credential.ak` | Done (17 tests) |
-| School approval tokens, under the same school policy | `validators/credential.ak` | Done (8 tests) |
-| Registry address validator (credentials leave only by burning) | `validators/registry.ak` | Done (7 tests) |
-| Read helper for the trip-seal validator | `lib/proofpath/registry_read.ak` | Done (4 tests + 9 generated) |
+| Piece | File |
+|---|---|
+| Registry types and credential rules | `lib/proofpath/registry.ak` |
+| Credential minting policy, one per issuer | `validators/credential.ak` |
+| School approval tokens, under the same school policy | `validators/credential.ak` |
+| Registry address validator (credentials leave only by burning) | `validators/registry.ak` |
+| Read helper for the trip-seal validator | `lib/proofpath/registry_read.ak` |
 
 The registry address is the `registry_address` validator's script address. It needs no parameters, so its hash is fixed by the code. A registry output can be spent only if none of its tokens reach any output of that transaction, which means they were burned. Changing a credential means burning it and minting a new one.
 
@@ -29,14 +29,14 @@ Two rules are kept off chain, by the coordinator and the registry adapter, becau
 
 ### Trip-seal validator
 
-| Piece | File | Status |
-|---|---|---|
-| Gate offer and return bytes, signature checks | `lib/proofpath/gate.ak` | Done (7 tests) |
-| Seal types, outcome rule, per-trip checks | `lib/proofpath/seal.ak` | Done (4 tests) |
-| Seals built from the signed fixtures | `lib/proofpath/seal_fixture.ak` | Generated (17 tests) |
-| Minting policy and permanent address | `validators/trip_seal.ak` | Done (15 tests) |
-| Applied for the Preprod registry and the fixture coordinator | `contracts/deploy/preprod-plan.json` (`seal`) | Done |
-| Relayer: signed day manifest, seal builder, seal transaction | `contracts/deploy` (see its README) | Done: one van day sealed on Preprod 2 Dec (`contracts/deploy/preprod-seal-run.json`) |
+| Piece | File |
+|---|---|
+| Gate offer and return bytes, signature checks | `lib/proofpath/gate.ak` |
+| Seal types, outcome rule, per-trip checks | `lib/proofpath/seal.ak` |
+| Seals built from the signed fixtures | `lib/proofpath/seal_fixture.ak` |
+| Minting policy and permanent address | `validators/trip_seal.ak` |
+| Applied for the Preprod registry and the fixture coordinator | `contracts/deploy/preprod-plan.json` (`seal`) |
+| Relayer: signed day manifest, seal builder, seal transaction | `contracts/deploy` (see its README) |
 
 Once a day per van, the relayer mints one seal token per trip with `trip_seal(registry, coordinator)`. The token is named by the trip's salted reference (`tripRef` in `@proofpath/protocol`) and locked at the same script's address. That address has no spending path, so a seal can never be changed. Only the coordinator can seal, the transaction must be valid from the cutoff and end within a day of it, and the day can be at most 24 hours long.
 
@@ -59,7 +59,7 @@ When both faults happen, both are kept. The coordinator can't choose the outcome
 
 **Known limits:**
 
-- **Exact gate times are public (accepted for the prototype, 7 Dec).** To check signatures, the validator needs the signed bytes, so they go on chain in the redeemer. The plan asked to keep exact times private; this falls short of that. Checked on the real coordinator seal of 7 Dec (`836ae250…`), anyone reading the transaction can see:
+- **Exact gate times are public (accepted for the prototype).** To check signatures, the validator needs the signed bytes, so they go on chain in the redeemer. The design aims to keep exact times private; this falls short of that. Checked on the real coordinator seal of 7 Dec (`836ae250…`), anyone reading the transaction can see:
   - the redeemer's day start and cutoff;
   - for each H2 and H3 gate batch: the trip id, school id, batch id, phase and plan version; both phones' public keys; the roster size and each side's headcount; the salted observed roots, the parent map root and the nonce; and the offer and capture times to the millisecond.
 

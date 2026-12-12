@@ -1,7 +1,7 @@
 import { ByteWriter, fromHex, HASH_LEN, KEY_LEN, toHex, type Holder } from '@proofpath/protocol';
 import type { DeviceSigner } from '../device/deviceKey.js';
 
-// The signed actions of 27 Nov, built byte for byte the same way as the
+// The app's signed actions, built byte for byte the same way as the
 // coordinator checks them (services/api/src/signed-actions.ts):
 //   plan edit        guardian or school staff change a child's plan
 //   route close      the driver ends the route (blocked while a child is on the van)
@@ -10,7 +10,7 @@ import type { DeviceSigner } from '../device/deviceKey.js';
 // Each action has its own domain, so a signature for one can never be
 // replayed as another. Signing uses this phone's unlocked device key.
 //
-// NOTE for Hansaka: these encoders are copies of the coordinator's. If they
+// NOTE: these encoders are copies of the coordinator's. If they
 // move into packages/protocol, this file should import them instead.
 
 export const ACTION_DOMAINS = {

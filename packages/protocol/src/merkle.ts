@@ -3,7 +3,7 @@ import { concat, equalBytes, hash } from './bytes.js';
 // Merkle trees as defined in RFC 9162 (Certificate Transparency v2), using
 // BLAKE2b-256. Leaves and inner nodes get different prefixes so a leaf can
 // never be passed off as a node. Used for gate observed sets, giver parent
-// maps and (28 Nov) family inclusion paths in the daily seal.
+// maps and family inclusion paths in the daily seal.
 
 const LEAF = Uint8Array.of(0x00);
 const NODE = Uint8Array.of(0x01);

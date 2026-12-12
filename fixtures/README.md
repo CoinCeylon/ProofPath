@@ -1,6 +1,6 @@
 # Shared fixtures
 
-One source of test data for every lane. The coordinator seed, the web pages and the contract tests all load from here, so a change to the evidence schema shows up everywhere at once.
+One source of test data for the whole repo. The coordinator seed, the web pages and the contract tests all load from here, so a change to the evidence schema shows up everywhere at once.
 
 **Test data only.** Every name, key and salt here is made up, and every secret key can be recomputed from a public label. Never put a real person's name, phone number or key in this folder.
 

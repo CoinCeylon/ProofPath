@@ -68,9 +68,36 @@ const SECURITY_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-// The coordinator API. Routes are added per the implementation plan:
-// seed service and contracts (25 Nov), enrolment and handover commit (26 Nov),
-// pickup and incidents (27 Nov), replay and seals (28 Nov).
+// The coordinator API: seed data and contracts, enrolment and handover commits,
+// pickups and incidents, offline replay, and daily seals.
+export function buildApp(opts: BuildAppOptions = {}) {
+  const app = Fastify({ logger: opts.logger ?? false });
+
+  // Harden all HTTP responses (HTML, assets, JSON, and 4xx/5xx errors) with defense-in-depth headers.
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+    reply.header('cross-origin-opener-policy', 'same-origin');
+    reply.header('cross-origin-resource-policy', 'same-origin');
+    reply.header('cross-origin-embedder-policy', 'credentialless');
+    reply.header('content-security-policy', SECURITY_CSP);
+
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    const isHttps =
+      req.protocol === 'https' ||
+      (typeof forwardedProto === 'string' && forwardedProto.split(',')[0]?.trim().toLowerCase() === 'https');
+    if (isHttps) {
+      reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
+
+    if (!reply.getHeader('cache-control')) {
+      reply.header('cache-control', 'no-store');
+    }
+
+    return payload;
+  });
 export function buildApp(opts: BuildAppOptions = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
 

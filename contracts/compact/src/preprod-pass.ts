@@ -14,7 +14,7 @@ import { newPass, passStatus, planScope, tripKey } from './coordinator.js';
 import { PassProofService, type ReadyNotice } from './pass-service.js';
 import { RUN_FILE } from './preprod.js';
 
-// The 27 Nov pass proof service against Midnight Preprod, end to end:
+// The pass proof service against Midnight Preprod, end to end:
 //
 //   npm run preprod:pass -w @proofpath/collector
 //

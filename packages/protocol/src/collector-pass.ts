@@ -3,7 +3,7 @@ import { ByteWriter } from './encoding.js';
 import type { Hex } from './evidence.js';
 import { sign, verify } from './signing.js';
 
-// Collector key binding for a one-time pickup pass (27 Nov).
+// Collector key binding for a one-time pickup pass.
 //
 // The collector's phone makes two things that never leave it: a device-only
 // Ed25519 signing key and a pass secret. It shares only the public key and the

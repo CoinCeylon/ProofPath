@@ -1,0 +1,79 @@
+{
+  "manifest-version": "1",
+  "compiler-version": "0.36.1",
+  "compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "language-version": "0.28.0",
+  "runtime-version": "0.21.0",
+  "compiler": {
+    "type": "directory",
+    "contract-info.json": {
+      "type": "file",
+      "size": 6183,
+      "hash": "e3739f5b10fb5c44cef6890517e7e5ef99d60bb738ae8b4809dee2a6c2b10889"
+    }
+  },
+  "contract": {
+    "type": "directory",
+    "index.d.ts": {
+      "type": "file",
+      "size": 4353,
+      "hash": "ceafaed17415acd8430b29d280b1d29928299537a7d1e325f3d7dc049c1daf34"
+    },
+    "index.js": {
+      "type": "file",
+      "size": 65802,
+      "hash": "02e3a58c487051c40b2eb8fc53d95b0723495bae22cba83d690bcf2914e503c5"
+    },
+    "index.js.map": {
+      "type": "file",
+      "size": 3051,
+      "hash": "a207a1cbd819ec43a31f4402eb014af25a333ffac7fbc58b55b44d880db1204d"
+    }
+  },
+  "zkir": {
+    "type": "directory",
+    "collect.bzkir": {
+      "type": "file",
+      "size": 2908,
+      "hash": "d18f2021ff6c5abc00f9a6a8d1f012af6f7bc437e8ac7713e953a5d18eccceeb"
+    },
+    "collect.zkir": {
+      "type": "file",
+      "size": 10036,
+      "hash": "d9bcbd14ca815427a34e52caf300fd1b053129fd2e7c49c21b2922b831de34b5"
+    },
+    "publishPlan.bzkir": {
+      "type": "file",
+      "size": 1369,
+      "hash": "bd08c24da4c76e2416487320d60d7d2867ab0df1bbffa612d692759390b6ee94"
+    },
+    "publishPlan.zkir": {
+      "type": "file",
+      "size": 4318,
+      "hash": "e16ce86e302bd2264955c7eaebe21619fb8993af9876d247b28669fffd366033"
+    }
+  },
+  "keys": {
+    "type": "directory",
+    "collect.prover": {
+      "type": "file",
+      "size": 22551660,
+      "hash": "f8f5b6e64424a501a545123499cb9ce2a0980da4377183c9df7244eb588b59b8"
+    },
+    "collect.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "1c8d19794b063a090f0da3951227e9f1ca88cde4a8886f4a8172a0b42adaa7f9"
+    },
+    "publishPlan.prover": {
+      "type": "file",
+      "size": 11277929,
+      "hash": "7172b1968741bf3176e8915010b6643cb30c0b417b659186b22e99d94509cd84"
+    },
+    "publishPlan.verifier": {
+      "type": "file",
+      "size": 2121,
+      "hash": "067bc7d5809f9af8f19d14f2eb085a80daf47d40bb946fc140665802c60117ec"
+    }
+  }
+}

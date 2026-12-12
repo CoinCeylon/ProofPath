@@ -10,7 +10,7 @@ import type { PrivateState } from './simulator.js';
 import { ledger, type Ledger } from '../managed/collector/contract/index.js';
 
 // The pass proof service's chain on Midnight Preprod, using the contract
-// deployed on 28 Nov (contracts/compact/preprod-run.json).
+// already deployed (contracts/compact/preprod-run.json).
 //
 // A pickup is proved ahead of time and submitted later:
 //   proveCollect   builds `collect` with the collector's witness, proves it with

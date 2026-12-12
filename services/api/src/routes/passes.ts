@@ -10,7 +10,7 @@ import {
 } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 27 Nov Collector invite, guardian approval, live status & atomic redemption routes:
+// Collector invite, guardian approval, live status & atomic redemption routes:
 //   - POST /api/passes/invites                 (guardian creates single-use collector invite)
 //   - POST /api/passes/invites/:token/claim    (collector redeems invite once with key + commitment)
 //   - POST /api/passes/:passId/approve         (guardian approves binding & bumps planVersion)

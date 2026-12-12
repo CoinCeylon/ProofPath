@@ -385,10 +385,10 @@ async function issueReadyCollectorPass(params: {
 }
 
 // ============================================================================
-// 1. Custody races (29 Nov Hansaka lane — Box 1)
+// 1. Custody races
 // ============================================================================
 
-describe('29 Nov — Custody races (gate pickup vs H3, home-stop collector, rejections & concurrent redemptions)', () => {
+describe('Custody races (gate pickup vs H3, home-stop collector, rejections & concurrent redemptions)', () => {
   it('races gate pickup against H3 boarding concurrently (both directions) without double custody transition or stuck pending H3', async () => {
     const g1 = actorKey('guardian-1');
     const d1 = actorKey('driver-1');
@@ -1034,10 +1034,10 @@ describe('29 Nov — Custody races (gate pickup vs H3, home-stop collector, reje
 });
 
 // ============================================================================
-// 2. Offline & alarm checks (29 Nov Hansaka lane — Box 2)
+// 2. Offline & alarm checks
 // ============================================================================
 
-describe('29 Nov — Offline & alarm checks (unscanned offer, delayed pair, missing parent, skew, duplicate sync, sweep, SMS link & escalation)', () => {
+describe('Offline & alarm checks (unscanned offer, delayed pair, missing parent, skew, duplicate sync, sweep, SMS link & escalation)', () => {
   it('handles unscanned/expired offers without moving custody, accepts delayed offline pairs, flags skew, and deduplicates replay', async () => {
     let now = BASE_TIME;
     const app = buildApp({
@@ -1462,10 +1462,10 @@ describe('29 Nov — Offline & alarm checks (unscanned offer, delayed pair, miss
 });
 
 // ============================================================================
-// 3. Exception coverage & recorded rejected/unresolved events (29 Nov Box 3)
+// 3. Exception coverage & recorded rejected/unresolved events
 // ============================================================================
 
-describe('29 Nov — Exception coverage against expected manifest & recorded rejected / unresolved events', () => {
+describe('Exception coverage against expected manifest & recorded rejected / unresolved events', () => {
   it('checks authorised skips, weak SMS OTP evidence, self_release, and substitute driver_transfer against the expected DayManifest and seals Complete', async () => {
     let now = BASE_TIME;
     const smsLog: { recipient: string; message: string }[] = [];

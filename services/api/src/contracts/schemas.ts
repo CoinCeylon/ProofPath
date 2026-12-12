@@ -42,12 +42,11 @@ export interface EndpointContract<TReq = unknown, TRes = unknown> {
 
 export interface DomainContract {
   domain: ContractDomain;
-  planDay: '25 Nov' | '26 Nov' | '27 Nov' | '28 Nov';
   description: string;
   endpoints: readonly EndpointContract[];
 }
 
-// 1. keys — Device signing key enrolment & replacement (26 Nov)
+// 1. keys — Device signing key enrolment & replacement
 export interface EnrolKeyRequest {
   actorId: string;
   role: Role;
@@ -65,7 +64,7 @@ export interface EnrolKeyResponse {
   enrolledAt: string;
 }
 
-// 2. registry — School operator approvals, day credentials & revocations (26 Nov)
+// 2. registry — School operator approvals, day credentials & revocations
 export interface RegistryEntry {
   keyId: string;
   actorId: string;
@@ -82,7 +81,7 @@ export interface RegistrySnapshotResponse {
   credentials: RegistryEntry[];
 }
 
-// 3. handovers — Live stop handover commit H1 / H4 & exceptions (26 Nov)
+// 3. handovers — Live stop handover commit H1 / H4 & exceptions
 export interface HandoverOffer {
   tripId: string;
   phase: Phase;
@@ -111,7 +110,7 @@ export interface SubmitHandoverResponse {
   idempotentReplay: boolean;
 }
 
-// 4. root-claims — Batched gate root claim intake H2 / H3 (26 Nov)
+// 4. root-claims — Batched gate root claim intake H2 / H3
 export interface SubmitGateClaimRequest {
   tripId: string;
   schoolId: string;
@@ -136,7 +135,7 @@ export interface SubmitGateClaimResponse {
   mismatchCaseId: string | null;
 }
 
-// 5. sync — Offline outbox replay (28 Nov)
+// 5. sync — Offline outbox replay
 export interface SyncQueueRequest {
   deviceKeyHex: string;
   syncedAt: string;
@@ -150,7 +149,7 @@ export interface SyncQueueResponse {
   rejected: { nonce: string; error: string }[];
 }
 
-// 6. plans — Plan reads & signed versioned edits (26–27 Nov)
+// 6. plans — Plan reads & signed versioned edits
 export interface UpdatePlanRequest {
   tripId: string;
   riderIds: string[];
@@ -168,7 +167,7 @@ export interface PlanStateResponse {
   actor: Actor;
 }
 
-// 7. passes — Collector invite, Midnight readiness & atomic redemption (27 Nov)
+// 7. passes — Collector invite, Midnight readiness & atomic redemption
 export interface RedeemPassRequest {
   tripId: string;
   riderIds: string[];
@@ -187,7 +186,7 @@ export interface RedeemPassResponse {
   receiptHash: string;
 }
 
-// 8. alerts — Push subscriptions, tiered alerts & single-use ack (27 Nov)
+// 8. alerts — Push subscriptions, tiered alerts & single-use ack
 export interface AcknowledgeAlertRequest {
   alertId: string;
   ackToken: string;
@@ -199,7 +198,7 @@ export interface AcknowledgeAlertResponse {
   escalationCancelled: boolean;
 }
 
-// 9. cases — Mismatch / sweep cases & append-only reviewer resolution (26–27 Nov)
+// 9. cases — Mismatch / sweep cases & append-only reviewer resolution
 export interface ResolveCaseRequest {
   caseId: string;
   resolutionSummary: string;
@@ -215,7 +214,7 @@ export interface ResolveCaseResponse {
   recordedAt: string;
 }
 
-// 10. route-close — End-of-route sweep check (Invariant I3, 27 Nov)
+// 10. route-close — End-of-route sweep check (Invariant I3)
 export interface CloseRouteRequest {
   tripId: string;
   driverKeyHex: string;
@@ -228,7 +227,7 @@ export interface CloseRouteResponse {
   sweepAlarmTriggered: boolean;
 }
 
-// 11. seals — Daily Cardano seal outcomes & family inclusion paths (28 Nov)
+// 11. seals — Daily Cardano seal outcomes & family inclusion paths
 export interface TripSealResponse {
   tripId: string;
   vanId: string;

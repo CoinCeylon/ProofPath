@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { loadStagingConfig, type PublicStagingStatus } from './config.js';
 
-describe('HTTPS staging, push keys and SMS config (Task C)', () => {
+describe('HTTPS staging, push keys and SMS config', () => {
   it('exposes safe staging status and VAPID public key without leaking secrets', async () => {
     const stagingConfig = loadStagingConfig({
       PUBLIC_ORIGIN: 'https://staging.proofpath.example',

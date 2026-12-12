@@ -1,7 +1,7 @@
 // The live trip-seal validator on Cardano preprod, PINNED in the app itself
 // (never taken from the coordinator). Same values as contracts/deploy/
 // preprod-seal-run.json and CHAIN_DEPLOYMENTS.cardano.tripSeal in
-// services/api/src/contracts/fixtures.ts, which Janitha's tests check
+// services/api/src/contracts/fixtures.ts, which the deploy tests check
 // against the deploy records. If the seal validator is redeployed, update
 // these with it.
 //

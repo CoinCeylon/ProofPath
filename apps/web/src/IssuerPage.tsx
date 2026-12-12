@@ -7,6 +7,7 @@ import { pendingReplacement } from './device/replaceKey.js';
 import { fingerprint } from './device/session.js';
 import { ApprovalsSection } from './issuer/ApprovalsSection.js';
 import { CredentialsSection } from './issuer/CredentialsSection.js';
+import { DEV_CODE_TOOLS } from './handover/DevCodeTools.js';
 import { IssueSection } from './issuer/IssueSection.js';
 import { explain, issuerPublicKeyFor } from './issuer/issuers.js';
 import {
@@ -59,10 +60,20 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
 
   useEffect(() => () => forgetKey(), []);
 
-  function applyKey() {
+  /** Development builds only: signs as one of the made-up issuers in fixtures/keys.json. */
+  async function applyTestIssuer(issuerId: string) {
+    // Checked here too, so a production build never includes the test keys.
+    if (import.meta.env.DEV) {
+      const { default: keys } = await import('@proofpath/fixtures/keys.json');
+      const secret = keys.issuers.find((i) => i.issuerId === issuerId)?.secretKeyHex;
+      if (secret) applyKey(secret);
+    }
+  }
+
+  function applyKey(input = keyInput) {
     setError(null);
     setNotice(null);
-    const clean = keyInput.trim().toLowerCase();
+    const clean = input.trim().toLowerCase();
     setKeyInput('');
     const pub = issuerPublicKeyFor(clean);
     if (!pub) {
@@ -147,9 +158,22 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                     onChange={(e) => setKeyInput(e.target.value)}
                   />
                 </label>
-                <Button size="action" variant="primary" disabled={keyInput.trim().length === 0} onClick={applyKey}>
+                <Button size="action" variant="primary" disabled={keyInput.trim().length === 0} onClick={() => applyKey()}>
                   {t("Use Key")}
                 </Button>
+                {DEV_CODE_TOOLS && (
+                  <div className="trip-actions">
+                    {[
+                      ['operator-1', 'Van Company Test Key'],
+                      ['school-a', 'School A Test Key'],
+                      ['school-b', 'School B Test Key'],
+                    ].map(([id, label]) => (
+                      <Button key={id} size="action" variant="dev" onClick={() => void applyTestIssuer(id!)}>
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

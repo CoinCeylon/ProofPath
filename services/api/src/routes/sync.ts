@@ -8,7 +8,7 @@ import {
 } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 28 Nov Offline Sync, Dependency Replay & Exceptional Handover Routes:
+// Offline Sync, Dependency Replay & Exceptional Handover Routes:
 //   - POST /api/sync                              (offline queue sync: capture-time checks, clock-skew flagging, dependency replay)
 //   - GET  /api/sync/pending                      (role-scoped buffered offline items awaiting exact parent receipts)
 //   - POST /api/handovers/self-release            (driver-signed self_release under guardian-signed permission)

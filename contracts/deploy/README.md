@@ -1,12 +1,6 @@
-# Preprod deployment (credential registry)
+# Preprod deployment and daily seals
 
-Tools that put the Aiken credential registry on Cardano Preprod and seal each van's day with the trip-seal validator. Owner: Janitha. Plan: registry queued 26 Nov, deployed 27 Nov; relayer and seals 28 Nov.
-
-| Step | What | Status |
-|---|---|---|
-| 6a | `preprod-plan.json`: each fixture issuer's applied policy id, the registry address, and the ordered transactions | Done (offline) |
-| 6b | Run script: build and sign those transactions, with a dry run on Lucid's emulator | Done |
-| 6c | Funded run on Preprod | Done 27 Nov: all nine transactions on chain, see `preprod-run.json` |
+Tools that put the Aiken credential registry on Cardano Preprod and seal each van's day with the trip-seal validator.
 
 ## The plan
 
@@ -69,7 +63,7 @@ Then it reads every output at the seal address and checks `preprod-seal-run.json
 
 ## Demo phones on the registry
 
-Keys made on real phones (Device Setup) get their credentials on the coordinator (Issuer Controls), but the trip-seal validator checks every gate batch against the registry on Preprod, which only holds the fixture keys. A batch signed by a phone key that isn't there is left out of the seal. After the demo phones have registered their keys and been given credentials on the staging coordinator:
+Keys made on real phones (**My Phone** in the app) get their credentials on the coordinator (**Issuer** in Developer mode), but the trip-seal validator checks every gate batch against the registry on Preprod, which only holds the fixture keys. A batch signed by a phone key that isn't there is left out of the seal. After the demo phones have registered their keys and been given credentials on the staging coordinator:
 
 ```sh
 npm run deploy:phones              # lists what the coordinator has that Preprod lacks; submits nothing
@@ -77,8 +71,6 @@ npm run deploy:phones -- --yes     # mints those credentials on Preprod, then ch
 ```
 
 It reads the coordinator's registry (`--api <url>`, default `PROOFPATH_API_URL` or `http://localhost:8787`, as `--as <actor>`, default `reviewer-1`) and mints every active driver and gate staff credential Preprod doesn't hold yet, signed by the same fixture issuer keys. A day credential keeps the end time the coordinator gave it (it is skipped if it ends within 15 minutes or more than 23 hours ahead). Expired credentials and issuers the plan doesn't know are skipped. Revocations are not copied: a key revoked on the coordinator but still live on Preprod is printed for review. After minting it reads the registry back and checks each key the way the seal will (a gate phone at its own school, a driver at an approving school), and adds the run to `preprod-phones.json`. Each mint locks about 2 tADA with the token. A phone keeps its key across walkthrough runs, so each phone needs this once.
-
-On 8 Dec the staging coordinator held only the fixture credentials, all already on Preprod: nothing to mint.
 
 # Relayer (trip seals)
 

@@ -16,7 +16,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8787',
+      '/api': process.env.API_URL ?? 'http://127.0.0.1:8787',
       '/chain/koios-preprod': {
         target: 'https://preprod.koios.rest',
         changeOrigin: true,

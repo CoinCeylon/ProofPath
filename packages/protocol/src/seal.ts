@@ -2,7 +2,7 @@ import { fromHex, HASH_LEN, hash, toHex, utf8 } from './bytes.js';
 import type { SealOutcome } from './custody.js';
 import { ByteWriter } from './encoding.js';
 
-// The seal outcome rule from the implementation plan (28 Nov, day manifest):
+// The seal outcome rule (day manifest):
 // missing required proof → Incomplete; otherwise any mismatch → Discrepancy;
 // otherwise Complete. When both faults occur the outcome is Incomplete, and
 // both are kept in the audit record.

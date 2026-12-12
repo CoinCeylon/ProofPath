@@ -5,7 +5,7 @@ import type { BulkScheduleEntry } from '../signed-actions.js';
 import type { PlanChangeKind, TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 27–28 Nov Plan & claim + Case & close + Bulk schedule endpoints:
+// Plan & claim + Case & close + Bulk schedule endpoints:
 //   - POST /api/plans                       (signed, role-authorised plan edit & version bump)
 //   - POST /api/trips/:tripId/plans         (trip-scoped alias for signed plan edit)
 //   - POST /api/trips/:tripId/schedules/bulk (school-signed bulk schedule update across mixed plan versions)
