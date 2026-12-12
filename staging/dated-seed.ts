@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { childRef } from '@proofpath/protocol';
 
-// A fresh dated trip for a walkthrough run or the demo day (docs/walkthrough-29nov.md).
+// A fresh dated trip for a walkthrough run or the demo day (docs/walkthrough.md).
 //
 //   node --import tsx staging/dated-seed.ts                  today, run 1
 //   node --import tsx staging/dated-seed.ts 2026-12-13       that day, run 1

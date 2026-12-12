@@ -1,31 +1,20 @@
 # Midnight contract (Compact)
 
-The one-time collector credential on Midnight Preprod. Owner: Janitha.
+The one-time collector credential, live on Midnight Preprod.
 
 The collector proves: "I know the secret for a credential committed in the authorised-collector set of this trip's current plan version, and the one-time tag derived from my secret, this trip and this plan version has not been used."
 
-| Piece | Plan day |
+| Piece | Where |
 |---|---|
-| Plan and pass commitments, one-time tag circuit, deploy to Preprod | 26 Nov |
-| Confirmation worker, proof preparation, ready pass | 27 Nov |
+| Contract: ledger, `publishPlan`, `collect` and pure helpers | `src/collector.compact` |
+| Simulator tests and the collector-set helper | `src/simulator.ts`, `src/collector-set.ts` |
+| Coordinator API for passes and plans | `src/coordinator.ts` |
+| Collector key binding | `packages/protocol/src/collector-pass.ts` |
+| Pass proof service: confirmation worker, proof preparation, ready pass | `src/pass-service.ts` |
+| Midnight Preprod connection | `src/midnight-chain.ts` |
+| Witness route on the coordinator | `services/api/src/routes/pass-proof.ts` |
 
-### Collector contract (in progress)
-
-| Step | What | Status |
-|---|---|---|
-| M1 | `src/collector.compact`: ledger, `publishPlan`, `collect`, pure helpers | Done, compiles with 0.36.1 |
-| M2 | Simulator tests in TypeScript against the compiled contract, and the collector-set helper | Done (11 tests) |
-| M3 | Full compile with proving keys; coordinator API for passes and plans | Done (4 tests) |
-| M4 | Deploy to Preprod, publish the address in the API fixtures | Done 28 Nov: deployed with a plan and one real pickup (see below); the address is in the API fixtures (`CHAIN_DEPLOYMENTS`, served at `GET /api/contracts`) |
-
-### Pass proof service (27 Nov)
-
-| Step | What | Status |
-|---|---|---|
-| P1 | Collector key binding: `packages/protocol/src/collector-pass.ts` | Done (8 tests) |
-| P2 | Confirmation worker, proof preparation and ready pass: `src/pass-service.ts` on the local chain | Done (6 tests) |
-| P3 | Preprod chain: `src/midnight-chain.ts` | Done 1 Dec: one pass end to end on Preprod (see below) |
-| P4 | Witness route on the coordinator: `services/api/src/routes/pass-proof.ts` | Done (4 tests); the service is passed in as `passProofs` |
+### Pass proof service
 
 **Collector key binding.** The collector's phone makes a device-only Ed25519 key and a pass (`newPass()`), and shares only the public key and the pass commitment. A *binding* ties them to one trip, signed plan version, pickup stop (`gate:<school>` or `home:<family>`) and exact set of children. The collector signs the binding with the device key. The guardian checks the collector, compares `collectorFingerprint(key, commitment)` on both phones (four groups of four hex characters, covering the key and the commitment together), and signs the same binding. The pass id is `collectorBindingDigest(binding)`.
 
@@ -122,7 +111,7 @@ The end-to-end test runs a plan change on the fixture trip: an aunt is named to 
 
 ### Proving keys
 
-`npm run compact:compile` (without `--skip-zk`) takes about 12 seconds and writes proving and verifier keys to `managed/collector/keys`: about 22 MB for `collect` and 11 MB for `publishPlan`, 2 KB per verifier key. The simulator runs the circuits without proving; real proofs come from the proof server in M4.
+`npm run compact:compile` (without `--skip-zk`) takes about 12 seconds and writes proving and verifier keys to `managed/collector/keys`: about 22 MB for `collect` and 11 MB for `publishPlan`, 2 KB per verifier key. The simulator runs the circuits without proving; real proofs come from the proof server.
 
 The tests skip when the contract hasn't been compiled, so the rest of the repo's tests run without the Compact toolchain.
 
@@ -157,7 +146,7 @@ After a reboot, start it again with `docker start proof-server`.
 
 Contract address (Preprod): `a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb`
 
-## Preprod (M4)
+## Preprod
 
 Midnight's own Preprod endpoints were retired in October and November 2026; Preprod is reached through Blockfrost. Versions follow Midnight's support matrix for Preprod (ledger 9): Midnight.js 5.0.1, Wallet SDK 2.0.1, testkit-js 5.0.1, compact-runtime 0.21.0, proof server 9.0.2.
 

@@ -1,51 +1,51 @@
-# Staging on this PC (Cloudflare Tunnel)
+# Hosting ProofPath on a fixed address
 
-The staging origin for the 29 Nov release: the coordinator runs on this PC and serves the app, `/api` and the chain reader (`/chain/koios-preprod`) on one port. A Cloudflare Tunnel gives it a stable HTTPS address on a subdomain, so phones get a secure origin for the service worker, push and the camera. The portfolio on the main domain stays on GitHub Pages.
+Runs the coordinator on one Windows PC and puts it behind a Cloudflare Tunnel. The coordinator serves the app, `/api` and the chain reader (`/chain/koios-preprod`) on one port, and the tunnel gives it a stable `https://` address, which phones need for the camera, the signing key, offline mode and push.
 
-Staging is only up while this PC is on and awake. Set Windows power settings so it doesn't sleep while plugged in.
+To try ProofPath without any of this, use the quick setup in [docs/walkthrough.md](../docs/walkthrough.md).
 
-## Once: the domain on Cloudflare (done 8 Dec)
+> [!WARNING]
+> This is for demos with the made-up test accounts only. The API identifies an account by the id the app sends, and the demo issuer keys are public in `fixtures/keys.json`, so anyone who knows the address can read the demo data and approve devices. Never put real people's data on it.
 
-`janithaillankoon.dev` is a zone on Cloudflare's free plan. Its records were copied from Name.com and checked identical on both nameservers: the four GitHub Pages `A` records and `www` → `janithaillankoon.github.io`, all **DNS only** (grey cloud, so GitHub's HTTPS for the portfolio keeps working), and the Google site verification `TXT` record. The domain becomes active once the nameservers at Name.com are `millie.ns.cloudflare.com` and `peter.ns.cloudflare.com`. Then check the portfolio still loads over HTTPS.
+## Once: the tunnel
 
-## Once: the tunnel (done 8 Dec)
+1. Add a domain to Cloudflare.
+2. In Cloudflare, go to Zero Trust → Networks → Tunnels and create a tunnel. Give it one public hostname (for example `proofpath.example.com`) that points to `http://127.0.0.1:8787`.
+3. Save its run token outside the repo, for example in `%USERPROFILE%\.cloudflared\proofpath.token`, readable only by your Windows user. If it leaks, rotate it in the dashboard.
+4. Install `cloudflared` (2025.4.0 or later, for `--token-file`): `winget install --id Cloudflare.cloudflared`.
 
-The tunnel `proofpath-staging` is managed from Cloudflare (Zero Trust → Networks → Tunnels), not from a local config file. Its one route sends `proofpath.janithaillankoon.dev` to `http://127.0.0.1:8787` and refuses every other hostname with 404. The proxied `proofpath` CNAME points at the tunnel. Its run token is in `%USERPROFILE%\.cloudflared\proofpath-staging.token`, readable only by this Windows user; keep it out of the repo. If it leaks, rotate it in the dashboard.
-
-Install `cloudflared` once (2025.4.0 or later, for `--token-file`):
-
-```powershell
-winget install --id Cloudflare.cloudflared
-```
-
-Then run the tunnel in a terminal and leave it open while staging is up:
+Then run the tunnel in its own terminal and leave it open:
 
 ```powershell
-cloudflared tunnel run --token-file $env:USERPROFILE\.cloudflared\proofpath-staging.token
+cloudflared tunnel run --token-file $env:USERPROFILE\.cloudflared\proofpath.token
 ```
-
-To start it with the PC instead, install it as a Windows service from an administrator PowerShell with `cloudflared service install <token>`; the service stores the token itself.
 
 ## Once: `.env`
 
-| Setting | For staging |
-|---|---|
-| `PUBLIC_ORIGIN` | `https://proofpath.janithaillankoon.dev` |
-| `HOST` | `127.0.0.1`: only the tunnel reaches the coordinator, which speaks plain HTTP |
-| `STORE_SECRET` | a random 32-byte hex secret |
-| `PASS_PROOF_CHAIN` | `live` for real Midnight pass proofs (needs the proof server in Docker and a funded wallet, see `contracts/compact/README.md`); leave it unset for the labelled local adapter |
-| `VAPID_*`, `SMS_*` | real push and SMS; the Phone Checks page lists what's still missing |
+Copy `.env.example` to `.env` and fill in:
 
-## Each time: start staging
+| Setting | Value |
+|---|---|
+| `PUBLIC_ORIGIN` | The tunnel's `https://` address |
+| `HOST` | `127.0.0.1`: only the tunnel reaches the coordinator, which speaks plain HTTP |
+| `STORE_SECRET` | A random 32-byte hex secret. It encrypts the trip store |
+| `PASS_PROOF_CHAIN` | `live` for real Midnight proofs (needs the proof server in Docker and a funded wallet, see `contracts/compact/README.md`). Leave it out to use the compiled contract in memory |
+| `VAPID_*`, `SMS_*` | Real push and SMS. The **Checks** tab in Developer mode lists what's still missing |
+
+## Each time: start it
+
+Make a fresh trip with `node --import tsx staging/dated-seed.ts` and put the two lines it prints in `.env`. Then:
 
 ```powershell
 .\staging\start.ps1
 ```
 
-It refuses uncommitted changes (staging runs a named revision), checks `.env` without printing values, starts the proof server if `PASS_PROOF_CHAIN=live`, runs the tests, builds the app, starts the coordinator in the background and waits for `/api/health` locally and at `PUBLIC_ORIGIN`. The log is `staging/coordinator.log`. With `PASS_PROOF_CHAIN=live` the wallet syncs for about an hour before pass proofs answer.
+It refuses uncommitted changes, checks `.env` without printing any values, starts the proof server if `PASS_PROOF_CHAIN=live`, runs the tests, builds the app, starts the coordinator in the background, and waits until it answers locally and at `PUBLIC_ORIGIN`. The log is `staging/coordinator.log`. With real Midnight proofs, the wallet syncs for about an hour before collector passes work; everything else works straight away.
+
+To stop it:
 
 ```powershell
 .\staging\start.ps1 -Stop
 ```
 
-stops the coordinator it started.
+The site is only up while the PC is on and awake. Accounts and handovers are kept in the store file, so they survive a restart with the same `.env`.
