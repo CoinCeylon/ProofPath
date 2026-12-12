@@ -95,7 +95,13 @@ function actorHeaders(actor: Actor): Record<string, string> {
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    // The browser's own text ("Failed to fetch") means nothing to a driver or parent.
+    throw new Error('No connection. Check your internet and try again.');
+  }
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {

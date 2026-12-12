@@ -82,7 +82,7 @@ export async function request<T>(url: string, init: RequestInit): Promise<T> {
   try {
     res = await fetch(url, init);
   } catch {
-    throw new CoordinatorError('offline', 0, 'Could not reach the coordinator.');
+    throw new CoordinatorError('offline', 0, 'No connection. Check your internet and try again.');
   }
   if (!res.ok) {
     let code = `http_${res.status}`;
