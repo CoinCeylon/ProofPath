@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { useAppMode } from '../ui/mode.js';
 import { Button } from '../ui/primitives.js';
@@ -8,6 +9,7 @@ import { Button } from '../ui/primitives.js';
 export const DEV_CODE_TOOLS = import.meta.env.DEV;
 
 export function DevCopyCode({ text }: { text: string }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [copied, setCopied] = useState(false);
   if (!DEV_CODE_TOOLS || !isDev) return null;
@@ -23,13 +25,14 @@ export function DevCopyCode({ text }: { text: string }) {
             .catch(() => setCopied(false))
         }
       >
-        {copied ? 'Code Copied' : 'Copy Code'}
+        {copied ? t('Code Copied') : t('Copy Code')}
       </Button>
     </div>
   );
 }
 
 export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [value, setValue] = useState('');
   if (!DEV_CODE_TOOLS || !isDev) return null;
@@ -51,7 +54,7 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
           if (onCode(value.trim())) setValue('');
         }}
       >
-        Paste Code
+        {t("Paste Code")}
       </Button>
     </div>
   );

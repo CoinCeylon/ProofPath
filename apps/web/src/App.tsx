@@ -1,3 +1,4 @@
+import { LanguageSwitch, useText } from './ui/language.js';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   PHASES,
@@ -96,6 +97,7 @@ type RosterState =
   | { status: 'error'; message: string };
 
 export function App() {
+  const t = useText();
   const [online, setOnline] = useState<boolean>(() => navigator.onLine);
   const [route, setRoute] = useState<RouteKey>(() => parseRoute(window.location.hash));
   const [ackLink] = useState<boolean>(() => isAckPath());
@@ -233,8 +235,8 @@ export function App() {
       if (showDevAccounts) return null;
       return (
         <section className="card">
-          <h2>{stayOn === 'enrol' ? 'Device Setup' : 'Role View'}</h2>
-          <p className="muted">Choose an account from the session bar to continue.</p>
+          <h2>{stayOn === 'enrol' ? t('Device Setup') : t('Role View')}</h2>
+          <p className="muted">{t("Choose an account from the session bar to continue.")}</p>
         </section>
       );
     }
@@ -305,8 +307,8 @@ export function App() {
           status: 'empty',
           reason:
             currentActor.role === 'collector'
-              ? 'You have no pickup pass yet.'
-              : 'No trips today.',
+              ? t('You have no pickup pass yet.')
+              : t('No trips today.'),
         });
         return;
       }
@@ -315,7 +317,7 @@ export function App() {
       if (roster.riders.length === 0) {
         setRosterState({
           status: 'empty',
-          reason: 'No children on this trip for you.',
+          reason: t('No children on this trip for you.'),
         });
         return;
       }
@@ -346,7 +348,7 @@ export function App() {
     <ModeProvider value={{ mode: devMode ? 'dev' : mode, isDev: devMode }}>
       <div className={`app-shell ${devMode ? 'app-shell-dev' : ''}`.trim()}>
         <header className="top-bar">
-          <button type="button" className="brand" onClick={backToStart} aria-label="ProofPath. Back To Start" title="Back To Start">
+          <button type="button" className="brand" onClick={backToStart} aria-label={t("ProofPath. Back To Start")} title={t("Back To Start")}>
             <img className="brand-mark" src="/favicon.svg" alt="" width={32} height={32} />
             <span className="brand-name">ProofPath</span>
             <span className="version-chip">V{APP_VERSION}</span>
@@ -355,10 +357,11 @@ export function App() {
             {devMode ? (
               <span className="mode-pill">Developer</span>
             ) : mode === 'user' ? (
-              <span className="mode-pill">Families</span>
+              <span className="mode-pill">{t("Families")}</span>
             ) : null}
-            <DetailHelp label="About ProofPath">
-              <p>ProofPath keeps a safe record each time your child is handed between home, the van and school, so everyone knows who has them.</p>
+            <LanguageSwitch />
+            <DetailHelp label={t("About ProofPath")}>
+              <p>{t("ProofPath keeps a safe record each time your child is handed between home, the van and school, so everyone knows who has them.")}</p>
               <p className="muted">Version {APP_VERSION}</p>
             </DetailHelp>
           </div>
@@ -366,46 +369,46 @@ export function App() {
 
         {!online && (
           <div className="banner banner-offline" role="status">
-            <span>No Connection. Handovers Are Saved And Will Send Later.</span>
+            <span>{t("No Connection. Handovers Are Saved And Will Send Later.")}</span>
           </div>
         )}
         {health.status === 'error' && (
           <div className="banner banner-error" role="alert">
-            <span>Can&apos;t Connect Right Now.</span>
+            <span>{t("Can't Connect Right Now.")}</span>
             <Button size="compact" variant="secondary" onClick={() => void loadBootstrap()}>
-              Retry
+              {t("Retry")}
             </Button>
           </div>
         )}
         {mismatch && (
           <div className="banner banner-error" role="alert">
-            <span>A New Version Is Ready. Reload This Page.</span>
+            <span>{t("A New Version Is Ready. Reload This Page.")}</span>
           </div>
         )}
 
         {/* Navigation: completely separate tab sets for End User vs Developer */}
         {!ackLink && devMode && (
           <>
-            <nav className="role-nav" aria-label="Developer navigation">
-              {navButton('checks', 'Checks', 'checks')}
+            <nav className="role-nav" aria-label={t("Developer navigation")}>
+              {navButton('checks', t('Checks'), 'checks')}
               {navButton('issuer', 'Issuer', 'issuer')}
               {navButton('walkthrough', 'Log', 'records')}
-              {navButton('enrol', 'Device', 'device')}
+              {navButton('enrol', t('Device'), 'device')}
               {HandoverTest && navButton('handover', 'QR Test', 'handover')}
             </nav>
 
-            <div className="health-grid" aria-label="Developer Session">
+            <div className="health-grid" aria-label={t("Developer Session")}>
               <div className={`health-tile ${health.status === 'ok' ? 'health-ok' : health.status === 'loading' ? 'health-info' : 'health-bad'}`}>
                 <span className="eyebrow">Server</span>
-                <strong>{health.status === 'ok' ? 'Online' : health.status === 'loading' ? 'Connecting' : 'Offline'}</strong>
+                <strong>{health.status === 'ok' ? 'Online' : health.status === 'loading' ? t('Connecting') : 'Offline'}</strong>
               </div>
               <div className={`health-tile ${mismatch ? 'health-bad' : 'health-info'}`}>
                 <span className="eyebrow">Protocol</span>
                 <strong>{health.status === 'ok' ? `V${health.protocolVersion}` : '—'}</strong>
               </div>
               <div className={`health-tile ${currentActor ? 'health-ok' : 'health-warn'}`}>
-                <span className="eyebrow">Account</span>
-                <strong>{currentActor ? currentActor.displayName : 'None'}</strong>
+                <span className="eyebrow">{t("Account")}</span>
+                <strong>{currentActor ? currentActor.displayName : t('None')}</strong>
               </div>
             </div>
 
@@ -419,7 +422,7 @@ export function App() {
                     navigate(currentActor.role);
                   }}
                 >
-                  Role View
+                  {t("Role View")}
                 </Button>
               )}
               <Button
@@ -428,7 +431,7 @@ export function App() {
                 aria-expanded={showDevAccounts}
                 onClick={() => setShowDevAccounts((v) => !v)}
               >
-                {showDevAccounts ? 'Close Accounts' : 'Switch Account'}
+                {showDevAccounts ? t('Close Accounts') : t('Switch Account')}
               </Button>
             </div>
 
@@ -443,10 +446,10 @@ export function App() {
         )}
 
         {!ackLink && !devMode && currentActor && (
-          <nav className="role-nav" aria-label="Main navigation">
-            {navButton(currentActor.role, 'Home', 'home')}
-            {navButton('records', 'History', 'records')}
-            {navButton('enrol', 'My Phone', 'device')}
+          <nav className="role-nav" aria-label={t("Main navigation")}>
+            {navButton(currentActor.role, t('Home'), 'home')}
+            {navButton('records', t('History'), 'records')}
+            {navButton('enrol', t('My Phone'), 'device')}
           </nav>
         )}
 
@@ -456,20 +459,20 @@ export function App() {
             <span className="session-role"><AppIcon name={currentActor.role} size={20} /></span>
             <div className="session-who">
               <span className="session-name">{currentActor.displayName}</span>
-              <span className="muted">{ROLE_LABELS[currentActor.role]}</span>
+              <span className="muted">{t(ROLE_LABELS[currentActor.role])}</span>
             </div>
             <div className="session-actions">
               <button
                 type="button"
                 className={`key-btn ${signer ? 'unlocked' : 'locked'}`}
-                aria-label={signer ? 'Unlocked. Tap To Lock' : 'Locked. Tap To Enter Your PIN'}
-                title={signer ? 'Unlocked · Tap To Lock' : 'Locked · Tap To Enter Your PIN'}
+                aria-label={signer ? t('Unlocked. Tap To Lock') : t('Locked. Tap To Enter Your PIN')}
+                title={signer ? t('Unlocked · Tap To Lock') : t('Locked · Tap To Enter Your PIN')}
                 onClick={() => (signer ? lockActiveSigner() : navigate('enrol'))}
               >
                 <AppIcon name={signer ? 'unlock' : 'lock'} size={18} />
               </button>
               <button type="button" className="session-switch-btn" onClick={signOut}>
-                Switch
+                {t("Switch")}
               </button>
             </div>
           </div>
@@ -491,7 +494,7 @@ export function App() {
             <PhoneChecks />
           ) : route === 'handover' ? (
             HandoverTest ? (
-              <Suspense fallback={<section className="card">Loading test page…</section>}>
+              <Suspense fallback={<section className="card">{t("Loading test page…")}</section>}>
                 <HandoverTest />
               </Suspense>
             ) : (
@@ -532,8 +535,8 @@ export function App() {
             signInFlow()
           ) : currentActor.role !== route ? (
             <section className="card">
-              <h2>{ROLE_LABELS[route]}</h2>
-              <p className="muted">Choose a {ROLE_LABELS[route]} account:</p>
+              <h2>{t(ROLE_LABELS[route])}</h2>
+              <p className="muted">{t`Choose a ${t(ROLE_LABELS[route])} account:`}</p>
               <div className="actor-grid">
                 {actorsState.status === 'ready' &&
                   actorsState.actors
@@ -565,7 +568,7 @@ export function App() {
           <footer className="app-footer">
             {devMode ? (
               <Button size="full" variant="dev" onClick={exitDeveloperMode}>
-                Exit Developer Mode
+                {t("Exit Developer Mode")}
               </Button>
             ) : (
               <div className={currentActor ? 'btn-grid-2' : ''}>
@@ -575,7 +578,7 @@ export function App() {
                 </Button>
                 {currentActor && (
                   <Button size="full" variant="ghost" onClick={backToStart}>
-                    Back To Start
+                    {t("Back To Start")}
                   </Button>
                 )}
               </div>
@@ -588,19 +591,20 @@ export function App() {
 }
 
 function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
+  const t = useText();
   return (
     <section className="workspace-picker" aria-labelledby="workspace-heading">
       <div>
-        <span className="eyebrow">Welcome</span>
-        <h2 id="workspace-heading">Choose Your Workspace</h2>
+        <span className="eyebrow">{t("Welcome")}</span>
+        <h2 id="workspace-heading">{t("Choose Your Workspace")}</h2>
       </div>
       <div className="mode-grid">
         <button type="button" className="mode-tile mode-tile-user" onClick={() => onPick('user')}>
           <img className="workspace-art" src="/school-run.svg" alt="" />
           <span className="tile-bottom">
             <span className="tile-text">
-              <span className="tile-v">Families &amp; Staff</span>
-              <span className="tile-description">Track And Confirm Every Handover</span>
+              <span className="tile-v">{t("Families & Staff")}</span>
+              <span className="tile-description">{t("Track And Confirm Every Handover")}</span>
             </span>
             <AppIcon name="arrow" className="tile-arrow" size={28} />
           </span>
@@ -610,7 +614,7 @@ function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
           <span className="tile-bottom">
             <span className="tile-text">
               <span className="tile-v">Developer</span>
-              <span className="tile-description">Test Devices And Inspect Records</span>
+              <span className="tile-description">{t("Test Devices And Inspect Records")}</span>
             </span>
             <AppIcon name="arrow" className="tile-arrow" size={28} />
           </span>
@@ -621,20 +625,21 @@ function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
 }
 
 function RolePicker({ onPick, onBack }: { onPick: (role: Role) => void; onBack: () => void }) {
+  const t = useText();
   return (
     <section className="check-list">
       <div className="section-head">
-        <IconButton icon="back" label="Back" onClick={onBack} />
-        <span className="eyebrow">Families &amp; Staff</span>
+        <IconButton icon="back" label={t("Back")} onClick={onBack} />
+        <span className="eyebrow">{t("Families & Staff")}</span>
       </div>
-      <h2>Choose Your Role</h2>
+      <h2>{t("Choose Your Role")}</h2>
       <div className="tile-grid">
         {USER_ROLES.map(({ role, label, subtitle }) => (
           <button key={role} type="button" className="role-tile" onClick={() => onPick(role)}>
             <span className="role-tile-icon"><AppIcon name={role} size={26} /></span>
             <span className="role-tile-text">
-              <span className="role-tile-title">{label}</span>
-              <span className="role-tile-sub">{subtitle}</span>
+              <span className="role-tile-title">{t(label)}</span>
+              <span className="role-tile-sub">{t(subtitle)}</span>
             </span>
             <AppIcon name="arrow" size={20} />
           </button>
@@ -653,32 +658,33 @@ interface AccountPickerProps {
 }
 
 function AccountPicker({ role, state, onSignIn, onBack, onRetry }: AccountPickerProps) {
+  const t = useText();
   const label = USER_ROLES.find((r) => r.role === role)?.label ?? ROLE_LABELS[role];
   const accounts = state.status === 'ready' ? state.actors.filter((a) => a.role === role) : [];
   return (
     <section className="check-list">
       <div className="section-head">
-        <IconButton icon="back" label="Back" onClick={onBack} />
-        <span className="eyebrow">Choose Account</span>
+        <IconButton icon="back" label={t("Back")} onClick={onBack} />
+        <span className="eyebrow">{t("Choose Account")}</span>
       </div>
       <div className="session-id">
         <span className="role-tile-icon"><AppIcon name={role} size={26} /></span>
-        <h2>{label}</h2>
+        <h2>{t(label)}</h2>
       </div>
 
-      {state.status === 'loading' && <p className="state-box">Loading accounts…</p>}
+      {state.status === 'loading' && <p className="state-box">{t("Loading accounts…")}</p>}
 
       {state.status === 'error' && (
         <div className="state-box state-error check-list">
-          <p>Could not load accounts: {state.message}</p>
+          <p>{t("Could not load accounts:")} {t(state.message)}</p>
           <Button size="action" variant="secondary" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       )}
 
       {state.status === 'ready' && accounts.length === 0 && (
-        <p className="state-box">No accounts available for this role.</p>
+        <p className="state-box">{t("No accounts available for this role.")}</p>
       )}
 
       {state.status === 'ready' && accounts.length > 0 && (
@@ -697,16 +703,17 @@ function AccountChoice({ actor, onSignIn, developer = false }: {
   onSignIn: (actor: Actor) => void;
   developer?: boolean;
 }) {
+  const t = useText();
   return (
     <div className="account-choice">
       <button type="button" className="actor-btn" onClick={() => onSignIn(actor)}>
         <strong>{actor.displayName}</strong><AppIcon name="arrow" size={17} />
       </button>
       {(developer || actor.schoolId || actor.vanId) && (
-        <DetailHelp label={`Account Details for ${actor.displayName}`}>
-          {developer && <p>Account · {actor.id}</p>}
-          {actor.schoolId && <p>School · {actor.schoolId}</p>}
-          {actor.vanId && <p>Van · {actor.vanId}</p>}
+        <DetailHelp label={t`Account Details for ${actor.displayName}`}>
+          {developer && <p>{t("Account ·")} {actor.id}</p>}
+          {actor.schoolId && <p>{t("School ·")} {actor.schoolId}</p>}
+          {actor.vanId && <p>{t("Van ·")} {actor.vanId}</p>}
         </DetailHelp>
       )}
     </div>
@@ -720,23 +727,24 @@ interface SignInCardProps {
 }
 
 function SignInCard({ state, onSignIn, onRetry }: SignInCardProps) {
+  const t = useText();
   return (
     <section className="card">
-      <h2>Demo Accounts</h2>
+      <h2>{t("Demo Accounts")}</h2>
 
-      {state.status === 'loading' && <p className="state-box">Loading demo accounts…</p>}
+      {state.status === 'loading' && <p className="state-box">{t("Loading demo accounts…")}</p>}
 
       {state.status === 'error' && (
         <div className="state-box state-error check-list">
-          <p>Could not load accounts: {state.message}</p>
+          <p>{t("Could not load accounts:")} {t(state.message)}</p>
           <Button size="action" variant="secondary" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       )}
 
       {state.status === 'ready' && state.actors.length === 0 && (
-        <p className="state-box">No demo accounts returned by the coordinator.</p>
+        <p className="state-box">{t("No demo accounts returned by the coordinator.")}</p>
       )}
 
       {state.status === 'ready' &&
@@ -745,7 +753,7 @@ function SignInCard({ state, onSignIn, onRetry }: SignInCardProps) {
           if (actors.length === 0) return null;
           return (
             <div key={role} className="sign-in-group">
-              <h3>{ROLE_LABELS[role]}</h3>
+              <h3>{t(ROLE_LABELS[role])}</h3>
               <div className="actor-grid">
                 {actors.map((actor) => (
                   <AccountChoice key={actor.id} actor={actor} onSignIn={onSignIn} developer />
@@ -766,11 +774,12 @@ interface RoleRosterViewProps {
 }
 
 function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewProps) {
+  const t = useText();
   if (state.status === 'idle' || state.status === 'loading') {
     return (
       <section className="card">
-        <h2>{ROLE_LABELS[role]}</h2>
-        <p className="state-box">Loading trip and roster…</p>
+        <h2>{t(ROLE_LABELS[role])}</h2>
+        <p className="state-box">{t("Loading trip and roster…")}</p>
       </section>
     );
   }
@@ -778,11 +787,11 @@ function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewPr
   if (state.status === 'error') {
     return (
       <section className="card">
-        <h2>{ROLE_LABELS[role]}</h2>
+        <h2>{t(ROLE_LABELS[role])}</h2>
         <div className="state-box state-error check-list">
-          <p>Failed to load roster: {state.message}</p>
+          <p>{t("Failed to load roster:")} {t(state.message)}</p>
           <Button size="action" variant="secondary" onClick={onRetry}>
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       </section>
@@ -792,10 +801,10 @@ function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewPr
   if (state.status === 'empty') {
     return (
       <section className="card">
-        <h2>{ROLE_LABELS[role]}</h2>
+        <h2>{t(ROLE_LABELS[role])}</h2>
         <div className="state-box check-list">
-          <p>{state.reason}</p>
-          <IconButton icon="refresh" label="Refresh" onClick={onRetry} />
+          <p>{t(state.reason)}</p>
+          <IconButton icon="refresh" label={t("Refresh")} onClick={onRetry} />
         </div>
       </section>
     );
@@ -814,7 +823,7 @@ function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewPr
         <div className="trip-actions">
           {trips.length > 1 && (
             <select
-              aria-label="Select trip"
+              aria-label={t("Select trip")}
               value={roster.trip.id}
               onChange={(e) => onSelectTrip(e.target.value)}
             >
@@ -825,7 +834,7 @@ function RoleRosterView({ role, state, onSelectTrip, onRetry }: RoleRosterViewPr
               ))}
             </select>
           )}
-          <IconButton icon="refresh" label="Refresh" onClick={onRetry} />
+          <IconButton icon="refresh" label={t("Refresh")} onClick={onRetry} />
         </div>
       </div>
 

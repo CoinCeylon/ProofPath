@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from './api.js';
 import { createDeviceKey, deviceKeyStatus, WrongPinError } from './device/deviceKey.js';
@@ -29,6 +30,7 @@ function message(e: unknown): string {
 }
 
 export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
+  const t = useText();
   const signer = useActiveSigner();
   const [keyState, setKeyState] = useState<KeyState>({ status: 'loading' });
   const [pendingKey, setPendingKey] = useState<string | null>(null);
@@ -78,33 +80,33 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
           <AppIcon name="device" size={26} />
           <div className="trip-title-block">
             <div className="inline-heading">
-              <h2>My Phone</h2>
-              <DetailHelp label="About My Phone">Your PIN unlocks this phone so it can confirm handovers. The PIN never leaves this phone.</DetailHelp>
+              <h2>{t("My Phone")}</h2>
+              <DetailHelp label={t("About My Phone")}>{t("Your PIN unlocks this phone so it can confirm handovers. The PIN never leaves this phone.")}</DetailHelp>
             </div>
           </div>
         </div>
         {keyState.status === 'ready' && (
           <StatusBadge tone={isUnlocked ? 'pass' : 'idle'}>
-            {isUnlocked ? 'Unlocked' : 'Locked'}
+            {isUnlocked ? t('Unlocked') : t('Locked')}
           </StatusBadge>
         )}
       </div>
 
       {busy && <p className="state-box">{busy}…</p>}
-      {notice && <p className="state-box">{notice}</p>}
-      {error && <p className="state-box state-error">{error}</p>}
+      {notice && <p className="state-box">{t(notice)}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
 
       <div className="check-list">
-        {keyState.status === 'loading' && <p className="state-box">Checking this phone…</p>}
+        {keyState.status === 'loading' && <p className="state-box">{t("Checking this phone…")}</p>}
         {keyState.status === 'error' && (
-          <p className="state-box state-error">Key storage unavailable: {keyState.message}</p>
+          <p className="state-box state-error">{t("Key storage unavailable:")} {keyState.message}</p>
         )}
 
         {keyState.status === 'none' && (
           <CreateKeyStep
             disabled={busy !== null}
             onCreate={(pin) =>
-              void run('Setting up', async () => {
+              void run(t('Setting up'), async () => {
                 const created = await createDeviceKey(pin);
                 await resetPinGuard();
                 setActiveSigner(created);
@@ -123,14 +125,14 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               disabled={busy !== null}
               lockedUntil={lockedUntil}
               onUnlock={(pin) =>
-                void run('Unlocking', async () => {
+                void run(t('Unlocking'), async () => {
                   setActiveSigner(await guardedUnlock(pin));
                   return 'Unlocked.';
                 })
               }
               onLock={() => {
                 lockActiveSigner();
-                setNotice('Locked.');
+                setNotice(t('Locked.'));
               }}
             />
             <RegisterStep
@@ -141,8 +143,8 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               refreshToken={refreshToken}
               onOpenIssuer={onOpenIssuer}
               onRegister={(label) =>
-                void run('Linking', async () => {
-                  if (!actor) throw new Error('Sign in first.');
+                void run(t('Linking'), async () => {
+                  if (!actor) throw new Error(t('Sign in first.'));
                   const r = await enrolDeviceKey(actor, keyState.publicKey, label);
                   return 'This phone is linked to your account.';
                 })
@@ -152,7 +154,7 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               disabled={busy !== null}
               lockedUntil={lockedUntil}
               onChange={(current, next) =>
-                void run('Changing PIN', async () => {
+                void run(t('Changing PIN'), async () => {
                   await guardedChangePin(current, next);
                   return 'PIN updated.';
                 })
@@ -164,14 +166,14 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
               pendingKey={pendingKey}
               disabled={busy !== null}
               onStart={(pin) =>
-                void run('Starting over', async () => {
+                void run(t('Starting over'), async () => {
                   const pub = await startReplacement(pin);
                   return 'New PIN set. Finish below when it is approved.';
                 })
               }
               onFinish={() =>
-                void run('Switching', async () => {
-                  if (!actor) throw new Error('Sign in first.');
+                void run(t('Switching'), async () => {
+                  if (!actor) throw new Error(t('Sign in first.'));
                   const oldKey = keyState.publicKey;
                   const wasEnrolled = enrolmentFor(oldKey);
                   const label = wasEnrolled?.deviceLabel ?? '';
@@ -183,7 +185,7 @@ export function EnrolPage({ actor, onOpenIssuer }: EnrolPageProps) {
                 })
               }
               onCancel={() =>
-                void run('Cancelling', async () => {
+                void run(t('Cancelling'), async () => {
                   await cancelReplacement();
                   return 'Cancelled.';
                 })

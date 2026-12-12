@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import {
   checkOfferWindow,
@@ -58,6 +59,7 @@ export function GateGiverPanel({
   onDone: (result: GateClaimResult) => void;
   onHold?: (on: boolean) => void;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const roster = riders.map((r) => r.ref);
   const nameOf = (ref: Hex) => riders.find((r) => r.ref === ref)?.name ?? `${ref.slice(0, 8)}…`;
@@ -97,7 +99,7 @@ export function GateGiverPanel({
       if (isGateListCode(text)) {
         const list = decodeGateList(text);
         if (list.kind !== 'receiver') {
-          setNote('That is the wrong code. Scan the code on their phone.');
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         nextList = list.observed;
@@ -105,32 +107,32 @@ export function GateGiverPanel({
       } else {
         const qr = decodeHandoverQr(text);
         if (qr.kind !== 'gate-offer') {
-          setNote('That is the wrong code. Scan the code on their phone.');
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         const o = qr.offer;
         if (o.scope.tripId !== tripId || o.scope.schoolId !== schoolId || o.scope.phase !== phase) {
-          setNote('That code is for a different school or time of day.');
+          setNote(t('That code is for a different school or time of day.'));
           return false;
         }
         if (o.scope.planVersion !== planVersion) {
-          setNote('That code is for a different group of children. Scan it in the other group.');
+          setNote(t('That code is for a different group of children. Scan it in the other group.'));
           return false;
         }
         if (o.giverRole !== gateRoles(phase).giverRole || o.receiverKey === signer.publicKey) {
-          setNote('That code is meant for a different phone.');
+          setNote(t('That code is meant for a different phone.'));
           return false;
         }
         if (o.rosterSize !== roster.length) {
-          setNote('The two phones have different lists of children. Refresh both phones.');
+          setNote(t('The two phones have different lists of children. Refresh both phones.'));
           return false;
         }
         const windowError = checkOfferWindow(o, Date.now());
         if (windowError) {
           setNote(
             windowError === 'offer_expired'
-              ? 'That code ran out of time. Ask them to show a new one.'
-              : 'That code is not valid right now. Check both phones show the right time.',
+              ? t('That code ran out of time. Ask them to show a new one.')
+              : t('That code is not valid right now. Check both phones show the right time.'),
           );
           return false;
         }
@@ -144,21 +146,21 @@ export function GateGiverPanel({
     if (nextOffer && nextList) {
       if (!listMatchesSigned(roster, nextList, nextOffer.offer)) {
         setReceiverObserved(null);
-        setNote('That list does not match. Scan their second code again.');
+        setNote(t('That list does not match. Scan their second code again.'));
         return false;
       }
       setNote(null);
       setScanning(false);
       return true;
     }
-    setNote(nextOffer ? 'Got the first code. Now scan the second one.' : 'Got the second code. Now scan the first one.');
+    setNote(nextOffer ? t('Got the first code. Now scan the second one.') : t('Got the second code. Now scan the first one.'));
     return false;
   }
 
   async function confirm() {
     if (!offer || !receiverObserved) return;
     if (checkOfferWindow(offer.offer, Date.now())) {
-      setStatus({ kind: 'error', message: 'The code ran out of time. Ask them to show a new one.' });
+      setStatus({ kind: 'error', message: t('The code ran out of time. Ask them to show a new one.') });
       return;
     }
     const observed = roster.filter((r) => ticked.has(r));
@@ -166,7 +168,7 @@ export function GateGiverPanel({
     for (const ref of observed) {
       const parent = parentFor(ref);
       if (!parent) {
-        setStatus({ kind: 'error', message: `${nameOf(ref)} is not with you, so you cannot hand them over.` });
+        setStatus({ kind: 'error', message: t`${nameOf(ref)} is not with you, so you cannot hand them over.` });
         return;
       }
       parents.push({ childRef: ref, parentReceipt: parent });
@@ -186,7 +188,7 @@ export function GateGiverPanel({
     if (!verdict.ok) {
       setStatus({
         kind: 'error',
-        message: 'Something did not match, so nothing was handed over. Ask them to show a new code.',
+        message: t('Something did not match, so nothing was handed over. Ask them to show a new code.'),
       });
       return;
     }
@@ -213,31 +215,31 @@ export function GateGiverPanel({
         <strong>{title}</strong>
         {isOpen && !signed && (
           <Button size="compact" variant="secondary" onClick={finish}>
-            Close
+            {t("Close")}
           </Button>
         )}
       </div>
 
-      {isOpen && <HandoverStepBar step1="Scan Their Codes" step2="Confirm & Show Back" current={stepState} />}
+      {isOpen && <HandoverStepBar step1={t("Scan Their Codes")} step2={t("Confirm & Show Back")} current={stepState} />}
 
       {!ready && !scanning && (
         <Button size="full" variant="primary" onClick={startOver}>
           <AppIcon name="camera" size={18} />
-          Scan Their Codes
+          {t("Scan Their Codes")}
         </Button>
       )}
       {scanning && (
-        <QrScanner prompt="Scan Their First Code, Then The Second" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt={t("Scan Their First Code, Then The Second")} onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {!ready && <DevPasteCode onCode={onScan} />}
-      {note && <p className="state-box">{note}</p>}
+      {note && <p className="state-box">{t(note)}</p>}
 
       {ready && !signed && (
         <>
           <div className="handover-who">
-            <span className="handover-who-label">Other Phone Ticked</span>
+            <span className="handover-who-label">{t("Other Phone Ticked")}</span>
             <span className="handover-who-names">
-              {offer.offer.observedCount} Of {offer.offer.rosterSize} Children
+              {offer.offer.observedCount} {t("Of")} {offer.offer.rosterSize} {t("Children")}
             </span>
           </div>
 
@@ -250,22 +252,22 @@ export function GateGiverPanel({
 
           <CountdownStrip secondsLeft={secondsLeft} totalSeconds={30} />
 
-          <RiderTicks title="Children I Am Handing Over" riders={riders} ticked={ticked} onChange={setTicked} />
+          <RiderTicks title={t("Children I Am Handing Over")} riders={riders} ticked={ticked} onChange={setTicked} />
 
           {(onlyTheirs.length > 0 || onlyMine.length > 0) && (
             <p className="state-box state-error">
-              The lists differ. {onlyMine.length > 0 && `Only you ticked: ${onlyMine.join(', ')}. `}
-              {onlyTheirs.length > 0 && `Only they ticked: ${onlyTheirs.join(', ')}. `}
-              If you confirm, those children stay where they are and the safeguarding team is told. Check again first.
+              {t("The lists differ.")} {onlyMine.length > 0 && t`Only you ticked: ${onlyMine.join(', ')}. `}
+              {onlyTheirs.length > 0 && t`Only they ticked: ${onlyTheirs.join(', ')}. `}
+              {t("If you confirm, those children stay where they are and the safeguarding team is told. Check again first.")}
             </p>
           )}
 
           <div className="btn-grid-2">
             <Button size="grid" variant="primary" onClick={() => void confirm()} disabled={secondsLeft === 0}>
-              Confirm Handover
+              {t("Confirm Handover")}
             </Button>
             <Button size="grid" variant="secondary" onClick={startOver}>
-              Scan Again
+              {t("Scan Again")}
             </Button>
           </div>
         </>
@@ -273,45 +275,45 @@ export function GateGiverPanel({
 
       {signed && (
         <>
-          <p className="muted">Now let them scan both codes. They stay here until you tap Done.</p>
+          <p className="muted">{t("Now let them scan both codes. They stay here until you tap Done.")}</p>
           <div className="qr-stage">
-            <strong>1 · First Code</strong>
-            <QrCode text={signed.qr} label="Code 1" reveal />
+            <strong>{t("1 · First Code")}</strong>
+            <QrCode text={signed.qr} label={t("Code 1")} reveal />
             <DevCopyCode text={signed.qr} />
           </div>
           <div className="qr-stage">
-            <strong>2 · Second Code</strong>
-            <QrCode text={signed.listQr} label="Code 2" />
+            <strong>{t("2 · Second Code")}</strong>
+            <QrCode text={signed.listQr} label={t("Code 2")} />
             <DevCopyCode text={signed.listQr} />
           </div>
         </>
       )}
 
-      {status.kind === 'committing' && <p className="state-box">Saving…</p>}
+      {status.kind === 'committing' && <p className="state-box">{t("Saving…")}</p>}
       {status.kind === 'done' && (
         <div className="handover-success" role="status">
           <span className="handover-success-icon">
             <AppIcon name="check" size={18} />
           </span>
           <div className="handover-success-copy">
-            <strong>Handed Over</strong>
+            <strong>{t("Handed Over")}</strong>
             <span>{describeGateResult(status.result, riderName)}</span>
           </div>
         </div>
       )}
       {status.kind === 'error' && (
         <>
-          <p className="state-box state-error">{status.message}</p>
+          <p className="state-box state-error">{t(status.message)}</p>
           {!signed && (
             <Button size="full" variant="primary" onClick={startOver}>
-              Scan A New Code
+              {t("Scan A New Code")}
             </Button>
           )}
         </>
       )}
       {signed && status.kind !== 'committing' && (
         <Button size="full" variant="primary" onClick={finish}>
-          Done
+          {t("Done")}
         </Button>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useState } from 'react';
 import { ackAlertBySmsLink, explainIncidentError, type AckResult } from './incidents/incidentApi.js';
 import { AppIcon } from './ui/icons.js';
@@ -15,6 +16,7 @@ function readLink(): { alertId: string; token: string } | null {
 }
 
 export function AckPage() {
+  const t = useText();
   const [link] = useState(() => {
     const found = readLink();
     window.history.replaceState(null, '', '/ack');
@@ -42,34 +44,33 @@ export function AckPage() {
       <div className="trip-header">
         <div className="session-id">
           <AppIcon name="alerts" size={26} />
-          <h2>Acknowledge Alert</h2>
+          <h2>{t("Acknowledge Alert")}</h2>
         </div>
-        {done && <StatusBadge tone="pass">Confirmed</StatusBadge>}
+        {done && <StatusBadge tone="pass">{t("Confirmed")}</StatusBadge>}
       </div>
       {!link && (
         <p className="state-box state-error">
-          Incomplete alert link. Open the full link from the SMS or acknowledge inside ProofPath.
+          {t("Incomplete alert link. Open the full link from the SMS or acknowledge inside ProofPath.")}
         </p>
       )}
       {link && !done && (
         <div className="check-list">
           <p>
-            Confirm that you have seen alert <strong>{link.alertId}</strong> and are handling it.
+            {t`Confirm that you have seen alert ${link.alertId} and are handling it.`}
           </p>
           <Button size="full" variant="accent" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Confirming…' : 'Confirm Alert Seen'}
+            {busy ? t('Confirming…') : t('Confirm Alert Seen')}
           </Button>
         </div>
       )}
       {done && (
         <p className="state-box">
-          Acknowledged at {new Date(done.acknowledgedAt).toLocaleTimeString()} by {done.acknowledgedBy}. Escalation
-          stopped.
+          {t("Acknowledged at")} {new Date(done.acknowledgedAt).toLocaleTimeString()} {t("by")} {done.acknowledgedBy}{t(". Escalation stopped.")}
         </p>
       )}
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
       <p>
-        <a href="/">Open ProofPath →</a>
+        <a href="/">{t("Open ProofPath →")}</a>
       </p>
     </section>
   );

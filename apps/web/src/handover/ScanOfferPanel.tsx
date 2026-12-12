@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import {
   checkOfferWindow,
@@ -69,6 +70,7 @@ export function ScanOfferPanel({
   prepare?: (offer: StopOffer) => Promise<Prepared>;
   explainError?: (e: unknown) => string;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [scanning, setScanning] = useState(false);
   const [scanNote, setScanNote] = useState<string | null>(null);
@@ -106,32 +108,32 @@ export function ScanOfferPanel({
       return false;
     }
     if (qr.kind !== 'stop-offer') {
-      setScanNote('That is the wrong code. Scan the code on the other phone.');
+      setScanNote(t('That is the wrong code. Scan the code on the other phone.'));
       return false;
     }
     const o = qr.offer;
     if (o.event !== expect.event || o.tripId !== expect.tripId || o.giverRole !== expect.giverRole) {
-      setScanNote('That code is for a different handover. Ask them to check their screen.');
+      setScanNote(t('That code is for a different handover. Ask them to check their screen.'));
       return false;
     }
     if (o.receiverRole === 'collector' && !prepare) {
-      setScanNote("That is a collector's pickup code. Use the collector pickup section instead.");
+      setScanNote(t("That is a collector's pickup code. Use the collector pickup section instead."));
       return false;
     }
     if (o.receiverKey === signer.publicKey) {
-      setScanNote('That code was made by this phone. Scan the other phone.');
+      setScanNote(t('That code was made by this phone. Scan the other phone.'));
       return false;
     }
     if (!offerSignatureOk(o, qr.signature)) {
-      setScanNote('That code did not check out. Do not hand over; ask for a new code.');
+      setScanNote(t('That code did not check out. Do not hand over; ask for a new code.'));
       return false;
     }
     const windowError = checkOfferWindow(o, Date.now());
     if (windowError) {
       setScanNote(
         windowError === 'offer_expired'
-          ? 'That code ran out of time. Ask them to show a new one.'
-          : 'That code is not valid right now. Check both phones show the right time.',
+          ? t('That code ran out of time. Ask them to show a new one.')
+          : t('That code is not valid right now. Check both phones show the right time.'),
       );
       return false;
     }
@@ -144,7 +146,7 @@ export function ScanOfferPanel({
   async function confirm() {
     if (!scanned) return;
     if (checkOfferWindow(scanned.offer, Date.now())) {
-      setStatus({ kind: 'error', message: 'The code ran out of time. Scan a new one.' });
+      setStatus({ kind: 'error', message: t('The code ran out of time. Scan a new one.') });
       return;
     }
     let send: Prepared['commit'] = commitStopHandover;
@@ -159,7 +161,7 @@ export function ScanOfferPanel({
         return;
       }
       if (checkOfferWindow(scanned.offer, Date.now())) {
-        setStatus({ kind: 'error', message: 'The code ran out of time. Scan a new one.' });
+        setStatus({ kind: 'error', message: t('The code ran out of time. Scan a new one.') });
         return;
       }
     }
@@ -168,7 +170,7 @@ export function ScanOfferPanel({
     if (!verdict.ok) {
       setStatus({
         kind: 'error',
-        message: 'Something did not match, so nothing was handed over. Ask them to show a new code.',
+        message: t('Something did not match, so nothing was handed over. Ask them to show a new code.'),
       });
       return;
     }
@@ -200,7 +202,7 @@ export function ScanOfferPanel({
           <span className="eyebrow">{title}</span>
           <Button size="full" variant="primary" onClick={reset}>
             <AppIcon name="camera" size={18} />
-            Scan Their Code
+            {t("Scan Their Code")}
           </Button>
         </>
       )}
@@ -211,31 +213,31 @@ export function ScanOfferPanel({
             <strong>{title}</strong>
             {!ret && (
               <Button size="compact" variant="secondary" onClick={finish}>
-                Close
+                {t("Close")}
               </Button>
             )}
           </div>
-          <HandoverStepBar step1="Scan Their Code" step2="Show Code Back" current={stepState} />
+          <HandoverStepBar step1={t("Scan Their Code")} step2={t("Show Code Back")} current={stepState} />
         </>
       )}
 
       {scanning && (
-        <QrScanner prompt="Point At The Code On Their Phone" onScan={onScan} onCancel={() => setScanning(false)} />
+        <QrScanner prompt={t("Point At The Code On Their Phone")} onScan={onScan} onCancel={() => setScanning(false)} />
       )}
       {!scanned && <DevPasteCode onCode={onScan} />}
-      {scanNote && <p className="state-box state-error">{scanNote}</p>}
+      {scanNote && <p className="state-box state-error">{t(scanNote)}</p>}
 
       {scanned && !ret && (
         <>
           <div className="handover-who">
-            <span className="handover-who-label">Check Children</span>
-            <span className="handover-who-names">{names.map((n) => n.name ?? 'Unknown Child').join(', ')}</span>
+            <span className="handover-who-label">{t("Check Children")}</span>
+            <span className="handover-who-names">{names.map((n) => n.name ?? t('Unknown Child')).join(', ')}</span>
           </div>
 
           {isDev && (
             <p className="muted">
               {scanned.offer.event} at {scanned.offer.stopId} · plan v{scanned.offer.planVersion} · receiver{' '}
-              {scanned.offer.receiverRole} · key <code>{fingerprint(scanned.offer.receiverKey)}</code> · verified
+              {scanned.offer.receiverRole} · key <code>{fingerprint(scanned.offer.receiverKey)}</code> {t("· verified")}
             </p>
           )}
 
@@ -243,10 +245,10 @@ export function ScanOfferPanel({
 
           {unknown.length > 0 ? (
             <p className="state-box state-error">
-              This code has a child who is not with you. Do not confirm. Ask for a new code.
+              {t("This code has a child who is not with you. Do not confirm. Ask for a new code.")}
             </p>
           ) : (
-            <p className="muted">Check these are the right children, then confirm.</p>
+            <p className="muted">{t("Check these are the right children, then confirm.")}</p>
           )}
 
           <div className="btn-grid-2">
@@ -256,10 +258,10 @@ export function ScanOfferPanel({
               onClick={() => void confirm()}
               disabled={secondsLeft === 0 || unknown.length > 0 || status.kind === 'checking'}
             >
-              Confirm Handover
+              {t("Confirm Handover")}
             </Button>
             <Button size="grid" variant="secondary" onClick={reset}>
-              Scan Again
+              {t("Scan Again")}
             </Button>
           </div>
         </>
@@ -267,17 +269,17 @@ export function ScanOfferPanel({
 
       {ret && (
         <>
-          <p className="muted">Now let them scan this code. It stays here until you tap Done.</p>
+          <p className="muted">{t("Now let them scan this code. It stays here until you tap Done.")}</p>
           <div className="qr-stage">
-            <QrCode text={ret.qr} label="Handover Code" reveal />
+            <QrCode text={ret.qr} label={t("Handover Code")} reveal />
             <DevCopyCode text={ret.qr} />
           </div>
         </>
       )}
 
-      {status.kind === 'checking' && <p className="state-box">Checking the pass…</p>}
+      {status.kind === 'checking' && <p className="state-box">{t("Checking the pass…")}</p>}
       {prepNote && ret && <p className="state-box">{prepNote}</p>}
-      {status.kind === 'committing' && <p className="state-box">Saving…</p>}
+      {status.kind === 'committing' && <p className="state-box">{t("Saving…")}</p>}
 
       {status.kind === 'done' && (
         <div className="handover-success" role="status">
@@ -285,9 +287,9 @@ export function ScanOfferPanel({
             <AppIcon name="check" size={18} />
           </span>
           <div className="handover-success-copy">
-            <strong>Handed Over</strong>
+            <strong>{t("Handed Over")}</strong>
             <span>
-              Saved safely on this phone.
+              {t("Saved safely on this phone.")}
               {isDev && (
                 <>
                   {' '}Receipt <code>{status.result.receiptHash.slice(0, 16)}…</code>.{' '}
@@ -301,10 +303,10 @@ export function ScanOfferPanel({
 
       {status.kind === 'error' && (
         <>
-          <p className="state-box state-error">{status.message}</p>
+          <p className="state-box state-error">{t(status.message)}</p>
           {!ret && (
             <Button size="full" variant="primary" onClick={reset}>
-              Scan A New Code
+              {t("Scan A New Code")}
             </Button>
           )}
         </>
@@ -312,7 +314,7 @@ export function ScanOfferPanel({
 
       {ret && status.kind !== 'committing' && (
         <Button size="full" variant="primary" onClick={finish}>
-          Done
+          {t("Done")}
         </Button>
       )}
     </div>

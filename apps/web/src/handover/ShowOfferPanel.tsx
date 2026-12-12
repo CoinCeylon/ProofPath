@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { checkStopPair, decodeHandoverQr, QrError, type StopEvidence, type StopReturn } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -43,6 +44,7 @@ export function ShowOfferPanel({
   commit?: (actor: Actor, evidence: StopEvidence) => Promise<CommitResult>;
   explainError?: (e: unknown) => string;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [shown, setShown] = useState<SignedOffer | null>(null);
   const [totalSeconds, setTotalSeconds] = useState(30);
@@ -98,17 +100,17 @@ export function ShowOfferPanel({
       return false;
     }
     if (qr.kind !== 'stop-return') {
-      setScanNote('That is the wrong code. Scan the code on their phone.');
+      setScanNote(t('That is the wrong code. Scan the code on their phone.'));
       return false;
     }
     const verdict = checkStopPair(shown.offer, shown.signature, qr.ret, qr.signature);
     if (verdict.errors.includes('offer_digest_mismatch')) {
-      setScanNote('That code is for a different handover. Scan the code on their phone.');
+      setScanNote(t('That code is for a different handover. Scan the code on their phone.'));
       return false;
     }
     setScanning(false);
     if (!verdict.ok) {
-      setStatus({ kind: 'error', message: 'Something did not match, so nothing was handed over. Show a new code.' });
+      setStatus({ kind: 'error', message: t('Something did not match, so nothing was handed over. Show a new code.') });
       return true;
     }
     void commit(shown, qr.ret, qr.signature);
@@ -125,7 +127,7 @@ export function ShowOfferPanel({
           <span className="eyebrow">{title}</span>
           <Button size="full" variant="primary" onClick={newOffer}>
             <AppIcon name="handover" size={18} />
-            Show My Code
+            {t("Show My Code")}
           </Button>
         </>
       )}
@@ -136,11 +138,11 @@ export function ShowOfferPanel({
             <strong>{title}</strong>
             {status.kind === 'idle' && (
               <Button size="compact" variant="secondary" onClick={close}>
-                Close
+                {t("Close")}
               </Button>
             )}
           </div>
-          <HandoverStepBar step1="Show My Code" step2="Scan Back" current={stepState} />
+          <HandoverStepBar step1={t("Show My Code")} step2={t("Scan Back")} current={stepState} />
         </>
       )}
 
@@ -148,18 +150,17 @@ export function ShowOfferPanel({
         <>
           {secondsLeft > 0 && !scanning ? (
             <div className="qr-stage">
-              <QrCode text={shown.qr} label="My Code" reveal />
+              <QrCode text={shown.qr} label={t("My Code")} reveal />
               <DevCopyCode text={shown.qr} />
             </div>
           ) : !scanning ? (
             <p className="state-box">
-              This code ran out of time, so nothing was handed over. If they already scanned it, scan their code below.
-              If not, show a new code.
+              {t("This code ran out of time, so nothing was handed over. If they already scanned it, scan their code below. If not, show a new code.")}
             </p>
           ) : null}
 
           <div className="handover-who">
-            <span className="handover-who-label">Handing Over</span>
+            <span className="handover-who-label">{t("Handing Over")}</span>
             <span className="handover-who-names">
               {shown.offer.children.map((c) => childName(c.childRef)).join(', ')}
             </span>
@@ -176,26 +177,26 @@ export function ShowOfferPanel({
           {!scanning ? (
             <div className="btn-grid-2">
               <Button size="grid" variant="primary" onClick={() => setScanning(true)}>
-                Scan Their Code
+                {t("Scan Their Code")}
               </Button>
               <Button size="grid" variant="secondary" onClick={newOffer}>
-                New Code
+                {t("New Code")}
               </Button>
             </div>
           ) : (
             <QrScanner
-              prompt="Point At The Code On Their Phone"
+              prompt={t("Point At The Code On Their Phone")}
               onScan={onScan}
               onCancel={() => setScanning(false)}
             />
           )}
 
           <DevPasteCode onCode={onScan} />
-          {scanNote && <p className="state-box state-error">{scanNote}</p>}
+          {scanNote && <p className="state-box state-error">{t(scanNote)}</p>}
         </>
       )}
 
-      {status.kind === 'committing' && <p className="state-box">Saving…</p>}
+      {status.kind === 'committing' && <p className="state-box">{t("Saving…")}</p>}
 
       {status.kind === 'done' && (
         <div className="handover-success" role="status">
@@ -203,13 +204,13 @@ export function ShowOfferPanel({
             <AppIcon name="check" size={18} />
           </span>
           <div className="handover-success-copy">
-            <strong>Handed Over</strong>
+            <strong>{t("Handed Over")}</strong>
             <span>
-              Saved safely on this phone.
+              {t("Saved safely on this phone.")}
               {isDev && (
                 <>
                   {' '}Receipt <code>{status.result.receiptHash.slice(0, 16)}…</code>
-                  {status.result.idempotentReplay ? ' (already sent by other phone)' : ''}.{' '}
+                  {status.result.idempotentReplay ? t(' (already sent by other phone)') : ''}.{' '}
                   {status.result.updatedRiders.map((r) => `${r.riderId} → ${r.currentHolder}`).join(', ')}
                 </>
               )}
@@ -220,13 +221,13 @@ export function ShowOfferPanel({
 
       {status.kind === 'error' && (
         <>
-          <p className="state-box state-error">{status.message}</p>
+          <p className="state-box state-error">{t(status.message)}</p>
           <div className="btn-grid-2">
             <Button size="grid" variant="primary" onClick={newOffer}>
-              Show A New Code
+              {t("Show A New Code")}
             </Button>
             <Button size="grid" variant="secondary" onClick={close}>
-              Close
+              {t("Close")}
             </Button>
           </div>
         </>

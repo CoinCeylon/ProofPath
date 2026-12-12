@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useState } from 'react';
 import type { Actor } from './api.js';
 import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
@@ -44,21 +45,22 @@ const awaitsGatePickup = (c: ChildPlan, schoolId: string) =>
   c.currentHolder === 'school' && c.authorizedCollector?.stopId === `gate:${schoolId}`;
 
 export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const duty = useDuty();
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
 
-  if (!actor.schoolId) return <section className="card">This account is not linked to a school.</section>;
-  if (state.status === 'loading') return <section className="card">Loading today&apos;s gate list…</section>;
-  if (state.status === 'empty') return <section className="card">{state.reason}</section>;
+  if (!actor.schoolId) return <section className="card">{t("This account is not linked to a school.")}</section>;
+  if (state.status === 'loading') return <section className="card">{t("Loading today's gate list…")}</section>;
+  if (state.status === 'empty') return <section className="card">{t(state.reason)}</section>;
   if (state.status === 'error') {
     return (
       <section className="card">
-        <p className="state-box state-error">Could not load gate list: {state.message}</p>
+        <p className="state-box state-error">{t("Could not load gate list:")} {t(state.message)}</p>
         <Button size="action" variant="secondary" onClick={() => void reload()}>
-          Retry
+          {t("Retry")}
         </Button>
       </section>
     );
@@ -75,20 +77,20 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
   return (
     <div className="check-list">
       {/* Slim Navy Gate Summary Header */}
-      <section className="route-banner" aria-label="School Gate Summary">
+      <section className="route-banner" aria-label={t("School Gate Summary")}>
         <div className="route-banner-top">
           <div className="route-banner-title">
-            <h2>{schoolName} Gate</h2>
+            <h2>{schoolName} {t("Gate")}</h2>
             <div className="route-banner-meta">
-              <span className="route-banner-metric">{inSchoolCount} In School</span>
+              <span className="route-banner-metric">{t`${inSchoolCount} In School`}</span>
               <span className="route-banner-sub">{trip.vanLabel} · {trip.date}</span>
             </div>
           </div>
           <div className="route-banner-actions">
-            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+            {isDev && <DetailHelp label={t("Trip Details")}><p>Trip ID · {trip.id}</p></DetailHelp>}
             <IconButton
               icon={held ? 'clock' : 'refresh'}
-              label={held ? 'Refresh After Handover' : 'Refresh'}
+              label={held ? t('Refresh After Handover') : t('Refresh')}
               onClick={() => void reload()}
             />
           </div>
@@ -98,7 +100,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
 
       {!signer && (
         <LockCta
-          reason="Your PIN lets this phone confirm children at the gate. It stays on this phone."
+          reason={t("Your PIN lets this phone confirm children at the gate. It stays on this phone.")}
           onUnlock={onOpenSetup}
         />
       )}
@@ -107,7 +109,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
 
       <div className={signer ? 'sky-grid' : 'check-list'}>
         {signer && (
-          <section className="sky-col" aria-label="Gate Handovers">
+          <section className="sky-col" aria-label={t("Gate Handovers")}>
             <div className="sky-step-panel">
               <SchoolGate
                 actor={actor}
@@ -133,7 +135,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                   <ShowOfferPanel
                     actor={actor}
                     signer={signer}
-                    title={`Parent Drop-Off · ${family.map((k) => k.displayName).join(', ')}`}
+                    title={t`Parent Drop-Off · ${family.map((k) => k.displayName).join(', ')}`}
                     makeOffer={(s) =>
                       makeStopOffer(s, {
                         event: 'direct_dropoff',
@@ -149,7 +151,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                       plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`
                     }
                     onCommitted={(r) => {
-                      setNotice(`Received at gate (${r.updatedRiders.length}).`);
+                      setNotice(t`Received at gate (${r.updatedRiders.length}).`);
                       void reload();
                     }}
                     onHold={(on) => hold(key, on)}
@@ -168,7 +170,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                   event="gate_pickup"
                   kids={pickups}
                   onCommitted={(r) => {
-                    setNotice(`Released to collector (${r.updatedRiders.length}).`);
+                    setNotice(t`Released to collector (${r.updatedRiders.length}).`);
                     void reload();
                   }}
                   onHold={(on) => hold('gate-pickup', on)}
@@ -178,12 +180,12 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
           </section>
         )}
 
-        <section className="sky-col" aria-label="Children And Gate Tools">
+        <section className="sky-col" aria-label={t("Children And Gate Tools")}>
           <div className="card compact">
             <CollapsiblePanel
-              title="Today's Children"
+              title={t("Today's Children")}
               defaultOpen
-              badge={<StatusBadge tone="info">{plans.length} Total</StatusBadge>}
+              badge={<StatusBadge tone="info">{t`${plans.length} Total`}</StatusBadge>}
             >
               <ul className="roster-list">
                 {plans.map((k) => {
@@ -192,19 +194,19 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
                     <li key={k.riderId} className={`roster-row tone-${st.tone}`}>
                       <div className="inline-heading">
                         <strong>{k.displayName}</strong>
-                        <DetailHelp label={`Rider Details For ${k.displayName}`}>
-                          <p>Grade {k.grade}</p>
-                          {isDev && <p>Last event · {k.lastEventKind ?? 'none'}</p>}
+                        <DetailHelp label={t`Rider Details For ${k.displayName}`}>
+                          <p>{t("Grade")} {k.grade}</p>
+                          {isDev && <p>{t("Last event ·")} {k.lastEventKind ?? 'none'}</p>}
                         </DetailHelp>
                       </div>
-                      <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                      <StatusBadge tone={st.tone}>{t(st.label)}</StatusBadge>
                     </li>
                   );
                 })}
               </ul>
             </CollapsiblePanel>
 
-            <CollapsiblePanel title="Mark Absent" subtitle="Children not travelling today">
+            <CollapsiblePanel title={t("Mark Absent")} subtitle={t("Children not travelling today")}>
               <AbsencePanel
                 actor={actor}
                 signer={signer}
@@ -218,7 +220,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
               />
             </CollapsiblePanel>
 
-            <CollapsiblePanel title="Change Today's Plan" subtitle="Update who travels today">
+            <CollapsiblePanel title={t("Change Today's Plan")} subtitle={t("Update who travels today")}>
               <PlanEditorPanel
                 actor={actor}
                 signer={signer}
@@ -231,7 +233,7 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
               />
             </CollapsiblePanel>
 
-            <CollapsiblePanel title="Sending" subtitle="Has each child's handover been sent?">
+            <CollapsiblePanel title={t("Sending")} subtitle={t("Has each child's handover been sent?")}>
               <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
             </CollapsiblePanel>
           </div>

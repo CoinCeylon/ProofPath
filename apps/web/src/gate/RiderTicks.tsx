@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import type { Hex } from '@proofpath/protocol';
 import { useAppMode } from '../ui/mode.js';
 
@@ -22,11 +23,12 @@ export function RiderTicks({
   ticked: Set<Hex>;
   onChange: (next: Set<Hex>) => void;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   return (
     <fieldset className="rider-checklist">
       <legend>
-        {title} ({ticked.size} of {riders.length})
+        {title} ({ticked.size} {t("of")} {riders.length})
       </legend>
       {riders.map((r) => (
         <label key={r.ref}>

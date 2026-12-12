@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actor } from '../api.js';
 import { AppIcon } from '../ui/icons.js';
@@ -30,6 +31,7 @@ function playAlarm(ctx: AudioContext): void {
 }
 
 export function AlertsCard({ actor }: { actor: Actor }) {
+  const t = useText();
   const [alerts, setAlerts] = useState<CustodyAlert[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,18 +89,18 @@ export function AlertsCard({ actor }: { actor: Actor }) {
 
   if (alerts !== null && alerts.length === 0 && !error) {
     return (
-      <section className="alerts-strip" aria-label="Alerts">
+      <section className="alerts-strip" aria-label={t("Alerts")}>
         <div className="check-top">
           <div className="check-top-left">
             <AppIcon name="alerts" size={18} className="result-pass" />
-            <span className="alerts-strip-quiet-text">No Active Alerts</span>
+            <span className="alerts-strip-quiet-text">{t("No Active Alerts")}</span>
           </div>
           {!soundOn ? (
             <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
-              Enable Alarm
+              {t("Enable Alarm")}
             </Button>
           ) : (
-            <StatusBadge tone="pass">Alarm Ready</StatusBadge>
+            <StatusBadge tone="pass">{t("Alarm Ready")}</StatusBadge>
           )}
         </div>
       </section>
@@ -106,45 +108,45 @@ export function AlertsCard({ actor }: { actor: Actor }) {
   }
 
   return (
-    <section className="alerts-strip alerts-strip-active" aria-label="Alerts">
+    <section className="alerts-strip alerts-strip-active" aria-label={t("Alerts")}>
       <div className="check-top">
         <div className="check-top-left">
           <AppIcon name="alerts" size={18} className="result-fail" />
-          <strong>Alerts</strong>
+          <strong>{t("Alerts")}</strong>
           {alerts && alerts.length > 0 && (
-            <StatusBadge tone="danger">{alerts.length} Open</StatusBadge>
+            <StatusBadge tone="danger">{alerts.length} {t("Open")}</StatusBadge>
           )}
         </div>
         {!soundOn ? (
           <Button size="compact" variant="secondary" className="alerts-strip-btn" onClick={turnOnSound}>
-            Enable Alarm
+            {t("Enable Alarm")}
           </Button>
         ) : (
-          <StatusBadge tone="pass">Alarm Ready</StatusBadge>
+          <StatusBadge tone="pass">{t("Alarm Ready")}</StatusBadge>
         )}
       </div>
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
       <ul className="roster-list">
         {(alerts ?? []).map((a) => (
           <li key={a.id} className="roster-row tone-danger">
             <div className="roster-row-info">
               <strong>
-                {KIND_TEXT[a.kind]}
+                {t(KIND_TEXT[a.kind])}
                 {a.event ? ` · ${a.event}` : ''}
               </strong>
               <span>{a.summary}</span>
               <span className="muted">
                 {new Date(a.createdAt).toLocaleTimeString()}
-                {a.status === 'escalated' ? ' · Escalated' : ''}
+                {a.status === 'escalated' ? t(' · Escalated') : ''}
               </span>
             </div>
             <div className="session-actions">
               <StatusBadge tone={a.status === 'escalated' ? 'danger' : 'warn'}>
-                {a.status === 'escalated' ? 'Escalated' : 'Active'}
+                {a.status === 'escalated' ? t('Escalated') : t('Active')}
               </StatusBadge>
               {canAck(a) && (
                 <Button size="compact" variant="primary" disabled={busy !== null} onClick={() => void ack(a)}>
-                  {busy === a.id ? 'Sending…' : 'Acknowledge'}
+                  {busy === a.id ? t('Sending…') : t('Acknowledge')}
                 </Button>
               )}
             </div>

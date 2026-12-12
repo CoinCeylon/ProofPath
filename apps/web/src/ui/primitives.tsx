@@ -1,3 +1,4 @@
+import { useText } from './language.js';
 import { useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { Holder, Phase } from '@proofpath/protocol';
 import type { ChildPlan } from '../handover/coordinator.js';
@@ -5,6 +6,7 @@ import { afterAfternoonBoarding } from '../handover/custodyStage.js';
 import { AppIcon } from './icons.js';
 
 export function DetailHelp({ label, children }: { label: string; children: ReactNode }) {
+  const t = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -18,7 +20,7 @@ export function DetailHelp({ label, children }: { label: string; children: React
         onClose={() => setOpen(false)}>
         <div className="trip-header">
           <h2 id={titleId}>{label}</h2>
-          <button type="button" className="help-button" aria-label="Close Details" onClick={() => dialog.current?.close()}>
+          <button type="button" className="help-button" aria-label={t("Close Details")} onClick={() => dialog.current?.close()}>
             <AppIcon name="close" size={20} />
           </button>
         </div>
@@ -196,13 +198,14 @@ export function CustodyStepper({
   plans: ChildPlan[];
   activeBody?: ReactNode;
 }) {
+  const t = useText();
   const doneIdx = progressIndexFor(plans);
   const activeIdx = Math.max(0, Math.min(doneIdx, 3));
   const allDone = doneIdx >= 3;
-  const nowLabel = NOW_LABELS[doneIdx + 1] ?? 'Not Started';
+  const nowLabel = t(NOW_LABELS[doneIdx + 1] ?? 'Not Started');
 
   return (
-    <ol className="sky-spine" aria-label="Today's Journey">
+    <ol className="sky-spine" aria-label={t("Today's Journey")}>
       {STEP_META.map((step, idx) => {
         const isCurrent = idx === activeIdx;
         const isDone = idx < activeIdx || (allDone && idx === 3);
@@ -219,7 +222,7 @@ export function CustodyStepper({
               : 'sky-step sky-step-upcoming';
 
         return (
-          <li key={step.phase} className={stepClass} title={step.label}>
+          <li key={step.phase} className={stepClass} title={t(step.label)}>
             <div className="sky-rail-col" aria-hidden="true">
               <span className="sky-node">
                 {isCurrent ? (
@@ -236,12 +239,12 @@ export function CustodyStepper({
                 <div className="sky-step-panel">
                   <div className="sky-step-panel-head">
                     <div>
-                      <span className="sky-now-eyebrow">Right Now</span>
+                      <span className="sky-now-eyebrow">{t("Right Now")}</span>
                       <div className="sky-now-title" role="status">{nowLabel}</div>
                     </div>
                     {stepTime && (
                       <StatusBadge tone={allDone ? 'pass' : 'info'}>
-                        {step.short} · {stepTime}
+                        {t(step.short)} · {stepTime}
                       </StatusBadge>
                     )}
                   </div>
@@ -249,7 +252,7 @@ export function CustodyStepper({
                 </div>
               ) : (
                 <div className="sky-step-row">
-                  <span className="sky-step-label">{step.short}</span>
+                  <span className="sky-step-label">{t(step.short)}</span>
                   {isDone && stepTime && <span className="sky-step-time">{stepTime}</span>}
                 </div>
               )}
@@ -271,8 +274,9 @@ export function HandoverStepBar({
   step2: string;
   current: 1 | 2 | 'done';
 }) {
+  const t = useText();
   return (
-    <div className="handover-steps" aria-label="Handover steps">
+    <div className="handover-steps" aria-label={t("Handover steps")}>
       <div className={`handover-step ${current === 1 ? 'handover-step-active' : 'handover-step-done'}`}>
         {current !== 1 && <AppIcon name="check" size={14} />}
         <span>1 · {step1}</span>
@@ -297,13 +301,14 @@ export function CountdownStrip({
   secondsLeft: number;
   totalSeconds?: number;
 }) {
+  const t = useText();
   const expired = secondsLeft <= 0;
   const pct = Math.max(0, Math.min(100, (secondsLeft / Math.max(1, totalSeconds)) * 100));
   return (
     <div className={`countdown-bar ${expired ? 'countdown-bar-expired' : ''}`.trim()} role="status">
       <div className="countdown-bar-text">
-        <span>{expired ? 'Code Expired' : `${secondsLeft} Second${secondsLeft === 1 ? '' : 's'} Left`}</span>
-        <span>{expired ? 'Show A New Code' : 'Live Code'}</span>
+        <span>{expired ? t('Code Expired') : t`${secondsLeft} Second${secondsLeft === 1 ? '' : 's'} Left`}</span>
+        <span>{expired ? t('Show A New Code') : t('Live Code')}</span>
       </div>
       <div className="countdown-track" aria-hidden="true">
         <div className="countdown-fill" style={{ width: `${pct}%` }} />
@@ -314,12 +319,13 @@ export function CountdownStrip({
 
 /** Shown when the signing key is locked: a coloured strip with one action, reason behind the ?. */
 export function LockCta({ reason, onUnlock }: { reason: string; onUnlock: () => void }) {
+  const t = useText();
   return (
     <div className="lock-cta-box">
       <span className="lock-icon"><AppIcon name="lock" size={20} /></span>
-      <strong>Enter Your PIN</strong>
+      <strong>{t("Enter Your PIN")}</strong>
       <span className="session-actions">
-        <DetailHelp label="Why Do I Need My PIN?">
+        <DetailHelp label={t("Why Do I Need My PIN?")}>
           <p>{reason}</p>
         </DetailHelp>
         <Button size="action" variant="primary" onClick={onUnlock}>

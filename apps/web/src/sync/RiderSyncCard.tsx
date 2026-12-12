@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import type { Actor } from '../api.js';
 import type { ChildPlan } from '../handover/coordinator.js';
 import { StatusBadge, type BadgeTone } from '../ui/primitives.js';
@@ -11,6 +12,7 @@ const BADGE: Readonly<Record<RiderSyncState, { tone: BadgeTone; text: string }>>
 };
 
 export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: string; plans: ChildPlan[] }) {
+  const t = useText();
   const records = useTripRecords(actor.id, tripId);
   const states = riderSyncStates(plans, records);
   const count = (s: RiderSyncState) => [...states.values()].filter((r) => r.state === s).length;
@@ -18,7 +20,7 @@ export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: 
   return (
     <div className="check-list">
       <p className="muted">
-        {count('committed')} sent · {count('pending')} waiting · {count('disputed')} need checking
+        {count('committed')} {t("sent ·")} {count('pending')} {t("waiting ·")} {count('disputed')} {t("need checking")}
       </p>
       <ul className="roster-list">
         {plans.map((p) => {
@@ -30,7 +32,7 @@ export function RiderSyncCard({ actor, tripId, plans }: { actor: Actor; tripId: 
                 <strong>{p.displayName}</strong>
                 {s && s.reasons.length > 0 && <span className="muted">{s.reasons.join(' · ')}</span>}
               </div>
-              <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
+              <StatusBadge tone={b.tone}>{t(b.text)}</StatusBadge>
             </li>
           );
         })}

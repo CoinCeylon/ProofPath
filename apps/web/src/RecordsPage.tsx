@@ -1,3 +1,4 @@
+import { type Translate, useText } from './ui/language.js';
 import { useEffect, useState } from 'react';
 import type { Actor } from './api.js';
 import { fingerprint } from './device/session.js';
@@ -18,18 +19,18 @@ const EVENT_NAMES: Readonly<Record<string, string>> = {
   driver_transfer: 'Driver Swap',
 };
 
-function summary(r: WitnessRecord): string {
+function summary(r: WitnessRecord, t: Translate): string {
   if (r.kind === 'release') {
     const st = r.evidence.statement;
-    return `${st.children.length} child(ren) · Self-release`;
+    return t`${st.children.length} child(ren) · Self-release`;
   }
   if (r.kind === 'stop') {
     const o = r.evidence.offer;
     const how = o.attestation === 'sms_otp' ? ' · SMS code' : '';
-    return `${o.children.length} child(ren) · ${o.giverRole} → ${o.receiverRole}${how}`;
+    return t`${o.children.length} child(ren) · ${o.giverRole} → ${o.receiverRole}${how}`;
   }
   const e = r.evidence;
-  return `School gate · ${e.receiverObserved.length} of ${e.roster.length} children`;
+  return t`School gate · ${e.receiverObserved.length} of ${e.roster.length} children`;
 }
 
 function otherKey(r: WitnessRecord): { label: string; key: string } {
@@ -48,6 +49,7 @@ function badge(r: WitnessRecord): { tone: BadgeTone; text: string } {
 }
 
 export function RecordsPage({ actor }: { actor: Actor | null }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const actorId = actor?.id ?? null;
   const [records, setRecords] = useState<WitnessRecord[] | null>(null);
@@ -86,10 +88,10 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
       const result = await flushOutbox(actor, r.id);
       const after = await getWitness(r.id);
       const note = result.offline
-        ? 'No connection. Saved on this phone and will send by itself.'
+        ? t('No connection. Saved on this phone and will send by itself.')
         : after?.status === 'committed'
-          ? 'Sent.'
-          : (after?.lastError ?? 'Updated.');
+          ? t('Sent.')
+          : (after?.lastError ?? t('Updated.'));
       setNotes((n) => ({ ...n, [r.id]: note }));
     } catch (e) {
       setNotes((n) => ({ ...n, [r.id]: e instanceof Error ? e.message : String(e) }));
@@ -101,8 +103,8 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
   if (!actor) {
     return (
       <section className="card">
-        <h2>History</h2>
-        <p className="state-box">Sign in to see your handovers.</p>
+        <h2>{t("History")}</h2>
+        <p className="state-box">{t("Sign in to see your handovers.")}</p>
       </section>
     );
   }
@@ -114,18 +116,18 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
           <AppIcon name="records" size={26} />
           <div className="trip-title-block">
             <div className="inline-heading">
-              <h2>History</h2>
-              <DetailHelp label="About History">Every handover confirmed on this phone by {actor.displayName}.</DetailHelp>
+              <h2>{t("History")}</h2>
+              <DetailHelp label={t("About History")}>{t`Every handover confirmed on this phone by ${actor.displayName}.`}</DetailHelp>
             </div>
           </div>
         </div>
-        {records && <StatusBadge tone="idle">{records.length} Saved</StatusBadge>}
+        {records && <StatusBadge tone="idle">{records.length} {t("Saved")}</StatusBadge>}
       </div>
 
-      {error && <p className="state-box state-error">Could not read records: {error}</p>}
-      {records === null && !error && <p className="state-box">Loading…</p>}
+      {error && <p className="state-box state-error">{t("Could not read records:")} {t(error)}</p>}
+      {records === null && !error && <p className="state-box">{t("Loading…")}</p>}
       {records !== null && records.length === 0 && (
-        <p className="state-box">No handovers yet.</p>
+        <p className="state-box">{t("No handovers yet.")}</p>
       )}
 
       {records !== null && records.length > 0 && (
@@ -136,24 +138,24 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
               <li key={r.id} className="check-row">
                 <div className="check-top">
                   <div className="roster-row-info">
-                    <strong>{EVENT_NAMES[r.event] ?? r.event}</strong>
+                    <strong>{t(EVENT_NAMES[r.event] ?? r.event)}</strong>
                     <span className="muted">
-                      {new Date(capturedAtOf(r)).toLocaleString()} · {summary(r)}
+                      {new Date(capturedAtOf(r)).toLocaleString()} · {summary(r, t)}
                     </span>
                   </div>
-                  <StatusBadge tone={b.tone}>{b.text}</StatusBadge>
+                  <StatusBadge tone={b.tone}>{t(b.text)}</StatusBadge>
                 </div>
 
                 {isDev && (
-                  <DetailHelp label="Handover Details">
-                    Receipt <code>{r.id.slice(0, 16)}…</code> · {otherKey(r).label}{' '}
+                  <DetailHelp label={t("Handover Details")}>
+                    Receipt <code>{r.id.slice(0, 16)}…</code> · {t(otherKey(r).label)}{' '}
                     <code>{fingerprint(otherKey(r).key)}</code> · trip {r.tripId}
                   </DetailHelp>
                 )}
 
                 {r.status === 'not_sent' && r.lastError && <p className="muted">{r.lastError}</p>}
                 {r.reviewCaseIds && r.reviewCaseIds.length > 0 && (
-                  <div className="inline-heading">Being Checked By Safeguarding <DetailHelp label="Case Number">{r.reviewCaseIds.join(', ')}</DetailHelp></div>
+                  <div className="inline-heading">{t("Being Checked By Safeguarding")} <DetailHelp label={t("Case Number")}>{r.reviewCaseIds.join(', ')}</DetailHelp></div>
                 )}
                 {notes[r.id] && <p className="muted">{notes[r.id]}</p>}
 
@@ -165,7 +167,7 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
                       disabled={sending !== null}
                       onClick={() => void sendAgain(r)}
                     >
-                      {sending === r.id ? 'Sending…' : 'Send Again'}
+                      {sending === r.id ? t('Sending…') : t('Send Again')}
                     </Button>
                   </div>
                 )}

@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
@@ -18,6 +19,7 @@ export function SweepCard({
   refreshKey: string;
   onClosed: (message: string) => void;
 }) {
+  const t = useText();
   const [sweep, setSweep] = useState<SweepStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function SweepCard({
     setError(null);
     try {
       const res = await closeRoute(actor, signer, tripId);
-      onClosed(`Route finished at ${new Date(res.closedAt).toLocaleTimeString()}.`);
+      onClosed(t`Route finished at ${new Date(res.closedAt).toLocaleTimeString()}.`);
       await load();
     } catch (e) {
       setError(explainIncidentError(e));
@@ -57,25 +59,25 @@ export function SweepCard({
   return (
     <div className="check-list">
       <div className="check-top">
-        <strong>Is The Van Empty?</strong>
+        <strong>{t("Is The Van Empty?")}</strong>
         {sweep && (
           <StatusBadge tone={closed ? 'idle' : blocked.length > 0 ? 'danger' : 'pass'}>
-            {closed ? 'Closed' : blocked.length > 0 ? `${blocked.length} Still on Van` : 'Van Empty'}
+            {closed ? t('Closed') : blocked.length > 0 ? t`${blocked.length} Still on Van` : t('Van Empty')}
           </StatusBadge>
         )}
       </div>
 
-      {sweep === null && !error && <p className="muted">Checking…</p>}
+      {sweep === null && !error && <p className="muted">{t("Checking…")}</p>}
       {closed && (
         <p className="muted">
-          Route closed{sweep.closedAt ? ` at ${new Date(sweep.closedAt).toLocaleTimeString()}` : ''}.
+          {t("Route closed")}{sweep.closedAt ? ` at ${new Date(sweep.closedAt).toLocaleTimeString()}` : ''}.
         </p>
       )}
 
       {sweep && !closed && blocked.length > 0 && (
         <>
           <p className="state-box state-error">
-            You can finish the route once every child has been handed over.
+            {t("You can finish the route once every child has been handed over.")}
           </p>
           <ul className="roster-list">
             {blocked.map((r) => (
@@ -84,26 +86,26 @@ export function SweepCard({
                   <strong>{r.displayName}</strong>
                   <span className="muted">{r.grade}</span>
                 </div>
-                <StatusBadge tone="danger">On Van</StatusBadge>
+                <StatusBadge tone="danger">{t("On Van")}</StatusBadge>
               </li>
             ))}
           </ul>
         </>
       )}
       {sweep && !closed && blocked.length === 0 && (
-        <p className="muted">No children left on the van. You can finish the route.</p>
+        <p className="muted">{t("No children left on the van. You can finish the route.")}</p>
       )}
 
       {sweep && !closed && (
         <div className="trip-actions">
-          <IconButton icon="refresh" label="Check Again" onClick={() => void load()} />
+          <IconButton icon="refresh" label={t("Check Again")} onClick={() => void load()} />
           <Button size="action" variant="primary" disabled={!signer || busy} onClick={() => void close()}>
-            {busy ? 'Finishing…' : 'Finish Route'}
+            {busy ? t('Finishing…') : t('Finish Route')}
           </Button>
         </div>
       )}
-      {sweep && !closed && !signer && <p className="muted">Enter your PIN in My Phone first.</p>}
-      {error && <p className="state-box state-error">{error}</p>}
+      {sweep && !closed && !signer && <p className="muted">{t("Enter your PIN in My Phone first.")}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
     </div>
   );
 }

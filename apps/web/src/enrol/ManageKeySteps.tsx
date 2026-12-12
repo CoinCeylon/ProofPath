@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import type { Actor } from '../api.js';
 import { fingerprint } from '../device/session.js';
@@ -15,6 +16,7 @@ export function ChangePinStep({
   lockedUntil: number;
   onChange: (current: string, next: string) => void;
 }) {
+  const t = useText();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -25,11 +27,11 @@ export function ChangePinStep({
     return (
       <div className="check-row pin-action">
         <div className="pin-copy">
-          <strong>3. Change PIN</strong>
-          <span className="muted">Pick a new PIN for this phone.</span>
+          <strong>{t("3. Change PIN")}</strong>
+          <span className="muted">{t("Pick a new PIN for this phone.")}</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>
-          Change PIN
+          {t("Change PIN")}
         </Button>
       </div>
     );
@@ -37,12 +39,12 @@ export function ChangePinStep({
 
   return (
     <div className="check-row">
-      <strong>3. Change PIN</strong>
-      <PinField label="Current PIN" value={current} onChange={setCurrent} autoComplete="current-password" />
-      <PinField label="New PIN" value={next} onChange={setNext} autoComplete="new-password" />
-      <PinField label="Confirm New PIN" value={next2} onChange={setNext2} autoComplete="new-password" />
-      {next2.length > 0 && next !== next2 && <p className="state-box state-error">New PINs do not match.</p>}
-      {waitSeconds > 0 && <p className="state-box state-error">Too many wrong PINs. Wait {waitSeconds}s.</p>}
+      <strong>{t("3. Change PIN")}</strong>
+      <PinField label={t("Current PIN")} value={current} onChange={setCurrent} autoComplete="current-password" />
+      <PinField label={t("New PIN")} value={next} onChange={setNext} autoComplete="new-password" />
+      <PinField label={t("Confirm New PIN")} value={next2} onChange={setNext2} autoComplete="new-password" />
+      {next2.length > 0 && next !== next2 && <p className="state-box state-error">{t("New PINs do not match.")}</p>}
+      {waitSeconds > 0 && <p className="state-box state-error">{t("Too many wrong PINs. Wait")} {waitSeconds}{t("s.")}</p>}
       <div className="btn-grid-2">
         <Button
           size="grid"
@@ -56,10 +58,10 @@ export function ChangePinStep({
             setOpen(false);
           }}
         >
-          Save PIN
+          {t("Save PIN")}
         </Button>
         <Button size="grid" variant="secondary" onClick={() => setOpen(false)}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
     </div>
@@ -83,6 +85,7 @@ export function ReplaceKeyStep({
   onFinish: () => void;
   onCancel: () => void;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState('');
@@ -92,25 +95,25 @@ export function ReplaceKeyStep({
     return (
       <div className="check-row">
         <div className="check-top">
-          <strong>4. Start Over</strong>
-          <StatusBadge tone="warn">Waiting</StatusBadge>
+          <strong>{t("4. Start Over")}</strong>
+          <StatusBadge tone="warn">{t("Waiting")}</StatusBadge>
         </div>
         <p className="muted">
-          If you are staff, give this new phone code to your van company or school: <code>{fingerprint(pendingKey)}</code>
+          {t("If you are staff, give this new phone code to your van company or school:")} <code>{fingerprint(pendingKey)}</code>
         </p>
         {isDev && (
           <>
-            <p className="muted">Current: <code>{fingerprint(oldKey)}</code></p>
+            <p className="muted">{t("Current:")} <code>{fingerprint(oldKey)}</code></p>
             <code style={{ wordBreak: 'break-all' }}>{pendingKey}</code>
           </>
         )}
-        {!actor && <p className="state-box">Sign in first to finish.</p>}
+        {!actor && <p className="state-box">{t("Sign in first to finish.")}</p>}
         <div className="btn-grid-2">
           <Button size="grid" variant="primary" disabled={disabled || !actor} onClick={onFinish}>
-            Finish
+            {t("Finish")}
           </Button>
           <Button size="grid" variant="secondary" disabled={disabled} onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </Button>
         </div>
       </div>
@@ -121,11 +124,11 @@ export function ReplaceKeyStep({
     return (
       <div className="check-row pin-action">
         <div className="pin-copy">
-          <strong>4. Forgot Your PIN?</strong>
-          <span className="muted">Start over with a new PIN. Use this if you forgot your PIN or lost the phone.</span>
+          <strong>{t("4. Forgot Your PIN?")}</strong>
+          <span className="muted">{t("Start over with a new PIN. Use this if you forgot your PIN or lost the phone.")}</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>
-          Start Over
+          {t("Start Over")}
         </Button>
       </div>
     );
@@ -133,12 +136,12 @@ export function ReplaceKeyStep({
 
   return (
     <div className="check-row">
-      <strong>4. Start Over</strong>
+      <strong>{t("4. Start Over")}</strong>
       <p className="muted">
-        Choose a new PIN. Your old PIN keeps working until you finish.
+        {t("Choose a new PIN. Your old PIN keeps working until you finish.")}
       </p>
-      <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
-      <PinField label="Confirm New PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
+      <PinField label={t("New PIN")} value={pin} onChange={setPin} autoComplete="new-password" />
+      <PinField label={t("Confirm New PIN")} value={pin2} onChange={setPin2} autoComplete="new-password" />
       <div className="btn-grid-2">
         <Button
           size="grid"
@@ -151,10 +154,10 @@ export function ReplaceKeyStep({
             setPin2('');
           }}
         >
-          Set New PIN
+          {t("Set New PIN")}
         </Button>
         <Button size="grid" variant="secondary" onClick={() => setOpen(false)}>
-          Cancel
+          {t("Cancel")}
         </Button>
       </div>
     </div>

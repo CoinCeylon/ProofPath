@@ -2,6 +2,15 @@
    Flat, sharp (0px corners), borderless, shadowless.
    Vertical journey spine and one-handed controls. */
 
+@font-face {
+  font-family: 'Noto Sans Sinhala';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/noto-sans-sinhala/files/noto-sans-sinhala-sinhala-wght-normal.woff2') format('woff2');
+  unicode-range: U+0D80-0DFF, U+200C-200D, U+25CC, U+111E0-111FF;
+}
+
 :root {
   color-scheme: light;
   --navy: #182633;
@@ -32,7 +41,7 @@
   --gap: 14px;
   --gutter: clamp(16px, 3vw, 28px);
   --bar: 60px;
-  --font: 'DM Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font: 'Noto Sans Sinhala', 'DM Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
   font: 400 15px/1.5 var(--font);
@@ -235,6 +244,17 @@ button:disabled { opacity: 0.42; cursor: not-allowed; }
 .app-shell-dev .mode-pill { background: var(--sky); color: var(--navy); }
 
 .top-right { gap: 6px; }
+.language-switch {
+  height: 40px;
+  padding-inline: 10px;
+  gap: 6px;
+  color: var(--blue);
+  background: var(--wash);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.app-shell-dev .language-switch { background: var(--ink-2); color: var(--sky-soft); }
+.app-shell-dev .language-switch:hover:enabled { background: var(--blue); color: white; }
 .dev-strip, .check-result { color: var(--muted); font-size: 13px; }
 
 .icon-button, .help-button {
@@ -1230,6 +1250,62 @@ input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; padding
   .diag-row > .pp-btn { font-size: 12.5px; }
   .diag-row { grid-template-columns: 40px minmax(0, 1fr) 38px 108px; }
   .health-tile strong { font-size: 13px; }
+}
+
+@media (max-width: 460px) {
+  .mode-pill { display: none; }
+  .brand { gap: 6px; }
+  .language-switch { padding-inline: 8px; }
+}
+
+/* Sinhala vowel signs need room above and below the baseline. */
+:lang(si) :is(h1, h2, h3, strong, .eyebrow, .tile-v, .sky-now-title, .role-tile-title) {
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+:lang(si) :is(.muted, .role-tile-sub, .tile-description, p, .field, .dialog-content) { line-height: 1.7; }
+:lang(si) :is(.pp-btn, .nav-btn, .pp-panel-head, .sky-stop-toggle, .action-tab-btn, .session-switch-btn) {
+  line-height: 1.55;
+  white-space: normal;
+  text-wrap: balance;
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+}
+:lang(si) .pp-btn-full { min-height: 50px; }
+:lang(si) .nav-btn { min-height: var(--bar); padding-inline: 3px; }
+:lang(si) :is(.pp-badge, .badge, .holder-pill) {
+  white-space: normal;
+  height: auto;
+  min-height: 26px;
+  line-height: 1.5;
+  padding-block: 4px;
+  letter-spacing: normal;
+}
+:lang(si) .pp-panel-right { flex-shrink: 0; max-width: 50%; }
+:lang(si) .session-who .muted { white-space: normal; }
+:lang(si) .workspace-picker h2 { font-size: clamp(23px, 6.6vw, 42px); }
+:lang(si) .tile-v { font-size: clamp(20px, 4.8vw, 28px); }
+:lang(si) .workspace-art { width: min(88%, 34dvh, 380px); }
+:lang(si) .mode-tile { gap: 10px; }
+:lang(si) .mode-grid { grid-auto-rows: auto; }
+:lang(si) .route-banner-top { flex-wrap: nowrap; }
+:lang(si) .route-banner-top > .route-banner-actions { flex-shrink: 0; }
+:lang(si) .sky-now-title { font-size: clamp(19px, 4.4vw, 25px); }
+:lang(si) .handover-step { height: auto; min-height: 40px; line-height: 1.6; white-space: normal; }
+@media (max-width: 420px) {
+  :lang(si) .session-switch-btn { padding-inline: 8px; }
+  :lang(si) .lock-cta-box strong { font-size: 13px; }
+  :lang(si) .lock-cta-box .pp-btn { min-height: 48px; }
+  :lang(si) .workspace-picker { padding-top: 0; }
+  :lang(si) .workspace-picker h2 { margin-bottom: 14px; }
+  :lang(si) .sky-step-panel-head { gap: 6px; }
+}
+@media (max-width: 359px) {
+  :lang(si) .tile-v { font-size: 18px; }
+  :lang(si) .workspace-art { width: min(88%, 30dvh); }
+  :lang(si) .session-who { padding-inline: 6px; }
+  :lang(si) .session-name { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

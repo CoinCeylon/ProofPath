@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useEffect, useRef, useState } from 'react';
 import { generateKeyPair, sign, utf8, verify } from '@proofpath/protocol';
 import { fetchStagingConfig, type StagingStatus } from './api.js';
@@ -15,6 +16,7 @@ interface CheckResult {
 const INITIAL: CheckResult = { status: 'idle', detail: 'Not tested yet' };
 
 export function PhoneChecks() {
+  const t = useText();
   const [camera, setCamera] = useState<CheckResult>(INITIAL);
   const [cryptoCheck, setCryptoCheck] = useState<CheckResult>(INITIAL);
   const [signerCheck, setSignerCheck] = useState<CheckResult>(INITIAL);
@@ -64,7 +66,7 @@ export function PhoneChecks() {
   }
 
   async function testCamera() {
-    setCamera({ status: 'running', detail: 'Requesting camera permission…' });
+    setCamera({ status: 'running', detail: t('Requesting camera permission…') });
     stopCamera();
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -97,7 +99,7 @@ export function PhoneChecks() {
   }
 
   async function testWebCrypto() {
-    setCryptoCheck({ status: 'running', detail: 'Testing signing…' });
+    setCryptoCheck({ status: 'running', detail: t('Testing signing…') });
     try {
       if (!window.crypto?.subtle) {
         throw new Error('crypto.subtle unavailable (HTTPS or localhost required)');
@@ -191,7 +193,7 @@ export function PhoneChecks() {
   }
 
   async function testPush() {
-    setPushCheck({ status: 'running', detail: 'Checking push support…' });
+    setPushCheck({ status: 'running', detail: t('Checking push support…') });
     try {
       if (!('Notification' in window) || !('PushManager' in window)) {
         throw new Error('Push unsupported (on iPhone, install to Home Screen first)');
@@ -214,7 +216,7 @@ export function PhoneChecks() {
   }
 
   async function testAudio() {
-    setAudioCheck({ status: 'running', detail: 'Playing alarm beep…' });
+    setAudioCheck({ status: 'running', detail: t('Playing alarm beep…') });
     try {
       type AudioContextCtor = typeof AudioContext;
       const Ctor: AudioContextCtor | undefined =
@@ -289,24 +291,24 @@ export function PhoneChecks() {
   return (
     <section className="card checks-page">
       <div className="trip-header">
-        <h2>Phone Checks</h2>
-        <DetailHelp label="About Phone Checks">
-          <p>Run the first four checks on every phone. Drivers and gate staff should also run the duty phone checks.</p>
+        <h2>{t("Phone Checks")}</h2>
+        <DetailHelp label={t("About Phone Checks")}>
+          <p>{t("Run the first four checks on every phone. Drivers and gate staff should also run the duty phone checks.")}</p>
         </DetailHelp>
       </div>
       <div className="check-groups">
         <section className="check-group">
-          <h3>All Phones</h3>
+          <h3>{t("All Phones")}</h3>
           <div className="diagnostics">
             <CheckRow
               title="Camera"
               icon="camera"
-              description="Opens a local preview to check QR scanning. Stop the camera when finished."
+              description={t("Opens a local preview to check QR scanning. Stop the camera when finished.")}
               result={camera}
-              actionLabel={cameraActive ? 'Stop Camera' : 'Test Camera'}
+              actionLabel={cameraActive ? t('Stop Camera') : t('Test Camera')}
               onAction={cameraActive ? () => {
                 stopCamera();
-                setCamera({ status: 'pass', detail: 'Camera test completed. The camera is off.' });
+                setCamera({ status: 'pass', detail: t('Camera test completed. The camera is off.') });
               } : () => void testCamera()}
               activeLabel={cameraActive ? 'Camera On' : undefined}
             >
@@ -318,59 +320,59 @@ export function PhoneChecks() {
             <CheckRow
               title="Signing"
               icon="signing"
-              description="Checks whether this browser can sign and verify handover data."
+              description={t("Checks whether this browser can sign and verify handover data.")}
               result={cryptoCheck}
-              actionLabel="Test Signing"
+              actionLabel={t("Test Signing")}
               onAction={() => void testWebCrypto()}
             />
 
             <CheckRow
               title="Device Key"
               icon="issuer"
-              description="Checks the signing key against a known result and tests PIN-protected storage."
+              description={t("Checks the signing key against a known result and tests PIN-protected storage.")}
               result={signerCheck}
-              actionLabel="Test Key"
+              actionLabel={t("Test Key")}
               onAction={() => void testDeviceSigner()}
             />
 
             <CheckRow
               title="Offline Support"
               icon="offline"
-              description="Registers the service worker so the app can open offline."
+              description={t("Registers the service worker so the app can open offline.")}
               result={swCheck}
-              actionLabel="Register"
+              actionLabel={t("Register")}
               onAction={() => void testServiceWorker()}
             />
           </div>
         </section>
         <section className="check-group">
-          <h3>Duty Phones</h3>
+          <h3>{t("Duty Phones")}</h3>
           <div className="diagnostics">
             <CheckRow
               title="Push Alerts"
               icon="alerts"
-              description="Checks notification permission and push support on this phone."
+              description={t("Checks notification permission and push support on this phone.")}
               result={pushCheck}
-              actionLabel="Test Push"
+              actionLabel={t("Test Push")}
               onAction={() => void testPush()}
             />
 
             <CheckRow
               title="Audio Alarm"
               icon="audio"
-              description="Plays a short test tone through this device."
+              description={t("Plays a short test tone through this device.")}
               result={audioCheck}
-              actionLabel="Play Beep"
+              actionLabel={t("Play Beep")}
               onAction={() => void testAudio()}
             />
 
             <CheckRow
               title="Screen Wake Lock"
               icon="wake"
-              description="Checks whether this phone can keep its screen on during duty."
+              description={t("Checks whether this phone can keep its screen on during duty.")}
               result={wakeCheck}
               activeLabel={wakeActive ? 'Screen Held On' : undefined}
-              actionLabel={wakeActive ? 'Release Lock' : 'Hold Wake Lock'}
+              actionLabel={wakeActive ? t('Release Lock') : t('Hold Wake Lock')}
               onAction={wakeActive ? () => void releaseWakeLock() : () => void testWakeLock()}
             />
           </div>
@@ -380,10 +382,10 @@ export function PhoneChecks() {
       {staging && (
         <div className="staging-box inline-heading">
           <h3>Staging Server{staging.blockers.length > 0 && ` · ${staging.blockers.length} Pending`}</h3>
-          <DetailHelp label="Staging Server Details">
+          <DetailHelp label={t("Staging Server Details")}>
             <p className="muted">
-              HTTPS ready: <strong>{staging.httpsReady ? 'Yes' : 'No'}</strong> · Push configured:{' '}
-              <strong>{staging.pushConfigured ? 'Yes' : 'No'}</strong> · SMS mode:{' '}
+              HTTPS ready: <strong>{staging.httpsReady ? t('Yes') : t('No')}</strong> · Push configured:{' '}
+              <strong>{staging.pushConfigured ? t('Yes') : t('No')}</strong> · SMS mode:{' '}
               <strong>{staging.smsMode}</strong>
             </p>
             {staging.blockers.length > 0 && (
@@ -418,18 +420,19 @@ const statusLabels: Record<CheckStatus, string> = {
 const statusIcons: Partial<Record<CheckStatus, IconName>> = { pass: 'check', fail: 'close' };
 
 function CheckRow({ title, icon, description, result, actionLabel, activeLabel, onAction, children }: CheckRowProps) {
+  const t = useText();
   return (
     <div className="diag-row">
-      <span className={`diag-status result-${result.status}`} title={statusLabels[result.status]}>
+      <span className={`diag-status result-${result.status}`} title={t(statusLabels[result.status])}>
         <AppIcon name={statusIcons[result.status] ?? icon} size={20} />
       </span>
       <div className="diag-info">
         <strong>{title}</strong>
         <span className={activeLabel ? `check-result result-${result.status}` : 'sr-only'} role="status">
-          {activeLabel ?? statusLabels[result.status]}
+          {activeLabel ?? t(statusLabels[result.status])}
         </span>
       </div>
-      <DetailHelp label={`${title} Details`}>
+      <DetailHelp label={t`${title} Details`}>
         <p>{description}</p>
         {result.status !== 'idle' && <p>{result.detail}</p>}
       </DetailHelp>

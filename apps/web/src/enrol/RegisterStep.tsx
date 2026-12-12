@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import { REGISTRY_ROLES } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -51,6 +52,7 @@ export function RegisterStep({
   onRegister: (label: string) => void;
   onOpenIssuer: () => void;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const [label, setLabel] = useState(guessDeviceLabel);
   const needsCredential = actor !== null && (REGISTRY_ROLES as readonly string[]).includes(actor.role);
@@ -80,19 +82,19 @@ export function RegisterStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>2. Link To Your Account</strong>
-        <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>
+        <strong>{t("2. Link To Your Account")}</strong>
+        <StatusBadge tone={badge.tone}>{t(badge.text)}</StatusBadge>
       </div>
 
-      {!actor && <p className="state-box">Sign in to link this phone.</p>}
+      {!actor && <p className="state-box">{t("Sign in to link this phone.")}</p>}
 
       {actor && enrolment?.state === 'unavailable' && (
-        <p className="state-box state-error">Could not check right now. Try again later.</p>
+        <p className="state-box state-error">{t("Could not check right now. Try again later.")}</p>
       )}
 
       {actor && enrolment?.state === 'found' && (
-        <DetailHelp label="Linked Phone">
-          {enrolment.value.deviceLabel} · Linked {new Date(enrolment.value.enrolledAt).toLocaleDateString()}
+        <DetailHelp label={t("Linked Phone")}>
+          {enrolment.value.deviceLabel} {t("· Linked")} {new Date(enrolment.value.enrolledAt).toLocaleDateString()}
           {isDev && ` · ${enrolment.value.keyId}`}
         </DetailHelp>
       )}
@@ -100,11 +102,11 @@ export function RegisterStep({
       {actor && !registered && (
         <div className="check-list">
           <label className="field">
-            <span>Phone Name</span>
+            <span>{t("Phone Name")}</span>
             <input type="text" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
           <Button size="full" variant="primary" disabled={disabled} onClick={() => onRegister(label)}>
-            Link This Phone
+            {t("Link This Phone")}
           </Button>
         </div>
       )}
@@ -112,21 +114,21 @@ export function RegisterStep({
       {needsCredential && (
         <div className="check-list">
           <div className="check-top">
-            <span className="muted">Approved By {actor?.role === 'driver' ? 'Van Company' : 'School'}</span>
-            <StatusBadge tone={cred.ok ? 'pass' : 'danger'}>{cred.text}</StatusBadge>
+            <span className="muted">{t("Approved By")} {actor?.role === 'driver' ? t('Van Company') : t('School')}</span>
+            <StatusBadge tone={cred.ok ? 'pass' : 'danger'}>{t(cred.text)}</StatusBadge>
           </div>
           <div className="inline-heading">
             Phone Code
             <DetailHelp label="Phone Code">
               <p>
-                Give this code to your {actor?.role === 'driver' ? 'van company' : 'school'} so they can approve this phone:{' '}
+                {t`Give this code to your ${actor?.role === 'driver' ? t('van company') : t('school')} so they can approve this phone:`}{' '}
                 <code>{fingerprint(publicKey)}</code>
               </p>
               {isDev && <code>{publicKey}</code>}
             </DetailHelp>
           </div>
           <div className="trip-actions">
-            <IconButton icon="refresh" label="Check Again" disabled={disabled} onClick={() => void recheck()} />
+            <IconButton icon="refresh" label={t("Check Again")} disabled={disabled} onClick={() => void recheck()} />
             {isDev && (
               <Button size="action" variant="dev" onClick={onOpenIssuer}>
                 Issuer Controls

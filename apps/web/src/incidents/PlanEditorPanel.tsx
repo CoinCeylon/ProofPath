@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import type { Hex } from '@proofpath/protocol';
 import type { PlanChangeKind } from '../actions/signedActions.js';
@@ -56,6 +57,7 @@ export function PlanEditorPanel({
   kids: ChildPlan[];
   onSaved: (message: string) => void;
 }) {
+  const t = useText();
   const options = actor.role === 'guardian' ? GUARDIAN_CHANGES : SCHOOL_CHANGES;
   const [ticked, setTicked] = useState<Set<Hex>>(() => new Set());
   const [kind, setKind] = useState<PlanChangeKind>(options[0]!);
@@ -68,15 +70,15 @@ export function PlanEditorPanel({
   const versions = new Set(chosen.map((k) => k.planVersion));
   const names = chosen.map((k) => k.displayName).join(', ');
   const problem = !signer
-    ? "Enter your PIN in My Phone to change the plan."
+    ? t("Enter your PIN in My Phone to change the plan.")
     : chosen.length === 0
-      ? 'Tick at least one child.'
+      ? t('Tick at least one child.')
       : versions.size > 1
-        ? 'These children have different plans today. Change them one at a time.'
+        ? t('These children have different plans today. Change them one at a time.')
         : kind === 'self_release' && !explicit
-          ? 'Tick the box to say they can walk home alone.'
+          ? t('Tick the box to say they can walk home alone.')
           : kind === 'schedule_edit' && note.trim().length === 0
-            ? 'Explain the change in the note.'
+            ? t('Explain the change in the note.')
             : null;
 
   async function save() {
@@ -92,7 +94,7 @@ export function PlanEditorPanel({
         changeKind: kind,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
-      onSaved(`${CHANGE_TEXT[kind].label} signed for ${names} (now plan v${first.planVersion + 1}).`);
+      onSaved(t`${t(CHANGE_TEXT[kind].label)} signed for ${names} (now plan v${first.planVersion + 1}).`);
       setTicked(new Set());
       setNote('');
       setExplicit(false);
@@ -106,16 +108,16 @@ export function PlanEditorPanel({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Change Today&apos;s Plan</strong>
+        <strong>{t("Change Today's Plan")}</strong>
       </div>
       <RiderTicks
-        title="Children"
-        riders={kids.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion} · ${k.expectedStages.join(' → ') || 'no travel'}` }))}
+        title={t("Children")}
+        riders={kids.map((k) => ({ ref: k.saltedRef, name: k.displayName, note: `plan v${k.planVersion} · ${k.expectedStages.join(' → ') || t('no travel')}` }))}
         ticked={ticked}
         onChange={setTicked}
       />
       <label className="field">
-        <span>Change</span>
+        <span>{t("Change")}</span>
         <select
           value={kind}
           onChange={(e) => {
@@ -125,27 +127,27 @@ export function PlanEditorPanel({
         >
           {options.map((k) => (
             <option key={k} value={k}>
-              {CHANGE_TEXT[k].label}
+              {t(CHANGE_TEXT[k].label)}
             </option>
           ))}
         </select>
       </label>
-      <p className="muted">{CHANGE_TEXT[kind].effect}</p>
+      <p className="muted">{t(CHANGE_TEXT[kind].effect)}</p>
       {kind === 'self_release' && (
         <label>
-          <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} /> As their guardian, I
-          allow {names || 'these children'} to leave the van alone at the home stop today. I am signing this myself.
+          <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} />{' '}
+          {t`As their guardian, I allow ${names || t('these children')} to leave the van alone at the home stop today. I am signing this myself.`}
         </label>
       )}
       <label className="field">
-        <span>Note {kind === 'schedule_edit' ? '(required)' : '(optional)'}</span>
+        <span>{t("Note")} {kind === 'schedule_edit' ? t('(required)') : t('(optional)')}</span>
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
       {problem && <p className="muted">{problem}</p>}
       <Button size="full" variant="primary" disabled={busy || problem !== null} onClick={() => void save()}>
-        {busy ? 'Saving…' : 'Save Change'}
+        {busy ? t('Saving…') : t('Save Change')}
       </Button>
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
     </div>
   );
 }

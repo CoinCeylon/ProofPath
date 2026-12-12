@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { collectorFingerprint, signCollectorBinding } from '@proofpath/protocol';
 import { signInviteClaim } from '../actions/signedActions.js';
@@ -57,10 +58,9 @@ async function claimWith(open: UnlockedPass): Promise<CollectorEntry> {
   );
 }
 
-const placeText = (link: InviteLink) =>
-  link.location === 'school_gate' ? `at the school gate (${link.stopId.slice(5)})` : 'at the family home stop';
-
 export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAccepted: (entry: CollectorEntry) => void }) {
+  const t = useText();
+  const place = link.location === 'school_gate' ? t`at the school gate (${link.stopId.slice(5)})` : t('at the family home stop');
   const [entry, setEntry] = useState<CollectorEntry | null>(() => getCollectorEntry(link.token));
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
@@ -83,7 +83,7 @@ export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAc
       onAccepted(done);
     } catch (e) {
       if (e instanceof PinLockedError) setLockedUntil(e.lockedUntil);
-      setError(e instanceof WrongPinError ? 'Wrong PIN.' : explainPassError(e));
+      setError(e instanceof WrongPinError ? t('Wrong PIN.') : explainPassError(e));
       setEntry(getCollectorEntry(link.token));
     } finally {
       unlocked?.lock();
@@ -97,56 +97,55 @@ export function AcceptInvitePanel({ link, onAccepted }: { link: InviteLink; onAc
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>Pickup Invite</strong>
-        <span className={`badge ${claimed ? 'badge-pass' : 'badge-running'}`}>{claimed ? 'Accepted' : 'New'}</span>
+        <strong>{t("Pickup Invite")}</strong>
+        <span className={`badge ${claimed ? 'badge-pass' : 'badge-running'}`}>{claimed ? t('Accepted') : t('New')}</span>
       </div>
       <p className="muted">
-        <strong>{link.collectorName}</strong>, you have been asked to collect {link.childRefs.length} {link.childRefs.length === 1 ? 'child' : 'children'}{' '}
-        {placeText(link)}.
+        <strong>{link.collectorName}</strong>{t`, you have been asked to collect ${link.childRefs.length} ${link.childRefs.length === 1 ? 'child' : 'children'} ${place}.`}
       </p>
 
       {!entry && (
         <>
           <p className="muted">
-            Choose a 6 to 12 digit PIN for this pass. You will need it again at the pickup.
+            {t("Choose a 6 to 12 digit PIN for this pass. You will need it again at the pickup.")}
           </p>
-          <PinField label="New PIN" value={pin} onChange={setPin} autoComplete="new-password" />
-          <PinField label="Repeat PIN" value={pin2} onChange={setPin2} autoComplete="new-password" />
-          {pin2.length > 0 && pin !== pin2 && <p className="muted">The PINs do not match.</p>}
+          <PinField label={t("New PIN")} value={pin} onChange={setPin} autoComplete="new-password" />
+          <PinField label={t("Repeat PIN")} value={pin2} onChange={setPin2} autoComplete="new-password" />
+          {pin2.length > 0 && pin !== pin2 && <p className="muted">{t("The PINs do not match.")}</p>}
           <button type="button" disabled={busy || !pinOk} onClick={() => void run(() => createCollectorEntry(link, pin))}>
-            {busy ? 'Accepting…' : 'Accept Invite'}
+            {busy ? t('Accepting…') : t('Accept Invite')}
           </button>
         </>
       )}
 
       {entry && !claimed && (
         <>
-          <p className="state-box">The invite was not accepted yet. Enter your PIN to try again.</p>
+          <p className="state-box">{t("The invite was not accepted yet. Enter your PIN to try again.")}</p>
           <PinField label="PIN" value={pin} onChange={setPin} autoComplete="current-password" />
-          {lockSeconds > 0 && <p className="muted">Too many wrong PINs. Try Again in {lockSeconds}s.</p>}
+          {lockSeconds > 0 && <p className="muted">{t("Too many wrong PINs. Try Again in")} {lockSeconds}{t("s.")}</p>}
           <button
             type="button"
             disabled={busy || !pinOk || lockSeconds > 0}
             onClick={() => void run(() => unlockCollectorEntry(link.token, pin))}
           >
-            {busy ? 'Trying…' : 'Try Again'}
+            {busy ? t('Trying…') : t('Try Again')}
           </button>
         </>
       )}
 
       {entry && claimed && (
         <>
-          <p className="muted">Show this match code to the parent. It must be the same on both phones.</p>
+          <p className="muted">{t("Show this match code to the parent. It must be the same on both phones.")}</p>
           <p className="fingerprint">
             <strong>{entry.fingerprint}</strong>
           </p>
           <p className="muted">
-            Keep this page. When the parent approves, your pass will get ready by itself.
+            {t("Keep this page. When the parent approves, your pass will get ready by itself.")}
           </p>
         </>
       )}
 
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
     </div>
   );
 }

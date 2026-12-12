@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { fingerprint } from '../device/session.js';
 import type { RegistrySnapshot } from '../registryApi.js';
 
@@ -18,6 +19,7 @@ export function CredentialsSection({
   disabled: boolean;
   onRevoke: (publicKey: string) => void;
 }) {
+  const t = useText();
   return (
     <div className="check-row">
       <strong>Credentials in the Coordinator&apos;s Registry ({reg.credentials.length})</strong>
@@ -28,7 +30,7 @@ export function CredentialsSection({
             <div>
               <strong>
                 {c.actorId}
-                {c.publicKeyHex === phoneKey ? ' (this phone)' : ''}
+                {c.publicKeyHex === phoneKey ? t(' (this phone)') : ''}
               </strong>
               <div className="muted">
                 {c.role} · issued by {c.issuerId}
@@ -45,7 +47,7 @@ export function CredentialsSection({
                 disabled={disabled || c.status !== 'active'}
                 onClick={() => onRevoke(c.publicKeyHex)}
               >
-                Revoke
+                {t("Revoke")}
               </button>
             </div>
           </li>

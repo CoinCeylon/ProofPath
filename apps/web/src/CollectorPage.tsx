@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import { AcceptInvitePanel } from './collector/AcceptInvitePanel.js';
 import { listCollectorEntries, type CollectorEntry } from './collector/collectorWallet.js';
@@ -8,6 +9,7 @@ import { AppIcon } from './ui/icons.js';
 import { DetailHelp, StatusBadge } from './ui/primitives.js';
 
 export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
+  const t = useText();
   const [entries, setEntries] = useState<CollectorEntry[]>(() => listCollectorEntries());
   const [link, setLink] = useState<InviteLink | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -38,15 +40,15 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
           <AppIcon name="collector" size={26} />
           <div className="trip-title-block">
             <div className="inline-heading">
-              <h2>Pickup Passes</h2>
-              <DetailHelp label="About Pickup Passes">A parent can send you a one-time pass to collect their child. Your PIN keeps it safe.</DetailHelp>
+              <h2>{t("Pickup Passes")}</h2>
+              <DetailHelp label={t("About Pickup Passes")}>{t("A parent can send you a one-time pass to collect their child. Your PIN keeps it safe.")}</DetailHelp>
             </div>
           </div>
         </div>
         <StatusBadge tone="idle">{entries.length} Pass{entries.length === 1 ? '' : 'es'}</StatusBadge>
       </div>
 
-      {linkError && <p className="state-box state-error">{linkError}</p>}
+      {linkError && <p className="state-box state-error">{t(linkError)}</p>}
 
       <div className="check-list">
         {linkIsNew && <AcceptInvitePanel key={link.token} link={link} onAccepted={accepted} />}
@@ -63,7 +65,7 @@ export function CollectorPage({ inviteHash }: { inviteHash: string | null }) {
         )}
 
         {entries.length === 0 && !linkIsNew && (
-          <p className="state-box">No pickup passes yet. Open the invite link a parent sent you.</p>
+          <p className="state-box">{t("No pickup passes yet. Open the invite link a parent sent you.")}</p>
         )}
       </div>
     </section>

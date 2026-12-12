@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
@@ -6,6 +7,7 @@ import QRCode from 'qrcode';
 // screen without making the code too dense to scan from another phone.
 
 export function QrCode({ text, label, reveal = false }: { text: string; label: string; reveal?: boolean }) {
+  const t = useText();
   const box = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +26,8 @@ export function QrCode({ text, label, reveal = false }: { text: string; label: s
     if (reveal && svg) box.current?.scrollIntoView({ block: 'nearest' });
   }, [reveal, svg]);
 
-  if (error) return <p className="state-box state-error">Could not draw the code: {error}</p>;
-  if (!svg) return <p className="muted">Drawing code…</p>;
+  if (error) return <p className="state-box state-error">{t("Could not draw the code:")} {t(error)}</p>;
+  if (!svg) return <p className="muted">{t("Drawing code…")}</p>;
   return (
     <div ref={box} className="qr-box" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} />
   );

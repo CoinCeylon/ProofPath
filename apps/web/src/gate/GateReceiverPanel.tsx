@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { checkGatePair, decodeHandoverQr, verifyGateEvidence, type GateReturn, type Hex } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -51,6 +52,7 @@ export function GateReceiverPanel({
   onDone: (result: GateClaimResult) => void;
   onHold?: (on: boolean) => void;
 }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const roster = riders.map((r) => r.ref);
   const [ticked, setTicked] = useState<Set<Hex>>(() => new Set(defaultTicked));
@@ -102,7 +104,7 @@ export function GateReceiverPanel({
     };
     const verdict = verifyGateEvidence(evidence);
     if (!verdict.ok) {
-      setStatus({ kind: 'error', message: 'Something did not match, so nothing was handed over. Start again.' });
+      setStatus({ kind: 'error', message: t('Something did not match, so nothing was handed over. Start again.') });
       return;
     }
     setStatus({ kind: 'committing' });
@@ -123,7 +125,7 @@ export function GateReceiverPanel({
       if (isGateListCode(text)) {
         const list = decodeGateList(text);
         if (list.kind !== 'giver') {
-          setNote('That is the wrong code. Scan the code on their phone.');
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         nextList = list;
@@ -131,16 +133,16 @@ export function GateReceiverPanel({
       } else {
         const qr = decodeHandoverQr(text);
         if (qr.kind !== 'gate-return') {
-          setNote('That is the wrong code. Scan the code on their phone.');
+          setNote(t('That is the wrong code. Scan the code on their phone.'));
           return false;
         }
         const verdict = checkGatePair(shown.signed.offer, shown.signed.signature, qr.ret, qr.signature);
         if (verdict.errors.includes('offer_digest_mismatch')) {
-          setNote('That code is for a different handover. Scan the code on their phone.');
+          setNote(t('That code is for a different handover. Scan the code on their phone.'));
           return false;
         }
         if (!verdict.ok) {
-          setNote('That code did not check out. Ask them to show it again.');
+          setNote(t('That code did not check out. Ask them to show it again.'));
           return false;
         }
         nextRet = { ret: qr.ret, signature: qr.signature };
@@ -156,7 +158,7 @@ export function GateReceiverPanel({
       void finish(shown, nextRet, nextList);
       return true;
     }
-    setNote(nextRet ? 'Got the first code. Now scan the second one.' : 'Got the second code. Now scan the first one.');
+    setNote(nextRet ? t('Got the first code. Now scan the second one.') : t('Got the second code. Now scan the first one.'));
     return false;
   }
 
@@ -170,22 +172,22 @@ export function GateReceiverPanel({
 
       {!shown && (
         <>
-          <RiderTicks title="Children I Can See Now" riders={riders} ticked={ticked} onChange={setTicked} />
+          <RiderTicks title={t("Children I Can See Now")} riders={riders} ticked={ticked} onChange={setTicked} />
           <Button size="full" variant="primary" onClick={showOffer}>
             <AppIcon name="handover" size={18} />
-            Confirm Count And Show Code
+            {t("Confirm Count And Show Code")}
           </Button>
         </>
       )}
 
       {shown && status.kind === 'idle' && (
         <>
-          <HandoverStepBar step1="Show My Codes" step2="Scan Their Codes" current={stepState} />
+          <HandoverStepBar step1={t("Show My Codes")} step2={t("Scan Their Codes")} current={stepState} />
 
           <div className="handover-who">
-            <span className="handover-who-label">Count Confirmed</span>
+            <span className="handover-who-label">{t("Count Confirmed")}</span>
             <span className="handover-who-names">
-              {shown.observed.length} Of {roster.length} Children Ticked
+              {shown.observed.length} {t("Of")} {roster.length} {t("Children Ticked")}
             </span>
           </div>
 
@@ -196,62 +198,61 @@ export function GateReceiverPanel({
           {secondsLeft > 0 && !scanning ? (
             <>
               <div className="qr-stage">
-                <strong>1 · First Code</strong>
-                <QrCode text={shown.signed.qr} label="Code 1" reveal />
+                <strong>{t("1 · First Code")}</strong>
+                <QrCode text={shown.signed.qr} label={t("Code 1")} reveal />
                 <DevCopyCode text={shown.signed.qr} />
               </div>
               <div className="qr-stage">
-                <strong>2 · Second Code</strong>
-                <QrCode text={shown.signed.listQr} label="Code 2" />
+                <strong>{t("2 · Second Code")}</strong>
+                <QrCode text={shown.signed.listQr} label={t("Code 2")} />
                 <DevCopyCode text={shown.signed.listQr} />
               </div>
             </>
           ) : !scanning ? (
             <p className="state-box">
-              The codes ran out of time, so nothing was handed over. If they already scanned them, scan their codes below.
-              If not, start again.
+              {t("The codes ran out of time, so nothing was handed over. If they already scanned them, scan their codes below. If not, start again.")}
             </p>
           ) : null}
 
           {!scanning ? (
             <div className="btn-grid-2">
               <Button size="grid" variant="primary" onClick={() => setScanning(true)}>
-                Scan Their Codes
+                {t("Scan Their Codes")}
               </Button>
               <Button size="grid" variant="secondary" onClick={startOver}>
-                Change Ticks
+                {t("Change Ticks")}
               </Button>
             </div>
           ) : (
             <QrScanner
-              prompt="Scan Their First Code, Then The Second"
+              prompt={t("Scan Their First Code, Then The Second")}
               onScan={onScan}
               onCancel={() => setScanning(false)}
             />
           )}
 
           <DevPasteCode onCode={onScan} />
-          {note && <p className="state-box">{note}</p>}
+          {note && <p className="state-box">{t(note)}</p>}
         </>
       )}
 
-      {status.kind === 'committing' && <p className="state-box">Saving…</p>}
+      {status.kind === 'committing' && <p className="state-box">{t("Saving…")}</p>}
       {status.kind === 'done' && (
         <div className="handover-success" role="status">
           <span className="handover-success-icon">
             <AppIcon name="check" size={18} />
           </span>
           <div className="handover-success-copy">
-            <strong>Handed Over</strong>
+            <strong>{t("Handed Over")}</strong>
             <span>{describeGateResult(status.result, riderName)}</span>
           </div>
         </div>
       )}
       {status.kind === 'error' && (
         <>
-          <p className="state-box state-error">{status.message}</p>
+          <p className="state-box state-error">{t(status.message)}</p>
           <Button size="full" variant="primary" onClick={startOver}>
-            Start Again
+            {t("Start Again")}
           </Button>
         </>
       )}

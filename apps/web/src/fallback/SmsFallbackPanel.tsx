@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
@@ -34,6 +35,7 @@ export function SmsFallbackPanel({
   onCommitted: (result: FallbackCommit) => void;
   onHold?: (on: boolean) => void;
 }) {
+  const t = useText();
   const [open, setOpen] = useState(false);
   const [challenge, setChallenge] = useState<SmsChallenge | null>(null);
   const [code, setCode] = useState('');
@@ -86,7 +88,7 @@ export function SmsFallbackPanel({
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}>
-        Guardian Can&apos;t Scan? Use an SMS Code ({event})
+        {t`Guardian Can't Scan? Use an SMS Code (${event})`}
       </button>
     );
   }
@@ -95,21 +97,21 @@ export function SmsFallbackPanel({
     <div className="check-row">
       <div className="check-top">
         <strong>
-          {event} by SMS Code · {names}
+          {t`${event} by SMS Code · ${names}`}
         </strong>
-        <span className="badge badge-running">Backup</span>
+        <span className="badge badge-running">{t("Backup")}</span>
       </div>
       <p className="muted">
-        Only use this if scanning does not work. The parent gets a text message with a code and reads it out to you.
+        {t("Only use this if scanning does not work. The parent gets a text message with a code and reads it out to you.")}
       </p>
 
       {!challenge && !done && (
         <div className="trip-actions">
           <button type="button" disabled={busy} onClick={() => void send()}>
-            {busy ? 'Sending…' : "Text A Code To The Parent"}
+            {busy ? t('Sending…') : t("Text A Code To The Parent")}
           </button>
           <button type="button" onClick={() => setOpen(false)}>
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
       )}
@@ -117,11 +119,11 @@ export function SmsFallbackPanel({
       {challenge && !done && (
         <>
           <p className="state-box">
-            Code sent by SMS to {challenge.maskedPhone ?? "the guardian's registered phone"}. It expires at{' '}
-            {new Date(challenge.expiresAt).toLocaleTimeString()}. Ask the guardian to read it to you.
+            {t("Code sent by SMS to")} {challenge.maskedPhone ?? t("the guardian's registered phone")}{t(". It expires at")}{' '}
+            {new Date(challenge.expiresAt).toLocaleTimeString()}{t(". Ask the guardian to read it to you.")}
           </p>
           <label className="field">
-            <span>Code The Parent Reads Out</span>
+            <span>{t("Code The Parent Reads Out")}</span>
             <input
               value={code}
               inputMode="numeric"
@@ -132,10 +134,10 @@ export function SmsFallbackPanel({
           </label>
           <div className="trip-actions">
             <button type="button" disabled={busy || code.length !== 6} onClick={() => void confirm()}>
-              {busy ? 'Saving…' : 'Confirm Handover'}
+              {busy ? t('Saving…') : t('Confirm Handover')}
             </button>
             <button type="button" disabled={busy} onClick={() => void send()}>
-              Send a New Code
+              {t("Send a New Code")}
             </button>
           </div>
         </>
@@ -143,11 +145,11 @@ export function SmsFallbackPanel({
 
       {done && (
         <p className="state-box">
-          Recorded as an SMS-code handover · receipt <code>{done.receiptHash.slice(0, 16)}…</code> ·{' '}
+          {t("Recorded as an SMS-code handover · receipt")} <code>{done.receiptHash.slice(0, 16)}…</code> ·{' '}
           {done.updatedRiders.map((u) => `${u.riderId} → ${u.currentHolder}`).join(', ')}
         </p>
       )}
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
     </div>
   );
 }

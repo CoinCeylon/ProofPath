@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useState } from 'react';
 import type { Actor } from './api.js';
 import { FamilyReceiptsCard } from './audit/FamilyReceiptsCard.js';
@@ -50,17 +51,18 @@ const EVENT_NAMES: Readonly<Record<string, string>> = {
 };
 
 function CaseNotes({ child, isDev }: { child: ChildPlan; isDev: boolean }) {
+  const t = useText();
   if (child.openCases.length === 0 && child.resolutions.length === 0) return null;
   return (
     <ul className="phase-list">
       {child.openCases.map((c) => (
         <li key={c.id}>
-          <StatusBadge tone="warn">Being Checked</StatusBadge> {c.summary}
+          <StatusBadge tone="warn">{t("Being Checked")}</StatusBadge> {c.summary}
         </li>
       ))}
       {child.resolutions.map((r) => (
         <li key={r.resolutionId}>
-          <StatusBadge tone="pass">Resolved</StatusBadge> {new Date(r.resolvedAt).toLocaleTimeString()} ·{' '}
+          <StatusBadge tone="pass">{t("Resolved")}</StatusBadge> {new Date(r.resolvedAt).toLocaleTimeString()} ·{' '}
           {r.resolutionSummary}
           {isDev && (
             <>
@@ -75,13 +77,14 @@ function CaseNotes({ child, isDev }: { child: ChildPlan; isDev: boolean }) {
 }
 
 function Timeline({ accounts, isDev }: { accounts: WitnessAccount[]; isDev: boolean }) {
-  if (accounts.length === 0) return <p className="muted">No handovers confirmed yet today.</p>;
+  const t = useText();
+  if (accounts.length === 0) return <p className="muted">{t("No handovers confirmed yet today.")}</p>;
   const sorted = [...accounts].sort((a, b) => a.committedAt.localeCompare(b.committedAt));
   return (
     <ol className="phase-list">
       {sorted.map((w) => (
         <li key={`${w.kind}-${w.receiptHash}`}>
-          <strong>{EVENT_NAMES[w.event] ?? w.event}</strong> · {new Date(w.capturedAt).toLocaleTimeString()}
+          <strong>{t(EVENT_NAMES[w.event] ?? w.event)}</strong> · {new Date(w.capturedAt).toLocaleTimeString()}
           {isDev && (
             <>
               {' '}
@@ -98,20 +101,21 @@ function Timeline({ accounts, isDev }: { accounts: WitnessAccount[]; isDev: bool
 type DrawerTab = 'collector' | 'plan' | 'receipts' | null;
 
 export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<DrawerTab>(null);
 
-  if (state.status === 'loading') return <section className="card">Loading today&apos;s plan…</section>;
-  if (state.status === 'empty') return <section className="card">{state.reason}</section>;
+  if (state.status === 'loading') return <section className="card">{t("Loading today's plan…")}</section>;
+  if (state.status === 'empty') return <section className="card">{t(state.reason)}</section>;
   if (state.status === 'error') {
     return (
       <section className="card">
-        <p className="state-box state-error">Could not load today&apos;s plan: {state.message}</p>
+        <p className="state-box state-error">{t("Could not load today's plan:")} {t(state.message)}</p>
         <Button size="action" variant="secondary" onClick={() => void reload()}>
-          Retry
+          {t("Retry")}
         </Button>
       </section>
     );
@@ -139,18 +143,17 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             <div className="sky-child-row-top">
               <div className="inline-heading">
                 <span className="sky-child-name">{c.displayName}</span>
-                <DetailHelp label={`Rider Details For ${c.displayName}`}>
-                  <p>Grade {c.grade} · {schoolName.get(c.schoolId) ?? c.schoolId}</p>
+                <DetailHelp label={t`Rider Details For ${c.displayName}`}>
+                  <p>{t("Grade")} {c.grade} · {schoolName.get(c.schoolId) ?? c.schoolId}</p>
                   {isDev && <p>Plan version {c.planVersion}</p>}
                 </DetailHelp>
               </div>
-              <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+              <StatusBadge tone={st.tone}>{t(st.label)}</StatusBadge>
             </div>
 
             {c.authorizedCollector && (
               <p className="muted">
-                Someone else is collecting at the{' '}
-                {c.authorizedCollector.stopId.startsWith('gate:') ? 'school gate' : 'home stop'} today.
+                {t`Someone else is collecting at the ${c.authorizedCollector.stopId.startsWith('gate:') ? t('school gate') : t('home stop')} today.`}
               </p>
             )}
             {(c.openCases.length > 0 || c.resolutions.length > 0) && (
@@ -158,7 +161,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
             )}
             {hasHistory && (
               <CollapsiblePanel
-                title="Today's Timeline"
+                title={t("Today's Timeline")}
                 subtitle={`${c.witnessAccounts.length} confirmed`}
               >
                 <Timeline accounts={c.witnessAccounts} isDev={isDev} />
@@ -174,14 +177,14 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
     <div className="check-list">
       <div className="trip-header">
         <div className="trip-title-block">
-          <h2>Today · {trip.vanLabel}</h2>
+          <h2>{t("Today ·")} {trip.vanLabel}</h2>
           <p className="muted">{trip.date}</p>
         </div>
         <div className="trip-actions">
-          {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+          {isDev && <DetailHelp label={t("Trip Details")}><p>Trip ID · {trip.id}</p></DetailHelp>}
           <IconButton
             icon={held ? 'clock' : 'refresh'}
-            label={held ? 'Refresh After Handover' : 'Refresh'}
+            label={held ? t('Refresh After Handover') : t('Refresh')}
             onClick={() => void reload()}
           />
         </div>
@@ -190,15 +193,15 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
       {notice && <p className="state-box">{notice}</p>}
 
       <div className="sky-grid">
-        <section className="sky-col" aria-label="Child Journey">
+        <section className="sky-col" aria-label={t("Child Journey")}>
           <CustodyStepper plans={plans} activeBody={childrenInsideActiveStep} />
         </section>
 
-        <section className="sky-col" aria-label="Handover And Options">
+        <section className="sky-col" aria-label={t("Handover And Options")}>
           {!signer && hasPendingHandover && (
             <div className="sky-dock">
               <LockCta
-                reason="Your PIN lets this phone confirm when you hand over or collect your child. It stays on this phone."
+                reason={t("Your PIN lets this phone confirm when you hand over or collect your child. It stays on this phone.")}
                 onUnlock={onOpenSetup}
               />
             </div>
@@ -210,11 +213,11 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 key={`h1-${h1.map((k) => k.riderId).join()}`}
                 actor={actor}
                 signer={signer}
-                title="Morning Pickup · Scan The Driver's Code"
+                title={t("Morning Pickup · Scan The Driver's Code")}
                 expect={{ event: 'H1', tripId: trip.id, giverRole: 'guardian' }}
                 childName={(ref) => h1.find((k) => k.saltedRef === ref)?.displayName ?? null}
                 onCommitted={(r) => {
-                  setNotice(`Handed over (${r.updatedRiders.length} child${r.updatedRiders.length === 1 ? '' : 'ren'}).`);
+                  setNotice(t`Handed over (${r.updatedRiders.length} child${r.updatedRiders.length === 1 ? '' : 'ren'}).`);
                   void reload();
                 }}
                 onHold={(on) => hold('h1', on)}
@@ -228,11 +231,11 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 key={`dropoff-${dropoff.map((k) => k.riderId).join()}`}
                 actor={actor}
                 signer={signer}
-                title="Drop-Off At School · Scan The Gate Code"
+                title={t("Drop-Off At School · Scan The Gate Code")}
                 expect={{ event: 'direct_dropoff', tripId: trip.id, giverRole: 'guardian' }}
                 childName={(ref) => dropoff.find((k) => k.saltedRef === ref)?.displayName ?? null}
                 onCommitted={(r) => {
-                  setNotice(`Dropped off at school (${r.updatedRiders.length}).`);
+                  setNotice(t`Dropped off at school (${r.updatedRiders.length}).`);
                   void reload();
                 }}
                 onHold={(on) => hold('dropoff', on)}
@@ -246,7 +249,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 key={`h4-${h4.map((k) => k.riderId).join()}`}
                 actor={actor}
                 signer={signer}
-                title="Home Drop-Off · Show Your Code"
+                title={t("Home Drop-Off · Show Your Code")}
                 makeOffer={(s) =>
                   makeStopOffer(s, {
                     event: 'H4',
@@ -260,7 +263,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 }
                 childName={(ref) => plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`}
                 onCommitted={(r) => {
-                  setNotice(`Received at home (${r.updatedRiders.length}).`);
+                  setNotice(t`Received at home (${r.updatedRiders.length}).`);
                   void reload();
                 }}
                 onHold={(on) => hold('h4', on)}
@@ -270,7 +273,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
 
           {/* Secondary Guardian Tabs */}
           <div className="card compact">
-            <div className="action-tab-bar" role="tablist" aria-label="Guardian Actions">
+            <div className="action-tab-bar" role="tablist" aria-label={t("Guardian Actions")}>
               <button
                 type="button"
                 role="tab"
@@ -278,7 +281,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 className={`action-tab-btn ${drawer === 'collector' ? 'active' : ''}`}
                 onClick={() => toggleDrawer('collector')}
               >
-                Collector Pass
+                {t("Collector Pass")}
               </button>
               <button
                 type="button"
@@ -287,7 +290,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 className={`action-tab-btn ${drawer === 'plan' ? 'active' : ''}`}
                 onClick={() => toggleDrawer('plan')}
               >
-                Change Plan
+                {t("Change Plan")}
               </button>
               <button
                 type="button"
@@ -296,7 +299,7 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
                 className={`action-tab-btn ${drawer === 'receipts' ? 'active' : ''}`}
                 onClick={() => toggleDrawer('receipts')}
               >
-                History
+                {t("History")}
               </button>
             </div>
 

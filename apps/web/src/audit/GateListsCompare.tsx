@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { saltedOrder, verifyGateEvidence } from '@proofpath/protocol';
 import { fingerprint } from '../device/session.js';
 import type { GateClaimRecord } from './auditApi.js';
@@ -24,6 +25,7 @@ function verdict(r: Row): { text: string; cls: string } {
 }
 
 function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: string) => string }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const e = claim.evidence;
   const check = verifyGateEvidence(e);
@@ -39,28 +41,28 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
           {claim.phase} · {claim.schoolId} · Batch {claim.batchId}
         </strong>
         <span className={`badge ${oneSided === 0 ? 'badge-pass' : 'badge-fail'}`}>
-          {oneSided === 0 ? 'Lists Agree' : `${oneSided} On One List Only`}
+          {oneSided === 0 ? t('Lists Agree') : t`${oneSided} On One List Only`}
         </span>
       </div>
       <p className="muted">
-        {claim.receivingActorId ?? e.offer.receiverRole} ticked {e.receiverObserved.length} ·{' '}
-        {claim.givingActorId ?? e.offer.giverRole} ticked {e.giverObserved.length} · {e.roster.length} children ·{' '}
+        {claim.receivingActorId ?? e.offer.receiverRole} {t("ticked")} {e.receiverObserved.length} ·{' '}
+        {claim.givingActorId ?? e.offer.giverRole} {t("ticked")} {e.giverObserved.length} · {e.roster.length} {t("children ·")}{' '}
         {new Date(claim.committedAt).toLocaleString()}
         {isDev && <> · keys <code>{fingerprint(e.offer.receiverKey)}</code> / <code>{fingerprint(e.ret.giverKey)}</code> · plan v{claim.planVersion}</>}
       </p>
       <p className={`state-box ${check.ok ? '' : 'state-error'}`}>
         {check.ok
-          ? 'Checked: both phones signed these lists and nothing was changed.'
-          : `Warning: these lists could not be checked.${isDev ? ` (${check.errors.join(', ')})` : ''}`}
+          ? t('Checked: both phones signed these lists and nothing was changed.')
+          : t`Warning: these lists could not be checked.${isDev ? ` (${check.errors.join(', ')})` : ''}`}
       </p>
-      <div className="table-scroll" role="region" aria-label="Gate List Comparison" tabIndex={0}>
+      <div className="table-scroll" role="region" aria-label={t("Gate List Comparison")} tabIndex={0}>
         <table className="audit-table">
           <thead>
             <tr>
-              <th>Child</th>
-              <th>Receiving Phone</th>
-              <th>Giving Phone</th>
-              <th>Result</th>
+              <th>{t("Child")}</th>
+              <th>{t("Receiving Phone")}</th>
+              <th>{t("Giving Phone")}</th>
+              <th>{t("Result")}</th>
             </tr>
           </thead>
           <tbody>
@@ -72,7 +74,7 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
                   <td>{r.receiver ? '✓' : '—'}</td>
                   <td>{r.giver ? '✓' : '—'}</td>
                   <td>
-                    <span className={`badge ${v.cls}`}>{v.text}</span>
+                    <span className={`badge ${v.cls}`}>{t(v.text)}</span>
                   </td>
                 </tr>
               );
@@ -80,13 +82,14 @@ function BatchLists({ claim, nameOf }: { claim: GateClaimRecord; nameOf: (ref: s
           </tbody>
         </table>
       </div>
-      {claim.caseIds.length > 0 && <p className="muted">Review case(s) opened: {claim.caseIds.join(', ')}</p>}
+      {claim.caseIds.length > 0 && <p className="muted">{t("Review case(s) opened:")} {claim.caseIds.join(', ')}</p>}
     </div>
   );
 }
 
 export function GateListsCompare({ claims, nameOf }: { claims: GateClaimRecord[]; nameOf: (ref: string) => string }) {
-  if (claims.length === 0) return <p className="state-box">No gate lists on this trip yet.</p>;
+  const t = useText();
+  if (claims.length === 0) return <p className="state-box">{t("No gate lists on this trip yet.")}</p>;
   const sorted = [...claims].sort((a, b) => a.phase.localeCompare(b.phase) || a.schoolId.localeCompare(b.schoolId));
   return (
     <>

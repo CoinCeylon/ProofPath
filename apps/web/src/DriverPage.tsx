@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useState } from 'react';
 import type { Actor } from './api.js';
 import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
@@ -51,6 +52,7 @@ function samePlan(kids: ChildPlan[]): ChildPlan[] {
 }
 
 export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: () => void }) {
+  const t = useText();
   const { isDev } = useAppMode();
   const signer = useActiveSigner();
   const duty = useDuty();
@@ -59,15 +61,15 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
   const [manualStop, setManualStop] = useState<string | null>(null);
 
   const onTransfer = (r: CommitResult) => {
-    setNotice(`Driver swap saved (${r.updatedRiders.length}).`);
+    setNotice(t`Driver swap saved (${r.updatedRiders.length}).`);
     void reload();
   };
 
-  if (state.status === 'loading') return <section className="card">Loading today&apos;s route…</section>;
+  if (state.status === 'loading') return <section className="card">{t("Loading today's route…")}</section>;
   if (state.status === 'empty') {
     return (
       <section className="card">
-        <p className="state-box">{state.reason}</p>
+        <p className="state-box">{t(state.reason)}</p>
         {notice && <p className="state-box">{notice}</p>}
         <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
       </section>
@@ -76,9 +78,9 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
   if (state.status === 'error') {
     return (
       <section className="card">
-        <p className="state-box state-error">Could not load route: {state.message}</p>
+        <p className="state-box state-error">{t("Could not load route:")} {t(state.message)}</p>
         <Button size="action" variant="secondary" onClick={() => void reload()}>
-          Retry
+          {t("Retry")}
         </Button>
       </section>
     );
@@ -152,20 +154,20 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
   return (
     <div className="check-list">
       {/* Slim Navy Route Summary Strip (Sky Track Driver Header) */}
-      <section className="route-banner" aria-label="Route Summary">
+      <section className="route-banner" aria-label={t("Route Summary")}>
         <div className="route-banner-top">
           <div className="route-banner-title">
             <h2>{trip.vanLabel}</h2>
             <div className="route-banner-meta">
-              <span className="route-banner-metric">{onVanCount} On Van</span>
+              <span className="route-banner-metric">{t`${onVanCount} On Van`}</span>
               <span className="route-banner-sub">{trip.date}</span>
             </div>
           </div>
           <div className="route-banner-actions">
-            {isDev && <DetailHelp label="Trip Details"><p>Trip ID · {trip.id}</p></DetailHelp>}
+            {isDev && <DetailHelp label={t("Trip Details")}><p>Trip ID · {trip.id}</p></DetailHelp>}
             <IconButton
               icon={held ? 'clock' : 'refresh'}
-              label={held ? 'Refresh After Handover' : 'Refresh'}
+              label={held ? t('Refresh After Handover') : t('Refresh')}
               onClick={() => void reload()}
             />
           </div>
@@ -175,7 +177,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
 
       {!signer && (
         <LockCta
-          reason="Your PIN lets this phone confirm each pickup and drop-off. It stays on this phone."
+          reason={t("Your PIN lets this phone confirm each pickup and drop-off. It stays on this phone.")}
           onUnlock={onOpenSetup}
         />
       )}
@@ -183,25 +185,25 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
       {notice && <p className="state-box">{notice}</p>}
 
       <div className="sky-grid">
-        <section className="sky-col" aria-label="Route Stops">
+        <section className="sky-col" aria-label={t("Route Stops")}>
           <ol className="sky-spine">
             {familyEntries.map((stop) => {
               const isExpanded = activeKey === stop.key;
               const isDone = !stop.actionable && stop.allCompleted;
               const first = stop.h1[0] ?? stop.h4[0];
-              const stopTitle = `Home Stop ${stop.idx + 1}`;
+              const stopTitle = t`Home Stop ${stop.idx + 1}`;
               const actionHint =
                 stop.h1.length > 0
-                  ? 'Morning Pickup'
+                  ? t('Morning Pickup')
                   : stop.h4.length > 0
-                    ? 'Home Drop-Off'
+                    ? t('Home Drop-Off')
                     : stop.h4Collector.length > 0
-                      ? 'Collector Pickup'
+                      ? t('Collector Pickup')
                       : stop.selfRelease.length > 0
-                        ? 'Walk Home Alone'
+                        ? t('Walk Home Alone')
                         : isDone
-                          ? 'Done'
-                          : 'Waiting';
+                          ? t('Done')
+                          : t('Waiting');
 
               const stepClass = isExpanded
                 ? 'sky-step sky-step-active'
@@ -232,11 +234,11 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             <span className="sky-now-eyebrow">{actionHint}</span>
                             <div className="inline-heading">
                               <strong className="sky-now-title">{stopTitle}</strong>
-                              {isDev && <DetailHelp label="Stop Details">{homeStopId(stop.guardianId)}</DetailHelp>}
+                              {isDev && <DetailHelp label={t("Stop Details")}>{homeStopId(stop.guardianId)}</DetailHelp>}
                             </div>
                           </div>
                           <StatusBadge tone={stop.actionable ? 'brand' : isDone ? 'pass' : 'idle'}>
-                            {stop.kids.length} {stop.kids.length === 1 ? 'Child' : 'Children'}
+                            {stop.kids.length === 1 ? t`${stop.kids.length} Child` : t`${stop.kids.length} Children`}
                           </StatusBadge>
                         </div>
 
@@ -248,12 +250,12 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                                 <div className="sky-child-row-top">
                                   <div className="inline-heading">
                                     <span className="sky-child-name">{k.displayName}</span>
-                                    <DetailHelp label={`Rider Details For ${k.displayName}`}>
-                                      <p>Grade {k.grade}</p>
+                                    <DetailHelp label={t`Rider Details For ${k.displayName}`}>
+                                      <p>{t("Grade")} {k.grade}</p>
                                       <p>{schoolName.get(k.schoolId) ?? k.schoolId}</p>
                                     </DetailHelp>
                                   </div>
-                                  <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
+                                  <StatusBadge tone={st.tone}>{t(st.label)}</StatusBadge>
                                 </div>
                               </li>
                             );
@@ -265,7 +267,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             key={`h1-${stop.guardianId}-${stop.h1.map((k) => k.riderId).join()}`}
                             actor={actor}
                             signer={signer}
-                            title="Morning Pickup · Show Your Code"
+                            title={t("Morning Pickup · Show Your Code")}
                             makeOffer={(s) =>
                               makeStopOffer(s, {
                                 event: 'H1',
@@ -281,7 +283,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                               plans.find((p) => p.saltedRef === ref)?.displayName ?? `${ref.slice(0, 8)}…`
                             }
                             onCommitted={(r) => {
-                              setNotice(`Picked up (${r.updatedRiders.length}).`);
+                              setNotice(t`Picked up (${r.updatedRiders.length}).`);
                               setManualStop(null);
                               void reload();
                             }}
@@ -290,7 +292,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                         )}
 
                         {signer && stop.h1.length > 0 && (
-                          <CollapsiblePanel title="Can't Scan? Use A Text Code">
+                          <CollapsiblePanel title={t("Can't Scan? Use A Text Code")}>
                             <SmsFallbackPanel
                               key={`h1sms-${stop.guardianId}-${stop.h1.map((k) => k.riderId).join()}`}
                               actor={actor}
@@ -300,7 +302,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                               stopId={homeStopId(stop.guardianId)}
                               kids={stop.h1}
                               onCommitted={(r) => {
-                                setNotice(`Picked up with a text code (${r.updatedRiders.length}).`);
+                                setNotice(t`Picked up with a text code (${r.updatedRiders.length}).`);
                                 setManualStop(null);
                                 void reload();
                               }}
@@ -314,11 +316,11 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             key={`h4-${stop.guardianId}-${stop.h4.map((k) => k.riderId).join()}`}
                             actor={actor}
                             signer={signer}
-                            title="Home Drop-Off · Scan The Parent's Code"
+                            title={t("Home Drop-Off · Scan The Parent's Code")}
                             expect={{ event: 'H4', tripId: trip.id, giverRole: 'driver' }}
                             childName={(ref) => stop.h4.find((k) => k.saltedRef === ref)?.displayName ?? null}
                             onCommitted={(r) => {
-                              setNotice(`Dropped off at home (${r.updatedRiders.length}).`);
+                              setNotice(t`Dropped off at home (${r.updatedRiders.length}).`);
                               setManualStop(null);
                               void reload();
                             }}
@@ -327,7 +329,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                         )}
 
                         {signer && stop.h4.length > 0 && (
-                          <CollapsiblePanel title="Can't Scan? Use A Text Code">
+                          <CollapsiblePanel title={t("Can't Scan? Use A Text Code")}>
                             <SmsFallbackPanel
                               key={`h4sms-${stop.guardianId}-${stop.h4.map((k) => k.riderId).join()}`}
                               actor={actor}
@@ -337,7 +339,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                               stopId={homeStopId(stop.guardianId)}
                               kids={stop.h4}
                               onCommitted={(r) => {
-                                setNotice(`Dropped off with a text code (${r.updatedRiders.length}).`);
+                                setNotice(t`Dropped off with a text code (${r.updatedRiders.length}).`);
                                 setManualStop(null);
                                 void reload();
                               }}
@@ -371,7 +373,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             event="H4"
                             kids={stop.h4Collector}
                             onCommitted={(r) => {
-                              setNotice(`Released to collector (${r.updatedRiders.length}).`);
+                              setNotice(t`Released to collector (${r.updatedRiders.length}).`);
                               setManualStop(null);
                               void reload();
                             }}
@@ -389,7 +391,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                         <span className="sky-stop-toggle-main">
                           <strong>{stopTitle}</strong>
                           <span className="muted">
-                            {stop.kids.length} {stop.kids.length === 1 ? 'Child' : 'Children'}
+                            {stop.kids.length === 1 ? t`${stop.kids.length} Child` : t`${stop.kids.length} Children`}
                           </span>
                         </span>
                         <span className="sky-stop-toggle-meta">
@@ -435,11 +437,11 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                       <div className="sky-step-panel">
                         <div className="sky-step-panel-head">
                           <div>
-                            <span className="sky-now-eyebrow">School Gate · Group Handover</span>
+                            <span className="sky-now-eyebrow">{t("School Gate · Group Handover")}</span>
                             <div className="sky-now-title">{gate.name}</div>
                           </div>
                           <StatusBadge tone={gate.actionable ? 'brand' : isDone ? 'pass' : 'idle'}>
-                            {gate.schoolKids.length} {gate.schoolKids.length === 1 ? 'Child' : 'Children'}
+                            {gate.schoolKids.length === 1 ? t`${gate.schoolKids.length} Child` : t`${gate.schoolKids.length} Children`}
                           </StatusBadge>
                         </div>
 
@@ -460,7 +462,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             onHold={hold}
                           />
                         ) : (
-                          <p className="muted">Enter your PIN above to confirm children at the school gate.</p>
+                          <p className="muted">{t("Enter your PIN above to confirm children at the school gate.")}</p>
                         )}
                       </div>
                     ) : (
@@ -471,12 +473,12 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                         aria-expanded={false}
                       >
                         <span className="sky-stop-toggle-main">
-                          <strong>School Gate · {gate.name}</strong>
-                          <span className="muted">Group Handover</span>
+                          <strong>{t("School Gate ·")} {gate.name}</strong>
+                          <span className="muted">{t("Group Handover")}</span>
                         </span>
                         <span className="sky-stop-toggle-meta">
                           <StatusBadge tone={isDone ? 'pass' : gate.actionable ? 'info' : 'idle'}>
-                            {gate.actionable ? 'Ready' : isDone ? 'Done' : `${gate.schoolKids.length} Children`}
+                            {gate.actionable ? t('Ready') : isDone ? t('Done') : t`${gate.schoolKids.length} Children`}
                           </StatusBadge>
                           <AppIcon name="chevron" size={16} className="panel-chevron" />
                         </span>
@@ -489,13 +491,13 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
           </ol>
         </section>
 
-        <section className="sky-col" aria-label="Driver Tools">
+        <section className="sky-col" aria-label={t("Driver Tools")}>
           <div className="card compact">
             <CollapsiblePanel
-              title="Empty Van Check"
+              title={t("Empty Van Check")}
               badge={
                 <StatusBadge tone={onVanCount > 0 ? 'danger' : 'pass'}>
-                  {onVanCount > 0 ? `${onVanCount} Still On Van` : 'Van Empty'}
+                  {onVanCount > 0 ? t`${onVanCount} Still On Van` : t('Van Empty')}
                 </StatusBadge>
               }
             >
@@ -511,7 +513,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
               />
             </CollapsiblePanel>
 
-            <CollapsiblePanel title="Swap Driver" subtitle="Hand children to another driver, or take them over">
+            <CollapsiblePanel title={t("Swap Driver")} subtitle={t("Hand children to another driver, or take them over")}>
               {signer && (
                 <GiveTransferPanel
                   actor={actor}
@@ -525,7 +527,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
               <ReceiveTransferCard actor={actor} signer={signer} onCommitted={onTransfer} />
             </CollapsiblePanel>
 
-            <CollapsiblePanel title="Sending" subtitle="Has each child's handover been sent?">
+            <CollapsiblePanel title={t("Sending")} subtitle={t("Has each child's handover been sent?")}>
               <RiderSyncCard actor={actor} tripId={trip.id} plans={plans} />
             </CollapsiblePanel>
           </div>

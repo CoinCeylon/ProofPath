@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fromHex, newNonce, signRegistryAction, type RegistryAction } from '@proofpath/protocol';
 import type { Actor } from './api.js';
@@ -18,6 +19,7 @@ import {
 import { DetailHelp, Button, StatusBadge } from './ui/primitives.js';
 
 export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
+  const t = useText();
   const [reg, setReg] = useState<RegistrySnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [phoneKey, setPhoneKey] = useState<string | null>(null);
@@ -104,19 +106,19 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
         <div className="trip-title-block">
           <div className="inline-heading">
             <h2>Issuer Controls</h2>
-            <DetailHelp label="About Issuer Controls">Van operator &amp; school registry signing (key kept in memory only).</DetailHelp>
+            <DetailHelp label={t("About Issuer Controls")}>Van operator &amp; school registry signing (key kept in memory only).</DetailHelp>
           </div>
         </div>
         <StatusBadge tone={issuer ? 'pass' : 'idle'}>
-          {issuer ? 'Key loaded' : 'No key'}
+          {issuer ? t('Key loaded') : t('No key')}
         </StatusBadge>
       </div>
 
-      {!actor && <p className="state-box">Choose an account from the session bar to read the registry.</p>}
+      {!actor && <p className="state-box">{t("Choose an account from the session bar to read the registry.")}</p>}
       {loadError && <p className="state-box state-error">Registry error: {loadError}</p>}
-      {busy && <p className="state-box">Submitting signed action…</p>}
+      {busy && <p className="state-box">{t("Submitting signed action…")}</p>}
       {notice && <p className="state-box">{notice}</p>}
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
 
       {reg && (
         <div className="check-list">
@@ -125,12 +127,12 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
               <strong>Issuer Secret Key</strong>
               {issuer && (
                 <Button size="compact" variant="danger" onClick={forgetKey}>
-                  Forget
+                  {t("Forget")}
                 </Button>
               )}
             </div>
             {issuer ? (
-              <DetailHelp label="Issuer Key Details">
+              <DetailHelp label={t("Issuer Key Details")}>
                 {issuer.id} ({issuer.kind}) · <code>{fingerprint(issuer.publicKey)}</code>
               </DetailHelp>
             ) : (
@@ -146,7 +148,7 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                   />
                 </label>
                 <Button size="action" variant="primary" disabled={keyInput.trim().length === 0} onClick={applyKey}>
-                  Use Key
+                  {t("Use Key")}
                 </Button>
               </div>
             )}

@@ -1,3 +1,4 @@
+import { type Translate, useText } from '../ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Actor } from '../api.js';
 import { Button, StatusBadge } from '../ui/primitives.js';
@@ -12,17 +13,18 @@ const SKEW_WARN_MS = 120_000;
 
 type Counts = { total: number; fresh: number; waiting: number };
 
-function describe(s: FlushSummary): string {
-  if (s.offline) return 'No connection. Handovers are saved on this phone and will send by themselves.';
-  if (s.error) return 'Could not send yet. It will try again by itself.';
+function describe(s: FlushSummary, t: Translate): string {
+  if (s.offline) return t('No connection. Handovers are saved on this phone and will send by themselves.');
+  if (s.error) return t('Could not send yet. It will try again by itself.');
   const parts: string[] = [];
-  if (s.committed) parts.push(`${s.committed} sent`);
-  if (s.waiting) parts.push(`${s.waiting} waiting`);
-  if (s.disputed) parts.push(`${s.disputed} need checking`);
-  return parts.length ? `Last send: ${parts.join(', ')}.` : 'All sent.';
+  if (s.committed) parts.push(t`${s.committed} sent`);
+  if (s.waiting) parts.push(t`${s.waiting} waiting`);
+  if (s.disputed) parts.push(t`${s.disputed} need checking`);
+  return parts.length ? t`Last send: ${parts.join(', ')}.` : t('All sent.');
 }
 
 export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecords: () => void }) {
+  const t = useText();
   const [counts, setCounts] = useState<Counts>({ total: 0, fresh: 0, waiting: 0 });
   const [online, setOnline] = useState(() => navigator.onLine);
   const [sending, setSending] = useState(false);
@@ -110,7 +112,7 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
     <section className="card compact">
       <div className="check-top">
         <div className="check-top-left">
-          <strong>{counts.total > 0 ? 'Waiting To Send' : 'Sending'}</strong>
+          <strong>{counts.total > 0 ? t('Waiting To Send') : t('Sending')}</strong>
           <StatusBadge tone={online ? 'pass' : 'danger'}>{online ? 'Online' : 'Offline'}</StatusBadge>
         </div>
         <div className="session-actions">
@@ -123,23 +125,23 @@ export function OutboxBar({ actor, onOpenRecords }: { actor: Actor; onOpenRecord
               void send();
             }}
           >
-            {sending ? 'Sending…' : 'Send Now'}
+            {sending ? t('Sending…') : t('Send Now')}
           </Button>
           <Button size="compact" variant="secondary" onClick={onOpenRecords}>
-            History
+            {t("History")}
           </Button>
         </div>
       </div>
       <p className="muted">
         {counts.total === 0
-          ? 'All handovers have been sent.'
-          : `${counts.total} handover${counts.total === 1 ? '' : 's'} saved on this phone, waiting to send.`}
-        {last ? ` ${describe(last)}` : ''}
+          ? t('All handovers have been sent.')
+          : t`${counts.total} handover${counts.total === 1 ? '' : 's'} saved on this phone, waiting to send.`}
+        {last ? ` ${describe(last, t)}` : ''}
       </p>
-      {last?.flagged && <p className="state-box">The safeguarding team will check the timing of this handover.</p>}
+      {last?.flagged && <p className="state-box">{t("The safeguarding team will check the timing of this handover.")}</p>}
       {skew !== null && Math.abs(skew) > SKEW_WARN_MS && (
         <p className="state-box state-error">
-          This phone&apos;s clock is {Math.round(Math.abs(skew) / 1000)} seconds off. Set the right time in your phone settings.
+          {t("This phone's clock is")} {Math.round(Math.abs(skew) / 1000)} {t("seconds off. Set the right time in your phone settings.")}
         </p>
       )}
     </section>

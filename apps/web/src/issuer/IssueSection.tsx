@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import { DAY_CREDENTIAL_MAX_MS, ROLE_ISSUER, type IssuerKind } from '@proofpath/protocol';
 import { fingerprint } from '../device/session.js';
@@ -21,6 +22,7 @@ export function IssueSection({
   disabled: boolean;
   onIssue: (publicKey: string, dayKeyHours: number | null) => void;
 }) {
+  const t = useText();
   const [key, setKey] = useState('');
   const [dayKey, setDayKey] = useState(false);
   const [hours, setHours] = useState(12);
@@ -31,7 +33,7 @@ export function IssueSection({
 
   return (
     <div className="check-row">
-      <strong>Issue a {role === 'driver' ? 'Driver' : 'Gate Staff'} Credential</strong>
+      <strong>Issue a {role === 'driver' ? t('Driver') : t('Gate Staff')} Credential</strong>
       <p className="muted">
         {ROLE_ISSUER[role] === 'operator'
           ? 'Van operators issue driver credentials. Use a day key for a substitute driver.'
@@ -86,7 +88,7 @@ export function IssueSection({
           setKey('');
         }}
       >
-        Sign and Issue
+        {t("Sign and Issue")}
       </button>
     </div>
   );
