@@ -52,9 +52,11 @@ Each run, on the staging PC, from the repo root (PowerShell):
    PIN-protected key, the service worker and push all work; every handover is
    scanned by QR.
 4. On each phone, for each account it will use: sign in, **Device** → **Set
-   PIN**, then **Link This Phone**, and **Unlock** it if it shows Locked.
-   Driver and gate keys need their credential (**Issuer** tab) before they can
-   sign. A new store means new registrations, so this is repeated every run.
+   PIN**, and **Unlock** it if it shows Locked. For a driver or gate account,
+   give the phone its credential next (**Issuer** tab → issuer key from
+   `fixtures/keys.json` → **Use This Phone's Key** → **Sign and Issue**):
+   linking is refused until that's done. Then **Device** → **Link This
+   Phone**. A new store means new registrations, so this is repeated every run.
 5. On every phone, for each account, clear the old log: **Log** → *Clear*.
 
 **Reset** = steps 1 to 5 with the next run number. Never delete or reuse a
