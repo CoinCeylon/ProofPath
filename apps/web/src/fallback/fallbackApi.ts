@@ -139,17 +139,17 @@ export function explainFallbackError(e: unknown): string {
       return 'These children are not all at your school.';
     case 'signer_key_not_active':
     case 'driver_key_not_active':
-      return "This phone's key is not the account's active key. Check Device Setup.";
+      return "This phone needs to be set up again. Check My Phone.";
     case 'guardian_not_authorized':
-      return 'No single guardian is listed for every one of these children. Do one family at a time.';
+      return 'These children are from different families. Do one family at a time.';
     case 'stage_not_expected':
       return 'This handover is not on these children\'s plan today.';
     case 'holder_mismatch':
     case 'invalid_parent_stage':
     case 'parent_receipt_mismatch':
-      return `The coordinator's custody record does not match (${e.code}). Refresh and check where the children are.`;
+      return 'This does not match who has the children right now. Refresh and check.';
     case 'invalid_otp':
-      return 'That code is not right. Ask the guardian to read it again.';
+      return 'That code is not right. Ask the parent to read it again.';
     case 'otp_expired':
       return 'The code has expired. Send a new one.';
     case 'otp_max_attempts_exceeded':
@@ -159,11 +159,11 @@ export function explainFallbackError(e: unknown): string {
     case 'otp_challenge_not_found':
       return 'That code request was not found. Send a new one.';
     case 'self_release_not_authorized':
-      return 'The guardian has not signed a self-release for this child on today\'s plan. Do not let the child walk alone.';
+      return 'The parent has not allowed this child to walk home alone today. Do not let them go alone.';
     case 'trip_closed':
       return 'This trip is already closed.';
     case 'offline':
-      return 'Could not reach the coordinator.';
+      return 'No connection. Try again.';
     default:
       return e.message;
   }

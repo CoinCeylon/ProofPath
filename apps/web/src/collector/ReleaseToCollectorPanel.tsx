@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { collectorFingerprint, type StopOffer } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 import type { DeviceSigner } from '../device/deviceKey.js';
@@ -32,11 +33,12 @@ export function ReleaseToCollectorPanel({
   onCommitted: (result: CommitResult) => void;
   onHold?: (on: boolean) => void;
 }) {
+  const t = useText();
   async function prepare(offer: StopOffer): Promise<Prepared> {
-    if (offer.receiverRole !== 'collector') throw new Error("That is not a collector's pickup code.");
+    if (offer.receiverRole !== 'collector') throw new Error(t("That is not a collector's pickup code."));
     const passes = await listTripPasses(actor, tripId);
     const pass = passes.find((p) => p.collectorKeyHex === offer.receiverKey && p.stopId === offer.stopId);
-    if (!pass) throw new Error('No approved pass matches this collector at this place. Do not hand over; call the guardian.');
+    if (!pass) throw new Error(t('This person has no approved pass for here. Do not hand over. Call the parent.'));
 
     const refsOnPass = pass.riderIds
       .map((id) => kids.find((k) => k.riderId === id)?.saltedRef)
@@ -44,19 +46,19 @@ export function ReleaseToCollectorPanel({
       .sort();
     const refsInOffer = offer.children.map((c) => c.childRef).sort();
     if (refsOnPass.length !== pass.riderIds.length || refsOnPass.join() !== refsInOffer.join()) {
-      throw new Error('The children in the code are not exactly the children on the pass. Do not hand over.');
+      throw new Error(t('The children do not match the pass. Do not hand over.'));
     }
 
     const live = await checkPassLive(actor, pass.passId);
-    if (live.tagUsed || live.pass.status === 'used') throw new Error('This pass has already been used. Do not hand over.');
+    if (live.tagUsed || live.pass.status === 'used') throw new Error(t('This pass was already used. Do not hand over.'));
     if (live.pass.status !== 'ready' || !live.pass.tagHex) {
-      throw new Error(`This pass is ${live.pass.status}, not ready. Do not hand over; call the guardian.`);
+      throw new Error(t('This pass is not ready. Do not hand over. Call the parent.'));
     }
     const tag = live.pass.tagHex;
     return {
       commit: (a, evidence) => redeemPickup(a, pass.passId, tag, evidence),
       // Worked out here from the key that signed the offer, not taken from the coordinator.
-      note: `Live pass check: READY · ${pass.collectorName} · fingerprint ${collectorFingerprint(offer.receiverKey, pass.passCommitmentHex)}`,
+      note: t`Pass OK · ${pass.collectorName} · match code ${collectorFingerprint(offer.receiverKey, pass.passCommitmentHex)}`,
     };
   }
 
@@ -64,7 +66,7 @@ export function ReleaseToCollectorPanel({
     <ScanOfferPanel
       actor={actor}
       signer={signer}
-      title={event === 'gate_pickup' ? "Gate pickup: scan the collector's code" : "H4 · Home stop: scan the collector's code"}
+      title={event === 'gate_pickup' ? t("Gate Pickup: Scan the Collector's Code") : t("H4 · Home Stop: Scan the Collector's Code")}
       expect={{ event, tripId, giverRole: event === 'gate_pickup' ? 'gate_staff' : 'driver' }}
       childName={(ref) => kids.find((k) => k.saltedRef === ref)?.displayName ?? null}
       onCommitted={onCommitted}

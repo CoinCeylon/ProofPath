@@ -43,10 +43,12 @@ Each run, on the staging PC, from the repo root (PowerShell):
    `.\staging\start.ps1`. It refuses uncommitted changes, runs the tests,
    builds the app and waits for `PUBLIC_ORIGIN`. Write down the revision it
    prints (`coordinator up locally at <commit>`) in the Results table.
-3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address) and see
-   **Coordinator OK**. The page is secure, so the camera, the PIN-protected
-   key, the service worker and push all work; every handover is scanned by
-   QR.
+3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address), with
+   no red banner under the header, and pick **Developer** on the start
+   screen. Developer mode lists every account and adds **Issuer Controls**,
+   **Walkthrough** and **Phone Checks** to the menu. The page is secure, so
+   the camera, the PIN-protected key, the service worker and push all work;
+   every handover is scanned by QR.
 4. On each phone, for each account it will use: sign in, **Device Setup** →
    set a PIN, register the key, unlock it. Driver and gate keys need their
    credential (**Issuer Controls**) before they can sign. A new store means

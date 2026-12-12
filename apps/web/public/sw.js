@@ -2,11 +2,11 @@
 // the app opens with no network and the signed handovers waiting in the
 // outbox can still be seen and sent once the network is back.
 //
-//   - On install the page, the manifest and the built scripts and styles it
-//     names (/assets/...) are saved, so the app opens offline after its first
-//     visit. The first page load runs before the worker controls it, so
-//     without this the script was only saved on a second online load and an
-//     offline open showed a blank page.
+//   - On install the page, the manifest, the images and the built scripts
+//     and styles index.html names (/assets/...) are saved, so the app opens
+//     offline after its first visit. The first page load runs before the
+//     worker controls it, so without this the script was only saved on a
+//     second online load and an offline open showed a blank page.
 //   - Pages, scripts, styles and the manifest are also cached as they load.
 //   - The network is tried first, so an update shows at once; with no
 //     network, the cached copy is used (any page falls back to the app).
@@ -14,8 +14,8 @@
 //     coordinator. Nor is /chain: seal reads must always come live from the
 //     chain.
 
-const CACHE = 'proofpath-shell-v2';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
+const CACHE = 'proofpath-shell-v5';
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/school-run.svg', '/developer.svg'];
 
 /** The built files the page loads: Vite writes them as /assets/... in index.html. */
 async function builtAssets() {

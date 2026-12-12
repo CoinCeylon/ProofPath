@@ -1,4 +1,6 @@
+import { useText } from '../ui/language.js';
 import type { Hex } from '@proofpath/protocol';
+import { useAppMode } from '../ui/mode.js';
 
 // The headcount list: one tick box per child in the batch. A child this phone
 // cannot hand over (no parent receipt held) is shown but cannot be ticked.
@@ -21,10 +23,12 @@ export function RiderTicks({
   ticked: Set<Hex>;
   onChange: (next: Set<Hex>) => void;
 }) {
+  const t = useText();
+  const { isDev } = useAppMode();
   return (
     <fieldset className="rider-checklist">
       <legend>
-        {title} ({ticked.size} of {riders.length})
+        {title} ({ticked.size} {t("of")} {riders.length})
       </legend>
       {riders.map((r) => (
         <label key={r.ref}>
@@ -40,7 +44,7 @@ export function RiderTicks({
             }}
           />{' '}
           {r.name}
-          {r.note && <span className="muted"> · {r.note}</span>}
+          {isDev && r.note && <span className="muted"> · {r.note}</span>}
         </label>
       ))}
     </fieldset>

@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useState } from 'react';
 import type { IssuerKind } from '@proofpath/protocol';
 import type { RegistrySnapshot } from '../registryApi.js';
@@ -20,6 +21,7 @@ export function ApprovalsSection({
   disabled: boolean;
   act: Act;
 }) {
+  const t = useText();
   const operators = reg.issuers.filter((i) => i.kind === 'operator').map((i) => i.id);
   const mine = reg.approvedOperators.filter((a) => (kind === 'school' ? a.schoolId === issuerId : a.operatorId === issuerId));
   const notYet = operators.filter((op) => !mine.some((a) => a.operatorId === op));
@@ -28,9 +30,9 @@ export function ApprovalsSection({
 
   return (
     <div className="check-row">
-      <strong>{kind === 'school' ? 'Approved van operators' : 'Schools that approve this operator'}</strong>
+      <strong>{kind === 'school' ? t('Approved Van Operators') : t('Schools That Approve This Operator')}</strong>
       {mine.length === 0 ? (
-        <p className="muted">None.</p>
+        <p className="muted">{t("None.")}</p>
       ) : (
         <ul className="roster-list">
           {mine.map((a) => (
@@ -50,7 +52,7 @@ export function ApprovalsSection({
                     )
                   }
                 >
-                  Remove approval
+                  {t("Remove Approval")}
                 </button>
               )}
             </li>
@@ -59,7 +61,7 @@ export function ApprovalsSection({
       )}
       {kind === 'school' && notYet.length > 0 && (
         <div className="trip-actions">
-          <select aria-label="Operator to approve" value={chosen} onChange={(e) => setPick(e.target.value)}>
+          <select aria-label={t("Operator to approve")} value={chosen} onChange={(e) => setPick(e.target.value)}>
             {notYet.map((op) => (
               <option key={op} value={op}>
                 {op}
@@ -73,12 +75,12 @@ export function ApprovalsSection({
               void act((base) => ({ type: 'approve', ...base, operatorId: chosen }), `Approved ${chosen}`)
             }
           >
-            Approve operator
+            {t("Approve Operator")}
           </button>
         </div>
       )}
       {kind === 'operator' && (
-        <p className="muted">Only a school can approve or remove an operator.</p>
+        <p className="muted">{t("Only a school can approve or remove an operator.")}</p>
       )}
     </div>
   );

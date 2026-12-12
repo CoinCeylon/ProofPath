@@ -1,3 +1,4 @@
+import { useText } from '../ui/language.js';
 import { useCallback, useEffect, useState } from 'react';
 import { REGISTRY_ROLES } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
@@ -10,33 +11,30 @@ import {
   type KeyCheck,
   type RegistryCredential,
 } from '../registryApi.js';
+import { useAppMode } from '../ui/mode.js';
+import { IconButton, DetailHelp, Button, StatusBadge, type BadgeTone } from '../ui/primitives.js';
 
-// Step 2 of device setup: register the public key to the signed-in account.
-// Both badges show the COORDINATOR's answer (GET /api/keys and GET
-// /api/registry), never a copy kept in the browser. If the coordinator cannot
-// be reached, the page says so instead of guessing.
-
-function enrolmentBadge(check: KeyCheck<EnrolledKey> | null): { text: string; css: string } {
-  if (!check) return { text: 'CHECKING…', css: 'badge-idle' };
-  if (check.state === 'unavailable') return { text: 'CANNOT CHECK', css: 'badge-fail' };
-  if (check.state === 'missing') return { text: 'NOT REGISTERED', css: 'badge-idle' };
+function enrolmentBadge(check: KeyCheck<EnrolledKey> | null): { text: string; tone: BadgeTone } {
+  if (!check) return { text: 'Checking…', tone: 'idle' };
+  if (check.state === 'unavailable') return { text: 'Can\'t Check', tone: 'danger' };
+  if (check.state === 'missing') return { text: 'Not Linked', tone: 'idle' };
   return check.value.status === 'active'
-    ? { text: 'REGISTERED', css: 'badge-pass' }
-    : { text: check.value.status.toUpperCase(), css: 'badge-fail' };
+    ? { text: 'Linked', tone: 'pass' }
+    : { text: check.value.status, tone: 'danger' };
 }
 
 function credentialText(check: KeyCheck<RegistryCredential> | null): { text: string; ok: boolean } {
-  if (!check) return { text: 'checking with the coordinator…', ok: false };
-  if (check.state === 'unavailable') return { text: `could not check: ${check.message}`, ok: false };
-  if (check.state === 'missing') return { text: 'no credential yet', ok: false };
+  if (!check) return { text: 'Checking…', ok: false };
+  if (check.state === 'unavailable') return { text: 'Can\'t Check', ok: false };
+  if (check.state === 'missing') return { text: 'Waiting', ok: false };
   const c = check.value;
   if (c.status === 'active') {
     return {
-      text: `valid, issued by ${c.issuerId}${c.expiresAt ? ` until ${new Date(c.expiresAt).toLocaleString()}` : ''}`,
+      text: `Valid (${c.issuerId})${c.expiresAt ? ` until ${new Date(c.expiresAt).toLocaleTimeString()}` : ''}`,
       ok: true,
     };
   }
-  return { text: `${c.status} (issued by ${c.issuerId})`, ok: false };
+  return { text: `${c.status} (${c.issuerId})`, ok: false };
 }
 
 export function RegisterStep({
@@ -50,11 +48,12 @@ export function RegisterStep({
   actor: Actor | null;
   publicKey: string;
   disabled: boolean;
-  /** Changes after every action on the page, so the badges are re-checked. */
   refreshToken: number;
   onRegister: (label: string) => void;
   onOpenIssuer: () => void;
 }) {
+  const t = useText();
+  const { isDev } = useAppMode();
   const [label, setLabel] = useState(guessDeviceLabel);
   const needsCredential = actor !== null && (REGISTRY_ROLES as readonly string[]).includes(actor.role);
   const [enrolment, setEnrolment] = useState<KeyCheck<EnrolledKey> | null>(null);
@@ -83,60 +82,58 @@ export function RegisterStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>2. Register with the coordinator</strong>
-        <span className={`badge ${badge.css}`}>{badge.text}</span>
+        <strong>{t("2. Link To Your Account")}</strong>
+        <StatusBadge tone={badge.tone}>{t(badge.text)}</StatusBadge>
       </div>
 
-      {!actor && <p className="state-box">Pick your account above first, then register this key to it.</p>}
+      {!actor && <p className="state-box">{t("Sign in to link this phone.")}</p>}
 
       {actor && enrolment?.state === 'unavailable' && (
-        <p className="state-box state-error">Could not check with the coordinator: {enrolment.message}</p>
+        <p className="state-box state-error">{t("Could not check right now. Try again later.")}</p>
       )}
 
       {actor && enrolment?.state === 'found' && (
-        <ul className="phase-list">
-          <li>
-            {enrolment.value.keyId} · {enrolment.value.actorId} ({enrolment.value.role}) · {enrolment.value.deviceLabel}
-          </li>
-          <li>
-            Registered {new Date(enrolment.value.enrolledAt).toLocaleString()} · status {enrolment.value.status}
-          </li>
-        </ul>
+        <DetailHelp label={t("Linked Phone")}>
+          {enrolment.value.deviceLabel} {t("· Linked")} {new Date(enrolment.value.enrolledAt).toLocaleDateString()}
+          {isDev && ` · ${enrolment.value.keyId}`}
+        </DetailHelp>
       )}
 
       {actor && !registered && (
-        <>
+        <div className="check-list">
           <label className="field">
-            <span>Device name</span>
+            <span>{t("Phone Name")}</span>
             <input type="text" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
           </label>
-          <button type="button" disabled={disabled} onClick={() => onRegister(label)}>
-            Register key as {actor.displayName}
-          </button>
-        </>
+          <Button size="full" variant="primary" disabled={disabled} onClick={() => onRegister(label)}>
+            {t("Link This Phone")}
+          </Button>
+        </div>
       )}
 
       {needsCredential && (
-        <div className="staging-box">
-          <p className="muted">
-            As {actor?.role === 'driver' ? 'a driver' : 'gate staff'}, your key also needs a credential from your{' '}
-            {actor?.role === 'driver' ? 'van operator' : 'school'} before it can be registered. Show them this
-            fingerprint: <code>{fingerprint(publicKey)}</code>
-          </p>
-          <p className="muted">
-            Full key for the issuer: <code style={{ wordBreak: 'break-all' }}>{publicKey}</code>
-          </p>
-          <p>
-            Coordinator credential check:{' '}
-            <span className={`badge ${cred.ok ? 'badge-pass' : 'badge-fail'}`}>{cred.text}</span>
-          </p>
+        <div className="check-list">
+          <div className="check-top">
+            <span className="muted">{t("Approved By")} {actor?.role === 'driver' ? t('Van Company') : t('School')}</span>
+            <StatusBadge tone={cred.ok ? 'pass' : 'danger'}>{t(cred.text)}</StatusBadge>
+          </div>
+          <div className="inline-heading">
+            Phone Code
+            <DetailHelp label="Phone Code">
+              <p>
+                {t`Give this code to your ${actor?.role === 'driver' ? t('van company') : t('school')} so they can approve this phone:`}{' '}
+                <code>{fingerprint(publicKey)}</code>
+              </p>
+              {isDev && <code>{publicKey}</code>}
+            </DetailHelp>
+          </div>
           <div className="trip-actions">
-            <button type="button" disabled={disabled} onClick={() => void recheck()}>
-              Check again
-            </button>
-            <button type="button" onClick={onOpenIssuer}>
-              Open issuer controls
-            </button>
+            <IconButton icon="refresh" label={t("Check Again")} disabled={disabled} onClick={() => void recheck()} />
+            {isDev && (
+              <Button size="action" variant="dev" onClick={onOpenIssuer}>
+                Issuer Controls
+              </Button>
+            )}
           </div>
         </div>
       )}
