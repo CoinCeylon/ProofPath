@@ -4,7 +4,7 @@ import type { AlertService } from '../alerts.js';
 import type { TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 27 Nov Watchdog, tiered alerts & single-use acknowledgement routes:
+// Watchdog, tiered alerts & single-use acknowledgement routes:
 //   - POST /api/alerts/subscribe          (register Web Push subscription)
 //   - PUT  /api/alerts/contacts           (configure actor phone / Tier 3 next-contact phone)
 //   - GET  /api/alerts                    (role-scoped alerts feed; never exposes ack tokens)

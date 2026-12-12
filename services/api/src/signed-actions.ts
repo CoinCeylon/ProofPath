@@ -16,7 +16,7 @@ import {
 } from '@proofpath/protocol';
 import type { PassLocation, PlanChangeKind } from './seed.js';
 
-// Canonical binary encodings + Ed25519 sign/verify helpers for 27–28 Nov coordinator actions.
+// Canonical binary encodings + Ed25519 sign/verify helpers for coordinator actions.
 // Every message uses a unique ProofPath domain tag so signatures cannot be replayed across actions.
 
 export const ACTION_DOMAINS = {
@@ -131,7 +131,7 @@ export function verifyPlanEdit(p: PlanEditPayload, signatureHex: string, publicK
   }
 }
 
-// ---------------------------------------------------------------- School-signed bulk schedule edit (28 Nov)
+// ---------------------------------------------------------------- School-signed bulk schedule edit
 
 const PHASE_CODES: Readonly<Record<Phase, number>> = {
   H1: 1,
@@ -392,7 +392,7 @@ export function verifyPassApproval(
     return false;
   }
 }
-// ---------------------------------------------------------------- SMS OTP fallback handover (28 Nov)
+// ---------------------------------------------------------------- SMS OTP fallback handover
 
 export interface SmsFallbackRequestPayload {
   tripId: string;

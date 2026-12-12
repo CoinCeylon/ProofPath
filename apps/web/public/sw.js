@@ -1,4 +1,4 @@
-// ProofPath service worker (28 Nov): keeps the app shell on this phone, so
+// ProofPath service worker: keeps the app shell on this phone, so
 // the app opens with no network and the signed handovers waiting in the
 // outbox can still be seen and sent once the network is back.
 //

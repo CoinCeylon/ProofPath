@@ -10,7 +10,7 @@ import {
 } from '@proofpath/protocol';
 import type { DeviceSigner } from '../device/deviceKey.js';
 
-// The signed actions of 28 Nov, built byte for byte the same way as the
+// The signed exception actions, built byte for byte the same way as the
 // coordinator checks them (services/api/src/signed-actions.ts):
 //   bulk schedule edit    school staff confirm an absence (or a schedule
 //                         edit) for several children at once, each on its
@@ -23,7 +23,7 @@ import type { DeviceSigner } from '../device/deviceKey.js';
 // Each has its own domain, so a signature for one can never be replayed as
 // another. Signing uses this phone's unlocked device key.
 //
-// NOTE for Hansaka: the first three encoders are copies of the coordinator's.
+// NOTE: the first three encoders are copies of the coordinator's.
 // If they move into packages/protocol, this file should import them instead.
 
 export const FALLBACK_DOMAINS = {

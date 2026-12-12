@@ -4,7 +4,7 @@ import type { SealService } from '../seals.js';
 import type { TripStore } from '../store.js';
 import { authenticateActor, sendAuthError } from './roster.js';
 
-// 28 Nov Day Manifest Export, Trip Seal Audit & Family Merkle Inclusion Proof Routes:
+// Day Manifest Export, Trip Seal Audit & Family Merkle Inclusion Proof Routes:
 //   - POST /api/vans/:vanId/manifest                       (export coordinator-signed DayManifest + TripDayEvidence[] after cutoff)
 //   - POST /api/vans/:vanId/day-export                     (alias returning { signed, evidence })
 //   - GET  /api/vans/:vanId/manifest                       (read latest exported DayManifest + TripDayEvidence[] for a van)

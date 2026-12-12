@@ -71,7 +71,7 @@ function childRefOf(riderId: string): string {
 
 const BASE_TIME = 1795650000000; // 2026-11-26 inside demo day
 
-/** In-memory stand-in for Janitha's `PassProofService` implementing `CoordinatorPassProofPort`. */
+/** In-memory stand-in for the `PassProofService` implementing `CoordinatorPassProofPort`. */
 class MockPassProofPort implements CoordinatorPassProofPort {
   readonly mode = 'local_adapter' as const;
   readonly registered = new Map<string, CollectorBinding>();
@@ -272,7 +272,7 @@ function extractAckTokenFromSms(message: string): string {
   return match[1];
 }
 
-describe('27 Nov — Plan edits & collector authorisation clearing (Finding #6)', () => {
+describe('Plan edits & collector authorisation clearing', () => {
   it('enforces Ed25519 signatures, role boundaries, version bumps, and ALWAYS clears old collectors on self_release, direct_dropoff & schedule_edit', async () => {
     let now = BASE_TIME;
     const store = new TripStore({ clock: () => now });
@@ -499,7 +499,7 @@ describe('27 Nov — Plan edits & collector authorisation clearing (Finding #6)'
   });
 });
 
-describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass & key revocation (Findings #1, #2, #7)', () => {
+describe('Collector passes, Midnight proof verification, anti-bypass & key revocation', () => {
   it('removes /ready, checks authoritative PassProofPort, blocks /api/handovers collector bypass, isolates per-invite collector accounts, and revokes pass keys after use or staleness', async () => {
     let now = BASE_TIME;
     const store = new TripStore({ clock: () => now });
@@ -555,7 +555,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(h2Res.statusCode).toBe(200);
     const h2Child3Receipt = (h2Res.json() as { riderReceipts: Record<string, string> }).riderReceipts['child-3']!;
 
-    // Finding A (account takeover prevention): inviting with a caller-supplied collectorActorId (e.g. `driver-1`) MUST be refused!
+    // Account takeover prevention: inviting with a caller-supplied collectorActorId (e.g. `driver-1`) MUST be refused!
     const driverKeyBefore = store.readState().actors.find((a) => a.id === 'driver-1')?.publicKeyHex;
     const hijackInviteRes = await app.inject({
       method: 'POST',
@@ -574,7 +574,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(hijackInviteRes.json()).toMatchObject({ error: 'collector_id_not_allowed' });
     expect(store.readState().actors.find((a) => a.id === 'driver-1')?.publicKeyHex).toBe(driverKeyBefore);
 
-    // Finding #7: Create TWO invites WITHOUT collectorActorId -> each gets a DISTINCT collector account (NOT shared `collector-1`)
+    // Create TWO invites WITHOUT collectorActorId -> each gets a DISTINCT collector account (NOT shared `collector-1`)
     const inviteResA = await app.inject({
       method: 'POST',
       url: '/api/passes/invites',
@@ -646,7 +646,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
       ).statusCode,
     ).toBe(410);
 
-    // Finding B: Approving WITHOUT collectorBindingSignature & guardianBindingSignature MUST be rejected (400)
+    // Approving WITHOUT collectorBindingSignature & guardianBindingSignature MUST be rejected (400)
     // and MUST leave planVersion untouched (never stuck pending outside the proof service)!
     const approvalAPayload = {
       passId: claimedPassA.passId,
@@ -794,7 +794,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
       ).statusCode,
     ).toBe(403);
 
-    // Finding #1: Self-marking `/api/passes/:passId/ready` is COMPLETELY GONE (404)!
+    // Self-marking `/api/passes/:passId/ready` is COMPLETELY GONE (404)!
     const forgedReadyRes = await app.inject({
       method: 'POST',
       url: `/api/passes/${pendingPassA.passId}/ready`,
@@ -803,7 +803,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     });
     expect(forgedReadyRes.statusCode).toBe(404);
 
-    // Finding #1: Redeeming while PassProofPort has NOT verified the Midnight proof fails (409 pass_not_ready)
+    // Redeeming while PassProofPort has NOT verified the Midnight proof fails (409 pass_not_ready)
     const tagA = 'cd'.repeat(32);
     const pickupEvidence = makeStopEvidence({
       event: 'gate_pickup',
@@ -828,7 +828,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(pendingRedeem.statusCode).toBe(409);
     expect(pendingRedeem.json()).toMatchObject({ error: 'pass_not_ready' });
 
-    // Finding #2: Collector CANNOT bypass `/api/passes/redeem` via `POST /api/handovers` (403 collector_redemption_required)
+    // Collector CANNOT bypass `/api/passes/redeem` via `POST /api/handovers` (403 collector_redemption_required)
     const bypassAttempt = await app.inject({
       method: 'POST',
       url: '/api/handovers',
@@ -907,7 +907,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(passProofs.submittedSpends).toHaveLength(1);
     expect(passProofs.submittedSpends[0]).toMatchObject({ tag: tagA, pickupReceipt: redeemed.receiptHash });
 
-    // Finding #7: Collector A's ephemeral pass key MUST now be revoked in enrolledKeys and cleared on the actor
+    // Collector A's ephemeral pass key MUST now be revoked in enrolledKeys and cleared on the actor
     const snapAfterRedeem = store.readState();
     const colAKeys = (snapAfterRedeem.enrolledKeys ?? []).filter((k) => k.publicKeyHex === colAPub);
     expect(colAKeys.length).toBeGreaterThan(0);
@@ -948,7 +948,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
     expect(replayRes.statusCode).toBe(409);
     expect(replayRes.json()).toMatchObject({ error: 'pass_already_used' });
 
-    // Superseding child-4's plan marks Pass B stale AND immediately revokes Collector B's pass key (Finding #6 & #7)
+    // Superseding child-4's plan marks Pass B stale AND immediately revokes Collector B's pass key
     passProofs.setReady(approvedPassB, '88'.repeat(32), '99'.repeat(32));
     const supersedePayload = {
       tripId: 'trip-demo-1',
@@ -982,7 +982,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
 
     await app.close();
 
-    // Finding #1 & Finding B: Without any PassProofPort attached, BOTH approve and redeem return 503 proof_service_unavailable
+    // Without any PassProofPort attached, BOTH approve and redeem return 503 proof_service_unavailable
     const noProofApp = buildApp({ clock: () => now, watchdogIntervalMs: false });
     const noProofApprove = await noProofApp.inject({
       method: 'POST',
@@ -1229,7 +1229,7 @@ describe('27 Nov — Collector passes, Midnight proof verification, anti-bypass 
   });
 });
 
-describe('27 Nov — End-of-route sweep dedup & case-resolution alert closure (Findings #8 & #9)', () => {
+describe('End-of-route sweep dedup & case-resolution alert closure', () => {
   it('deduplicates Tier 2 sweep alarms on repeated blocked closes, closes linked alerts on case resolution to stop Tier 3 escalation, and closes route cleanly', async () => {
     let now = BASE_TIME;
     const app = buildApp({ clock: () => now, alertEscalationMs: 3 * 60_000, watchdogIntervalMs: false });
@@ -1288,7 +1288,7 @@ describe('27 Nov — End-of-route sweep dedup & case-resolution alert closure (F
     const firstAlertId = body1.details.alertId;
     const sweepCaseId = body1.details.caseIds[0]!;
 
-    // Finding #8: Retrying the blocked close MUST reuse the SAME alertId and NOT raise a second Tier 2 alarm!
+    // Retrying the blocked close MUST reuse the SAME alertId and NOT raise a second Tier 2 alarm!
     const closePayload2 = { ...closePayload1, requestedAt: now + 5_000 };
     const blocked2 = await app.inject({
       method: 'POST',
@@ -1329,7 +1329,7 @@ describe('27 Nov — End-of-route sweep dedup & case-resolution alert closure (F
       ).statusCode,
     ).toBe(403);
 
-    // 4. Reviewer resolves the case -> Finding #9: linked alert closes atomically & NEVER escalates to Tier 3!
+    // 4. Reviewer resolves the case -> linked alert closes atomically & NEVER escalates to Tier 3!
     const resPayload = {
       caseId: sweepCaseId,
       tripId: 'trip-demo-1',
@@ -1415,7 +1415,7 @@ describe('27 Nov — End-of-route sweep dedup & case-resolution alert closure (F
   });
 });
 
-describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret ack tokens (Findings #3, #4, #5)', () => {
+describe('Automatic watchdog timer, real delivery tracking & secret ack tokens', () => {
   it('routes SMS to per-actor phones, records real push/SMS failures & pending duty alarms, strips ack tokens from all API reads, and enforces scoped acks', async () => {
     let now = BASE_TIME;
     const sentSms: { recipient: string; message: string }[] = [];
@@ -1448,7 +1448,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
       },
     });
 
-    // Finding #4: Register real per-actor phone numbers (NOT just SMS_TEST_RECIPIENT)
+    // Register real per-actor phone numbers (NOT just SMS_TEST_RECIPIENT)
     expect(
       (
         await app.inject({
@@ -1535,7 +1535,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
     const alertA = missedWindowAlerts.find((a) => a.schoolIds.includes('school-a'))!;
     const alertB = missedWindowAlerts.find((a) => a.schoolIds.includes('school-b'))!;
 
-    // Finding #5: Ack tokens MUST NEVER appear in tick responses, GET /api/alerts, or deliveries[].note!
+    // Ack tokens MUST NEVER appear in tick responses, GET /api/alerts, or deliveries[].note!
     const allAlertsRes = await app.inject({
       method: 'GET',
       url: '/api/alerts?tripId=trip-demo-1',
@@ -1547,7 +1547,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
     expect(rawReadBody).not.toContain('?alertId=');
     expect(rawReadBody).not.toContain('token=');
 
-    // Verify per-actor SMS routing (Finding #4) and secret token delivery ONLY via outbound SMS
+    // Verify per-actor SMS routing and secret token delivery ONLY via outbound SMS
     const smsToG1 = sentSms.find((s) => s.recipient === '94771111111' && s.message.includes(alertA.id));
     const smsToG2 = sentSms.find((s) => s.recipient === '94772222222' && s.message.includes(alertB.id));
     expect(smsToG1).toBeDefined();
@@ -1557,7 +1557,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
     expect(rawReadBody).not.toContain(secretTokenG1);
     expect(rawReadBody).not.toContain(secretTokenG2);
 
-    // Finding #4: Check real delivery outcomes persisted in alert records
+    // Check real delivery outcomes persisted in alert records
     const persistedAlerts = (allAlertsRes.json() as { alerts: CustodyAlert[] }).alerts;
     const pAlertA = persistedAlerts.find((a) => a.id === alertA.id)!;
     const pAlertB = persistedAlerts.find((a) => a.id === alertB.id)!;
@@ -1579,7 +1579,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
     });
     expect(sentPushes.length).toBeGreaterThanOrEqual(2);
 
-    // Finding #5: Unrelated actor (`guardian-2`) CANNOT ack Alert A (`403`), and forged token is rejected (`403`)
+    // Unrelated actor (`guardian-2`) CANNOT ack Alert A (`403`), and forged token is rejected (`403`)
     expect(
       (
         await app.inject({
@@ -1654,7 +1654,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
     await app.close();
   });
 
-  it('automatically triggers missed-window Tier 2 alarms and Tier 3 escalations on its server timer WITHOUT calling /watchdog/tick (Finding #3)', async () => {
+  it('automatically triggers missed-window Tier 2 alarms and Tier 3 escalations on its server timer WITHOUT calling /watchdog/tick', async () => {
     let now = BASE_TIME;
     const app = buildApp({
       clock: () => now,
@@ -1700,7 +1700,7 @@ describe('27 Nov — Automatic watchdog timer, real delivery tracking & secret a
   });
 });
 
-describe('27 Nov — Handover commit resilience when alerting fails (Finding #10)', () => {
+describe('Handover commit resilience when alerting fails', () => {
   it('still returns 200 and commits custody on POST /api/handovers and POST /api/gate-claims even if AlertService throws synchronously', async () => {
     let now = BASE_TIME;
     const store = new TripStore({ clock: () => now });

@@ -16,7 +16,7 @@ import { actorHeaders } from '../device/enrolment.js';
 import { request } from '../handover/coordinator.js';
 import { CoordinatorError } from '../registryApi.js';
 
-// One-time collector passes (27 Nov), as the app uses them:
+// One-time collector passes, as the app uses them:
 //
 //   POST /api/passes/invites                guardian: create a single-use invite
 //   POST /api/passes/invites/:token/claim   collector's phone: claim it with its own key

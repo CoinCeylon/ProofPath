@@ -42,7 +42,6 @@ const TEST_ROOT_A = 'bb'.repeat(32);
 export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
   keys: {
     domain: 'keys',
-    planDay: '26 Nov',
     description: 'Device signing key enrolment, replacement and deactivation.',
     endpoints: [
       {
@@ -83,7 +82,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   registry: {
     domain: 'registry',
-    planDay: '26 Nov',
     description: 'School approvals of van operators, active driver/staff credentials and revocations.',
     endpoints: [
       {
@@ -132,7 +130,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   handovers: {
     domain: 'handovers',
-    planDay: '26 Nov',
     description: 'Commit a two-witness signed stop handover (H1 morning boarding or H4 home pickup).',
     endpoints: [
       {
@@ -193,7 +190,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   'root-claims': {
     domain: 'root-claims',
-    planDay: '26 Nov',
     description: 'Intake of independent driver and gate-staff signed Merkle roots for H2 and H3.',
     endpoints: [
       {
@@ -246,7 +242,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   sync: {
     domain: 'sync',
-    planDay: '28 Nov',
     description: 'Reconcile offline-queued handovers and gate claims with dependency replay.',
     endpoints: [
       {
@@ -280,7 +275,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   plans: {
     domain: 'plans',
-    planDay: '27 Nov',
     description: 'Read child-specific expected stages and submit signed, versioned pickup plan changes.',
     endpoints: [
       {
@@ -331,7 +325,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   passes: {
     domain: 'passes',
-    planDay: '27 Nov',
     description: 'Collector invite redemption, Midnight pass readiness and atomic one-time pickup spend.',
     endpoints: [
       {
@@ -375,7 +368,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   alerts: {
     domain: 'alerts',
-    planDay: '27 Nov',
     description: 'Web Push subscriptions, watchdog alarm logs and single-use SMS/in-app acknowledgements.',
     endpoints: [
       {
@@ -407,7 +399,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   cases: {
     domain: 'cases',
-    planDay: '27 Nov',
     description: 'Read mismatch/sweep discrepancy cases and append signed reviewer resolutions (Invariant I6).',
     endpoints: [
       {
@@ -443,7 +434,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   'route-close': {
     domain: 'route-close',
-    planDay: '27 Nov',
     description: 'End-of-route sweep check preventing route closure while any rider is still held by the driver (I3).',
     endpoints: [
       {
@@ -480,7 +470,6 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
 
   seals: {
     domain: 'seals',
-    planDay: '28 Nov',
     description: 'End-of-day Cardano seal outcomes, Midnight receipts and per-family Merkle inclusion paths.',
     endpoints: [
       {
@@ -517,9 +506,9 @@ export const API_CONTRACTS: Readonly<Record<ContractDomain, DomainContract>> = {
   },
 };
 /**
- * Live Preprod deployments. The collector contract on Midnight (contracts/compact, deployed 28 Nov) must match
- * contracts/compact/preprod-run.json; the Cardano registry (deployed 27 Nov) and the trip-seal validator (rehearsal
- * day sealed 2 Dec) must match contracts/deploy/preprod-plan.json, preprod-run.json and preprod-seal-run.json.
+ * Live Preprod deployments. The collector contract on Midnight (contracts/compact) must match
+ * contracts/compact/preprod-run.json; the Cardano registry and the trip-seal validator (rehearsal
+ * day sealed) must match contracts/deploy/preprod-plan.json, preprod-run.json and preprod-seal-run.json.
  * The tests check all of them against those records.
  */
 export const CHAIN_DEPLOYMENTS: ChainDeployments = {

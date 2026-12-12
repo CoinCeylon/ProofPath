@@ -11,7 +11,7 @@ export function registerStagingRoutes(app: FastifyInstance, store: TripStore, co
   // Public staging capabilities (exposes VAPID public key + readiness; never exposes secrets).
   app.get('/api/staging/config', async () => getPublicStagingStatus(config));
 
-  // Smoke-test endpoint for the configured outbound SMS test recipient (25 Nov Task C).
+  // Smoke-test endpoint for the configured outbound SMS test recipient.
   app.post('/api/staging/sms-test', async (req, reply) => {
     const actorId = req.headers['x-actor-id'];
     if (typeof actorId !== 'string' || !store.getActor(actorId.trim())) {

@@ -5,7 +5,7 @@ import { API_CONTRACTS, CHAIN_DEPLOYMENTS } from './contracts/fixtures.js';
 import { CONTRACT_DOMAINS, type ChainDeployments, type DomainContract } from './contracts/schemas.js';
 import { DEFAULT_SEED } from './seed.js';
 
-describe('API contracts and fixtures (Task B)', () => {
+describe('API contracts and fixtures', () => {
   it('publishes all 11 WBS API domains with request, response and failure fixtures', () => {
     expect(Object.keys(API_CONTRACTS).sort()).toEqual([...CONTRACT_DOMAINS].sort());
     expect(CONTRACT_DOMAINS).toHaveLength(11);

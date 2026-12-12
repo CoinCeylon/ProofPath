@@ -11,7 +11,7 @@ import { actorHeaders } from '../device/enrolment.js';
 import { request } from '../handover/coordinator.js';
 import { CoordinatorError } from '../registryApi.js';
 
-// The coordinator's 27 Nov incident API, as the app uses it:
+// The coordinator's incident API, as the app uses it:
 //
 //   POST /api/trips/:tripId/plans    a signed plan change (guardian or school staff)
 //   GET  /api/trips/:tripId/sweep    children still with the driver

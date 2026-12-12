@@ -13,7 +13,7 @@ import {
   type SignedRelease,
 } from './fallbackSigning.js';
 
-// The coordinator's 28 Nov exception routes, as the app uses them:
+// The coordinator's exception routes, as the app uses them:
 //
 //   POST /api/trips/:tripId/schedules/bulk     school staff sign one absence (or schedule edit)
 //                                              for several children, each on its own plan version

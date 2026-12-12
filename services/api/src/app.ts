@@ -51,9 +51,8 @@ export interface BuildAppOptions {
   web?: { distPath: string; chainFetch?: typeof fetch | undefined } | undefined;
 }
 
-// The coordinator API. Routes are added per the implementation plan:
-// seed service and contracts (25 Nov), enrolment and handover commit (26 Nov),
-// pickup and incidents (27 Nov), replay and seals (28 Nov).
+// The coordinator API: seed data and contracts, enrolment and handover commits,
+// pickups and incidents, offline replay, and daily seals.
 export function buildApp(opts: BuildAppOptions = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
 

@@ -32,7 +32,7 @@ import type {
   TripStore,
 } from './store.js';
 
-/** Matches the `PassView` returned by Janitha's `PassProofService.status(passId)`. */
+/** Matches the `PassView` returned by the `PassProofService.status(passId)`. */
 export interface VerifiedPassProofView {
   passId: string;
   status: 'pending' | 'ready' | 'stale' | 'used';
@@ -47,7 +47,7 @@ export interface VerifiedPassProofView {
   spendTxIds?: string[] | undefined;
 }
 
-/** Matches `PickupSpend` accepted by Janitha's `PassProofService.submitSpend(...)`. */
+/** Matches `PickupSpend` accepted by the `PassProofService.submitSpend(...)`. */
 export interface PickupSpendRequest {
   tripId: string;
   planVersion: number;
@@ -59,7 +59,7 @@ export interface PickupSpendRequest {
 }
 
 /**
- * Full proof-service port satisfied natively by Janitha's `PassProofService` (`contracts/compact/src/pass-service.ts`)
+ * Full proof-service port satisfied by the `PassProofService` (`contracts/compact/src/pass-service.ts`)
  * as well as test stand-ins implementing `PassProofPort`.
  */
 export interface CoordinatorPassProofPort extends PassProofPort {

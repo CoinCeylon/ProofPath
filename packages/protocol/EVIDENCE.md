@@ -33,7 +33,7 @@ Changing any layout means a new domain version (`/v2`) and a bump of `PROTOCOL_V
 | | | | driver_transfer | 18 | stop | driver → a different driver |
 | | | | self_release | 19 | release | driver alone |
 
-Attestation: `two_device` = 1, `sms_otp` = 2 (SMS fallback evidence is verified from 28 Nov; until then it is rejected).
+Attestation: `two_device` = 1, `sms_otp` = 2 (the weaker SMS code fallback).
 
 The parent rule (which earlier event's receipt may precede each event) is in `EVENT_RULES[kind].parents`. H1 and direct drop-off start a chain and carry no prior receipt; every other event needs one per child.
 

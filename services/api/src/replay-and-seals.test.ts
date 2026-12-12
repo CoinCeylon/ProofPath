@@ -284,7 +284,7 @@ class MockPassProofPort implements CoordinatorPassProofPort {
 // 1. Capture-time validation & clock-skew flagging
 // ============================================================================
 
-describe('28 Nov — Capture-time validation & clock-skew flagging', () => {
+describe('Capture-time validation & clock-skew flagging', () => {
   it('preserves strict 30s live expiry on /api/handovers, accepts valid offline pairs on /api/sync, rejects outside-window captures, flags clock skew for review, and blocks collector bypass on /api/sync', async () => {
     const now = BASE_TIME + 40 * 60_000; // Sync happens 40 minutes after morning pickup
     const app = buildApp({
@@ -409,7 +409,7 @@ describe('28 Nov — Capture-time validation & clock-skew flagging', () => {
 // 2. Dependency Replay — Exact Merge Gate Scenarios (H2, H3, Exact Driver, Cascade)
 // ============================================================================
 
-describe('28 Nov — Merge Gate Dependency Replay (H2, H3 & reversed batch cascade)', () => {
+describe('Merge Gate Dependency Replay (H2, H3 & reversed batch cascade)', () => {
   it('Merge Gate H2: queues H2, sends exact H1 twice -> exactly ONE transfer; separate trip different H1 leaves H2 unresolved', async () => {
     const now = BASE_TIME + 15 * 60_000;
     const driver = actorKey('driver-1');
@@ -896,7 +896,7 @@ describe('28 Nov — Merge Gate Dependency Replay (H2, H3 & reversed batch casca
 //    Self-Release, Sibling Pass & Weak SMS OTP Fallback
 // ============================================================================
 
-describe('28 Nov — Exceptional routes (substitute driver, bulk schedules, direct dropoff, self-release, sibling pass & SMS OTP)', () => {
+describe('Exceptional routes (substitute driver, bulk schedules, direct dropoff, self-release, sibling pass & SMS OTP)', () => {
   it('enforces exact driver holder on H2, handles breakdown driver_transfer + substitute alert + substitute roster/H2/close access', async () => {
     const now = BASE_TIME + 10_000;
     const app = buildApp({
@@ -1709,7 +1709,7 @@ describe('28 Nov — Exceptional routes (substitute driver, bulk schedules, dire
 //    Inclusion Proofs & Live Preprod Receipt
 // ============================================================================
 
-describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/Incomplete), Merkle proofs & Preprod receipts', () => {
+describe('Day Manifest export, Seal outcomes (Complete/Discrepancy/Incomplete), Merkle proofs & Preprod receipts', () => {
   it('exports a protocol-valid Day Manifest (checkDayManifest === []), proves Complete/Incomplete outcomes, enforces guardian privacy on Merkle proofs, and serves live Preprod seal receipts', async () => {
     let now = BASE_TIME + 10_000;
     const app = buildApp({
@@ -1947,7 +1947,7 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
       signedManifest.manifest.trips[0]!.tripRef,
     );
 
-    // Validate directly against Janitha's protocol manifest & seal builder (same contract as relayer's prepareVanSeal)
+    // Validate directly against the protocol's manifest & seal builder (same contract as relayer's prepareVanSeal)
     expect(
       checkDayManifest(signedManifest, {
         coordinatorKey: keyFixture.coordinator.publicKeyHex,
@@ -1971,7 +1971,7 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
     });
     expect(g1ManifestRes.statusCode).toBe(403);
 
-    // 3. Complete trip seal + Merkle inclusion proofs verified with Janitha's verifyInclusion
+    // 3. Complete trip seal + Merkle inclusion proofs verified with the protocol's verifyInclusion
     const completeSeal = (
       await app.inject({ method: 'GET', url: `/api/trips/${TRIP_ID}/seals`, headers: { 'x-actor-id': 'reviewer-1' } })
     ).json() as TripSealAuditView;
@@ -2451,7 +2451,7 @@ describe('28 Nov — Day Manifest export, Seal outcomes (Complete/Discrepancy/In
 // 5. Real Outbound Text.lk SMS Delivery + Ack Expiry, Single-Use & Escalation Cancel
 // ============================================================================
 
-describe('28 Nov — Real outbound Text.lk SMS dispatch, failure recording, ack expiry, single-use & escalation cancellation', () => {
+describe('Real outbound Text.lk SMS dispatch, failure recording, ack expiry, single-use & escalation cancellation', () => {
   it('posts exact Text.lk v3 API payload/headers, records HTTP failure accurately, and enforces single-use & expiry on SMS ack tokens', async () => {
     const fetchCalls: { url: string; init: RequestInit }[] = [];
     const originalFetch = globalThis.fetch;

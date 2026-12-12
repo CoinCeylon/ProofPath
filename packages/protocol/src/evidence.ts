@@ -334,7 +334,7 @@ function checkWindow(issuedAt: number, expiresAt: number, capturedAt: number, er
   if (capturedAt < issuedAt || capturedAt > expiresAt) errors.push('capture_outside_offer_window');
 }
 
-/** True while an offer can still be accepted live. Queued offline pairs are checked separately on sync (28 Nov). */
+/** True while an offer can still be accepted live. Queued offline pairs are checked separately on sync. */
 export function isOfferLive(offer: { issuedAt: number; expiresAt: number }, now: number): boolean {
   return now >= offer.issuedAt && now <= offer.expiresAt;
 }

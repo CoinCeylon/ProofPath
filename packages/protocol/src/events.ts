@@ -2,7 +2,7 @@ import type { Holder, Role } from './custody.js';
 
 // Every custody event the coordinator accepts, with its signer roles and its
 // parent rule. The four standard handovers are H1–H4; the rest are the
-// plan changes and exceptional handovers from the implementation plan.
+// plan changes and exceptional handovers.
 
 export type EventShape =
   /** One family at a stop. The receiver offers, the giver returns. */

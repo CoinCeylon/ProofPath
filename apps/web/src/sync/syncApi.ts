@@ -3,7 +3,7 @@ import type { Actor } from '../api.js';
 import { actorHeaders } from '../device/enrolment.js';
 import { request } from '../handover/coordinator.js';
 
-// The coordinator's offline sync API (28 Nov, services/api/src/routes/sync.ts):
+// The coordinator's offline sync API (services/api/src/routes/sync.ts):
 //
 //   POST /api/sync          a queue of signed pairs captured offline. The
 //                           coordinator checks each capture time against its

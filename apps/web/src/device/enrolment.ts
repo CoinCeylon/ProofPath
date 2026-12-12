@@ -2,7 +2,7 @@ import type { Role } from '@proofpath/protocol';
 import type { Actor } from '../api.js';
 
 // Registers this phone's public key with the coordinator (POST /api/keys/enrol,
-// the 26 Nov "keys" API contract).
+// the "keys" API contract).
 //
 // There is no local fallback: a key counts as registered only when the
 // coordinator says so. Every refusal (404 replaced_key_not_found, 403

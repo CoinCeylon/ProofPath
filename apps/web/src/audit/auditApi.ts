@@ -4,7 +4,7 @@ import { actorHeaders } from '../device/enrolment.js';
 import { request } from '../handover/coordinator.js';
 import { CoordinatorError } from '../registryApi.js';
 
-// The coordinator's 28 Nov seal and audit API, as the reviewer audit page
+// The coordinator's seal and audit API, as the reviewer audit page
 // (and a guardian's receipt check) uses it:
 //
 //   GET /api/trips/:tripId/seals        the trip's seal outcome, with MISSING evidence and

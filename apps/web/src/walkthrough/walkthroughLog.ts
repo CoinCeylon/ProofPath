@@ -1,6 +1,6 @@
 import type { ChildPlan } from '../handover/coordinator.js';
 
-// The 29 Nov walkthrough log: at every stop of a rehearsal route, the tester
+// The walkthrough log: at every stop of a rehearsal route, the tester
 // takes a SNAPSHOT of what the coordinator says each child's holder and last
 // receipt are, with a label ("after H1 at home:guardian-1"). The snapshots
 // are kept on this phone (per account) and exported as Markdown for the
