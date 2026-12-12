@@ -1,5 +1,5 @@
 import { useText } from './ui/language.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Actor } from './api.js';
 import { ReleaseToCollectorPanel } from './collector/ReleaseToCollectorPanel.js';
 import { useActiveSigner } from './device/session.js';
@@ -59,6 +59,18 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
   const { state, reload, hold, held } = useTripPlans(actor);
   const [notice, setNotice] = useState<string | null>(null);
   const [manualStop, setManualStop] = useState<string | null>(null);
+  // After the driver hands children over, the stop stays open until the other
+  // phone has scanned the codes back; then the next stop opens by itself.
+  const [leaveStop, setLeaveStop] = useState(false);
+  useEffect(() => {
+    if (!leaveStop || held) return;
+    setLeaveStop(false);
+    setManualStop(null);
+  }, [leaveStop, held]);
+  const openStop = (key: string) => {
+    setLeaveStop(false);
+    setManualStop(key);
+  };
 
   const onTransfer = (r: CommitResult) => {
     setNotice(t`Driver swap saved (${r.updatedRiders.length}).`);
@@ -321,7 +333,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             childName={(ref) => stop.h4.find((k) => k.saltedRef === ref)?.displayName ?? null}
                             onCommitted={(r) => {
                               setNotice(t`Dropped off at home (${r.updatedRiders.length}).`);
-                              setManualStop(null);
+                              setLeaveStop(true);
                               void reload();
                             }}
                             onHold={(on) => hold(`h4-${stop.guardianId}`, on)}
@@ -374,7 +386,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             kids={stop.h4Collector}
                             onCommitted={(r) => {
                               setNotice(t`Released to collector (${r.updatedRiders.length}).`);
-                              setManualStop(null);
+                              setLeaveStop(true);
                               void reload();
                             }}
                             onHold={(on) => hold(`h4c-${stop.guardianId}`, on)}
@@ -385,7 +397,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                       <button
                         type="button"
                         className="sky-stop-toggle"
-                        onClick={() => setManualStop(stop.key)}
+                        onClick={() => openStop(stop.key)}
                         aria-expanded={false}
                       >
                         <span className="sky-stop-toggle-main">
@@ -456,7 +468,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                             plans={plans}
                             onDone={(r) => {
                               setNotice(describeGateResult(r, riderName));
-                              setManualStop(null);
+                              setLeaveStop(true);
                               void reload();
                             }}
                             onHold={hold}
@@ -469,7 +481,7 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
                       <button
                         type="button"
                         className="sky-stop-toggle"
-                        onClick={() => setManualStop(gate.key)}
+                        onClick={() => openStop(gate.key)}
                         aria-expanded={false}
                       >
                         <span className="sky-stop-toggle-main">
