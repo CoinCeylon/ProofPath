@@ -18,23 +18,21 @@ computer. Linking an account in a second browser unlinks the first.
 
 ## 1. Setup
 
-### Start the app on your computer
+> **Only have one computer?** Run `npm run demo` and follow the [README](../README.md#set-up-and-test-it). You copy and paste the codes instead of scanning them. This page is for real devices.
+
+### Start the app for real devices
 
 This needs no keys or accounts. Collector passes run on the compiled Midnight
 contract in memory, and SMS is simulated. From the repo root, with Node.js 22 or
 later:
 
 1. Install the packages: `npm ci`.
-2. Compile the collector contract: `npm run compact:compile -- --skip-zk`. The
-   Compact compiler runs on Linux and macOS; on Windows the script uses WSL (see
-   `contracts/compact/README.md`). Without this step everything works except
-   collector passes.
-3. Make a fresh trip: `node --import tsx staging/dated-seed.ts`. Put the two
+2. Make a fresh trip: `node --import tsx staging/dated-seed.ts`. Put the two
    lines it prints (`FIXTURES_PATH=…` and `STORE_FILE=…`) in a `.env` file at the
    repo root.
-4. Build the app and start it: `npm run build`, then
+3. Build the app and start it: `npm run build`, then
    `npm run start -w @proofpath/api`. It prints `pass proofs: local adapter`.
-5. Phones need an `https://` address for the camera and the signing key. Install
+4. Phones need an `https://` address for the camera and the signing key. Install
    `cloudflared`, run `cloudflared tunnel --url http://localhost:8787` in a
    second terminal, and open the `https://….trycloudflare.com` address it prints
    on both devices.
