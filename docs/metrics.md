@@ -43,7 +43,7 @@ The transaction ids are in [`preprod-receipts.json`](../contracts/compact/prepro
 | TypeScript: protocol, coordinator, web app, relayer and Midnight contract | 327 |
 | Aiken: registry and seal contracts | 96 |
 
-The TypeScript tests include full days played through the real coordinator and sealed on a Cardano emulator that runs the real contract. The full count needs the Aiken and Compact compilers. On a fresh clone without them, 288 pass and 20 are skipped.
+The TypeScript tests include full days played through the real coordinator and sealed on a Cardano emulator that runs the real contract. The full count needs the Aiken compiler. On a fresh clone without it, 312 pass and 15 are skipped.
 
 ## Trials on real devices
 
