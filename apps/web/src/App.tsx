@@ -241,7 +241,7 @@ export function App() {
       if (showDevAccounts) return null;
       return (
         <section className="card">
-          <h2>{stayOn === 'enrol' ? t('Device Setup') : t('Role View')}</h2>
+          <h2>{stayOn === 'enrol' ? t('My Phone') : t('Role View')}</h2>
           <p className="muted">{t("Choose an account from the session bar to continue.")}</p>
         </section>
       );
@@ -495,7 +495,8 @@ export function App() {
           </div>
         )}
 
-        {!ackLink && currentActor && signer && (
+        {/* Not on My Phone itself: that page shows the link and approval status live. */}
+        {!ackLink && currentActor && signer && route !== 'enrol' && (
           <KeyRegistrationNotice
             key={`keycheck-${currentActor.id}`}
             actor={currentActor}

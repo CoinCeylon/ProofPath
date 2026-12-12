@@ -15,9 +15,9 @@ import { Button } from '../ui/primitives.js';
 
 type Problem =
   | { kind: 'not_registered' }
-  | { kind: 'key_inactive'; status: string }
+  | { kind: 'key_inactive' }
   | { kind: 'no_credential' }
-  | { kind: 'credential_inactive'; status: string };
+  | { kind: 'credential_inactive' };
 
 export function KeyRegistrationNotice({
   actor,
@@ -27,7 +27,7 @@ export function KeyRegistrationNotice({
 }: {
   actor: Actor;
   publicKey: string;
-  /** Changes when the page changes, so the check runs again after Device Setup or Issuer Controls. */
+  /** Changes when the page changes, so the check runs again after My Phone or Issuer Controls. */
   recheckToken: string;
   onOpenSetup: () => void;
 }) {
@@ -45,14 +45,14 @@ export function KeyRegistrationNotice({
       if (!current) return;
       if (key.state === 'missing') return setProblem({ kind: 'not_registered' });
       if (key.state === 'found' && key.value.status !== 'active') {
-        return setProblem({ kind: 'key_inactive', status: key.value.status });
+        return setProblem({ kind: 'key_inactive' });
       }
       if (!cred) return;
       if (cred.state === 'missing') return setProblem({ kind: 'no_credential' });
       if (cred.state === 'found') {
         const expired = cred.value.expiresAt !== undefined && Date.parse(cred.value.expiresAt) <= Date.now();
         if (cred.value.status !== 'active' || expired) {
-          setProblem({ kind: 'credential_inactive', status: expired ? 'expired' : cred.value.status });
+          setProblem({ kind: 'credential_inactive' });
         }
       }
     });
@@ -62,19 +62,20 @@ export function KeyRegistrationNotice({
   }, [actor, publicKey, recheckToken]);
 
   if (!problem) return null;
+  const approver = actor.role === 'driver' ? t('van company') : t('school');
   const message =
     problem.kind === 'not_registered'
-      ? t`This phone's key is not registered to ${actor.displayName}, so handovers it signs will be refused. Register it in Device Setup.`
+      ? t`This phone is not linked to ${actor.displayName} yet, so its handovers will be refused. Link it in My Phone.`
       : problem.kind === 'key_inactive'
-        ? t`This phone's key is ${problem.status}, so handovers it signs will be refused. Set up a new key in Device Setup.`
+        ? t('This phone can no longer confirm handovers. Set it up again in My Phone.')
         : problem.kind === 'no_credential'
-          ? t`This phone's key has no credential yet, so handovers it signs will be refused. Ask your operator or school to issue one.`
-          : t`This phone's credential is ${problem.status}, so handovers it signs will be refused. Ask your operator or school for a new one.`;
+          ? t`This phone is not approved yet, so its handovers will be refused. Ask your ${approver} to approve it.`
+          : t`This phone's approval has ended, so its handovers will be refused. Ask your ${approver} to approve it again.`;
   return (
     <div className="banner banner-error" role="alert">
       <span>{message}</span>
       <Button size="compact" variant="secondary" onClick={onOpenSetup}>
-        {t('Device Setup')}
+        {t('My Phone')}
       </Button>
     </div>
   );
