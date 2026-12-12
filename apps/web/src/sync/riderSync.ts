@@ -14,10 +14,11 @@ import { capturedAtOf, childRefsOf, listWitnesses, WITNESS_CHANGED, type Witness
 //   disputed     the coordinator refused a pair, or a review case is open
 //   not_started  no handover recorded for the child yet today
 //
-// A refused pair stops counting once the coordinator has recorded the same
-// handover for the child from a pair captured at the same time or later (it
-// was redone, for example after the key was registered). It stays in My
-// Records as refused; only this summary moves on.
+// A refused pair stops counting once THIS phone has redone it: the
+// coordinator recorded the same handover for the child, captured at the same
+// time or later, with this phone's key on the same side (for example after
+// the key was registered). A refused pair that lost to another phone's pair
+// stays disputed. Either way it stays in My Records as refused.
 
 export type RiderSyncState = 'committed' | 'pending' | 'disputed' | 'not_started';
 
@@ -28,10 +29,23 @@ export interface RiderSync {
   reasons: string[];
 }
 
-/** The coordinator has since recorded this handover for the child from a pair captured at or after this one. */
-function redoneLater(p: ChildPlan, r: WitnessRecord): boolean {
+/** This phone's key in a kept pair: the side it signed. A self-release has no other side to redo it with. */
+function myKey(r: WitnessRecord): string | null {
+  if (r.kind === 'release') return null;
+  return r.myRole === 'receiver' ? r.evidence.offer.receiverKey : r.evidence.ret.giverKey;
+}
+
+/** The coordinator has since recorded this handover for the child from a pair this phone signed, at or after this one. */
+function redoneByThisPhone(p: ChildPlan, r: WitnessRecord): boolean {
+  const key = myKey(r);
+  if (!key) return false;
   const at = capturedAtOf(r);
-  return p.witnessAccounts.some((w) => w.event === r.event && Date.parse(w.capturedAt) >= at);
+  return p.witnessAccounts.some(
+    (w) =>
+      w.event === r.event &&
+      Date.parse(w.capturedAt) >= at &&
+      (r.myRole === 'receiver' ? w.receiverKey === key : w.giverKey === key),
+  );
 }
 
 export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): Map<string, RiderSync> {
@@ -45,7 +59,7 @@ export function riderSyncStates(plans: ChildPlan[], records: WitnessRecord[]): M
     for (const r of unsent) {
       if (!childRefsOf(r).includes(p.saltedRef)) continue;
       if (r.sync === 'disputed') {
-        if (!redoneLater(p, r)) disputed.push(`${r.event} refused: ${r.lastError ?? 'see My Records'}`);
+        if (!redoneByThisPhone(p, r)) disputed.push(`${r.event} refused: ${r.lastError ?? 'see My Records'}`);
       } else if (r.sync === 'waiting_parent') {
         pending.push(`${r.event} held for an earlier handover`);
       } else {
