@@ -1,4 +1,4 @@
-![ProofPath: verifiable custody for school transport](assets/proofpath-banner.png)
+![ProofPath: a school van drives along the P of the logo, and each of the day's four handovers turns from a QR code into a check](assets/proofpath-banner.gif)
 
 # ProofPath
 
