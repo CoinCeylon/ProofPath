@@ -43,22 +43,26 @@ Each run, on the staging PC, from the repo root (PowerShell):
    `.\staging\start.ps1`. It refuses uncommitted changes, runs the tests,
    builds the app and waits for `PUBLIC_ORIGIN`. Write down the revision it
    prints (`coordinator up locally at <commit>`) in the Results table.
-3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address) and see
-   **Coordinator OK**. The page is secure, so the camera, the PIN-protected
-   key, the service worker and push all work; every handover is scanned by
-   QR.
-4. On each phone, for each account it will use: sign in, **Device Setup** →
-   set a PIN, register the key, unlock it. Driver and gate keys need their
-   credential (**Issuer Controls**) before they can sign. A new store means
-   new registrations, so this is repeated every run.
-5. On every phone, clear the old log: **Walkthrough** → *Clear log*.
+3. Two phones (A and B) open `PUBLIC_ORIGIN` (the `https://` address), with
+   no red banner under the header, and pick **Developer** on the start
+   screen. Stay in Developer mode for the whole run: it lists every account
+   (**Switch Account**), opens the signed-in account's own page (**Role
+   View**), shows receipts and keys, and has the **Checks**, **Issuer**,
+   **Log** and **Device** tabs. The page is secure, so the camera, the
+   PIN-protected key, the service worker and push all work; every handover is
+   scanned by QR.
+4. On each phone, for each account it will use: sign in, **Device** → **Set
+   PIN**, then **Link This Phone**, and **Unlock** it if it shows Locked.
+   Driver and gate keys need their credential (**Issuer** tab) before they can
+   sign. A new store means new registrations, so this is repeated every run.
+5. On every phone, for each account, clear the old log: **Log** → *Clear*.
 
 **Reset** = steps 1 to 5 with the next run number. Never delete or reuse a
 store file to reset: a fresh trip keeps each run's seal separate.
 
 At every stop below, on the phone named in **Snapshot**, open
-**Walkthrough**, type the stop label and tap **Take snapshot**. At the end,
-**Export log (.md)** on each phone and attach the files here.
+the **Log** tab, type the **Stop Label** and tap **Snapshot**. At the end,
+**Export .md** for each account on each phone and attach the files here.
 
 ## 1. Normal route: H1–H4, two school groups
 
@@ -73,10 +77,12 @@ At every stop below, on the phone named in **Snapshot**, open
 | 7 | H3 at school B | driver-1 ticks, shows offer | gate-b scans | Child 3, 4 → driver | `after H3 school B` (A) | |
 | 8 | H4 at home:guardian-1 | driver-1 scans offer | guardian-1 shows offer | Child 1, 2 → guardian | `after H4 home:guardian-1` (B) | |
 | 9 | H4 at home:guardian-2 | driver-1 scans offer | guardian-2 shows offer | Child 3, 4 → guardian | `after H4 home:guardian-2` (B) | |
-| 10 | Close route | driver-1 → Sweep → sign close | — | trip closed, sweep empty | `route closed` (A) | |
+| 10 | Close route | driver-1 → **Empty Van Check** → **Finish Route** | — | trip closed, van empty | `route closed` (A) | |
 
-Check on the way: every child's **Sync status** reads COMMITTED after its
-stop; **My Records** on both phones lists the same receipt for each pair.
+Check on the way: every child reads **Sent** after its stop (driver and gate:
+**Sending**; guardian: **History**); the saved handover shows the same receipt
+on both phones. For the receipt, open `/#/records` on the app's address while
+in Developer mode and tap the **?** on the handover (**Handover Details**).
 
 ## 2. Disputed route
 
@@ -85,21 +91,21 @@ the row says otherwise.
 
 | # | Case | What to do | What must happen | Result |
 |---|---|---|---|---|
-| 1 | School pickup | guardian-1 invites collector-1 for Child 1 at the **school A gate**; collector accepts and sets a PIN; guardian checks the fingerprint in person and approves; collector waits for **Pass ready**; at the gate gate-a releases Child 1, collector-1 shows the pass offer | Only collector-1's pass is accepted (a different phone or a reused pass is refused); Child 1 → collector; H3 no longer lists Child 1 | |
+| 1 | School pickup | guardian-1 invites collector-1 for Child 1 at the **school A gate**; collector accepts and sets a PIN; guardian checks the **match code** in person and taps **Approve**; collector waits until the pass shows **Ready**; at the gate gate-a releases Child 1, collector-1 shows the pass offer | Only collector-1's pass is accepted (a different phone or a reused pass is refused); Child 1 → collector; H3 no longer lists Child 1 | |
 | 2 | Home-stop pickup | guardian-2 invites collector-1 for Child 3 at the **home stop**; same approval; at H4 driver-1 releases Child 3 to the collector after the live pass check | Child 3 → collector; guardian-2's own H4 is not offered for Child 3 | |
-| 3 | Missing rider | at H2 school B, gate-b ticks Child 3 and 4, driver-1 ticks only Child 3 | Child 4 stays with the driver; a gate mismatch case opens; Reviewer → Trip audit shows "giver only / receiver only" for Child 4 | |
-| 4 | Blocked sweep | driver-1 tries to close the route while Child 4 is still on the van | the close is refused and the sweep lists Child 4; a case or alarm is raised | |
-| 5 | Resolution | reviewer-1 opens the case, checks both claims side by side, signs a resolution ("Child 4 handed to school B office") | guardian-2's timeline for Child 4 shows RESOLVED with the reviewer's signature | |
-| 6 | Weak SMS evidence | at H4 for guardian-1, driver-1 uses **Guardian can't scan? Use an SMS code** | the handover is recorded as SMS code (weaker); it appears under Weak attestations | |
+| 3 | Missing rider | at H2 school B, gate-b ticks Child 3 and 4, driver-1 ticks only Child 3 | Child 4 stays with the driver; a gate mismatch case opens; reviewer-1 → **Trip Records** → **Gate Lists** shows "giver only / receiver only" for Child 4 | |
+| 4 | Blocked sweep | driver-1 tries to close the route (**Empty Van Check** → **Finish Route**) while Child 4 is still on the van | the close is refused and the check lists Child 4 as **On Van**; a case or alarm is raised | |
+| 5 | Resolution | reviewer-1 opens the case (**Open Cases**), checks both sides (**Who Was Involved**), picks **School** under **Who Has The Child Now?**, fills in **What Happened** ("Child 4 handed to school B office") and signs with **Close Case** | guardian-2's page shows **Resolved** under Child 4, with the reviewer's key | |
+| 6 | Weak SMS evidence | at H4 for guardian-1, driver-1 opens **Can't Scan? Use A Text Code** → **Guardian Can't Scan? Use an SMS Code (H4)** | the handover is recorded as SMS code (weaker); it appears in reviewer-1 → **Trip Records** under **Text Code Handovers** | |
 
 ## 3. Offline recovery
 
 | # | What to do | What must happen | Result |
 |---|---|---|---|
-| 1 | Put phone A (driver) in airplane mode, sign an H2 batch with gate staff by QR | Outbox shows OFFLINE and 1 waiting; My Records shows ONLY ON THIS PHONE | |
+| 1 | Put phone A (driver) in airplane mode, sign an H2 batch with gate staff by QR | **Waiting To Send** shows **Offline** and 1 handover saved on this phone; its **History** button shows the handover as **Not Sent Yet** | |
 | 2 | Close the app, reopen it still offline | the app opens from the phone (service worker); the pair is still there | |
-| 3 | Turn the network back on | the outbox sends by itself; the child's sync status turns COMMITTED | |
-| 4 | Send the same batch twice: in row 1 the gate phone stays online, so it sends its copy of the H2 batch at once; in row 3 phone A's outbox sends its own copy. (**Send again** only shows on pairs not sent yet, so it can't resend a recorded pair.) After row 3, check phone A and the guardian of the children in the batch | on phone A, **History** shows the pair as **Sent** (not *Not Sent Yet* or *Needs Checking*); on the guardian's phone, each child in the batch has only one **School Arrival** in its timeline | |
+| 3 | Turn the network back on | the outbox sends by itself; the child turns **Sent** under **Sending** | |
+| 4 | Send the same batch twice: in row 1 the gate phone stays online, so it sends its copy of the H2 batch at once; in row 3 phone A's outbox sends its own copy. (**Send again** only shows on pairs not sent yet, so it can't resend a recorded pair.) After row 3, check phone A and the guardian of the children in the batch | on phone A, **History** shows the pair as **Sent** (not **Not Sent Yet** or **Needs Checking**); on the guardian's page, each child in the batch has only one **School Arrival** under **Today's Timeline** | |
 
 ## 4. Demo handoff (from the released revision)
 
@@ -127,19 +133,22 @@ Preprod after its cutoff, before any receipt is shown.
    of the cutoff. It seals the trip once, waits until the seal shows on
    Preprod with its datum and records it on the coordinator. If it stops after
    the seal landed, run the same command again: it never seals twice.
-6. **Both network receipts:** Reviewer → Trip audit for the day's trip →
-   *Live transactions*: the Cardano seal read from the chain at the pinned
-   seal address (cardanoscan link) and the Midnight contract and issue /
-   spend transaction ids.
-7. **Seal outcomes:** the day's trip with its outcome, next to the earlier
-   Preprod seals: the rehearsal day with one trip of each outcome (`Complete`,
-   `Discrepancy`, `Incomplete`, `contracts/deploy/preprod-seal-run.json`) and
+6. **Both network receipts:** reviewer-1 → *Trip Records* for the day's trip →
+   *Live Transactions* (Developer mode only): the Cardano seal read from the
+   chain at the pinned seal address (cardanoscan link) and the Midnight
+   contract and issue / spend transaction ids.
+7. **Seal outcomes:** the day's trip with its outcome (*Trip Records* shows
+   `Complete` as **All Good**, `Discrepancy` as **Problem Found** and
+   `Incomplete` as **Something Missing**), next to the earlier Preprod seals:
+   the rehearsal day with one trip of each outcome
+   (`contracts/deploy/preprod-seal-run.json`) and
    `trip-20261207-1` (`Complete`, `contracts/deploy/README.md`).
    `npm run deploy:check` reads every recorded seal back from the chain.
-8. **Family receipt inclusion:** Guardian → *Check my receipts* on the day's
-   trip: ALL INCLUDED against the root read from Cardano.
+8. **Family receipt inclusion:** guardian → *History* → *Is Today's Record
+   Safe?* → *Check Now* on the day's trip: **All Safe**, with every receipt
+   **Included** against the root read from Cardano.
 9. **SMS acknowledgement:** open the alert SMS link (`/ack?alertId=…&token=…`),
-   tap Confirm; the alarm stops escalating.
+   tap **Confirm Alert Seen**; the alarm stops escalating.
 10. **Offline recovery:** section 3, rows 1–3.
 
 Anything not live on the day (an undelivered SMS channel, a seal still
@@ -165,6 +174,12 @@ Once, on your PC (PowerShell, Node 22 or later):
 1. Install the tunnel client: `winget install --id Cloudflare.cloudflared`.
 2. In the repo, get the latest `main` and its packages: `git pull`, then
    `npm install`.
+3. Compile the collector contract, which the local pass proofs run on:
+   `npm run compact:compile -- --skip-zk`. Compact only runs on Linux and
+   macOS, so on Windows the script runs it inside WSL: install WSL first
+   (`wsl --install`), then the pinned Compact toolchain inside it as in
+   `contracts/compact/README.md`. The output (`contracts/compact/managed/`)
+   is git-ignored, so compile again after a pull that changes the contract.
 
 Each run, from the repo root:
 
@@ -177,13 +192,15 @@ Each run, from the repo root:
 2. Build the app: `npm run build`.
 3. Start the coordinator, which serves the built app on port 8787, and leave
    it running: `npm run start -w @proofpath/api`. It prints
-   `pass proofs: local adapter`.
+   `pass proofs: local adapter`. If it prints `pass proofs: not attached`
+   instead, the contract isn't compiled (once-step 3): stop it, compile, and
+   start it again.
 4. In a second window, start the tunnel and leave it running:
    `cloudflared tunnel --url http://localhost:8787`. Copy the
    `https://….trycloudflare.com` address it prints.
 5. Both phones open that address. Then setup steps 4 and 5 from section 0
-   (Device Setup, Issuer Controls with the keys from `fixtures/keys.json`,
-   Clear log). Skip `deploy:phones`: nothing is sealed locally.
+   (**Device**, **Issuer** with the keys from `fixtures/keys.json`,
+   **Log** → *Clear*). Skip `deploy:phones`: nothing is sealed locally.
 6. Run sections 1, 2 and 3 as written, with the same snapshots.
 7. Export the log on each phone and save it as
    `docs/walkthrough-logs/local-<trip>-<phone>.md`.

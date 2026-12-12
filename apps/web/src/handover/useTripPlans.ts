@@ -58,13 +58,19 @@ export function useTripPlans(actor: Actor): {
     }
   }, []);
 
+  // Only another account starts the page over. The same account read again (on
+  // reconnect) just refreshes, so an open handover keeps its hold and its code.
+  const shownFor = useRef(actor.id);
   useEffect(() => {
-    holds.current.clear();
-    waiting.current = null;
-    setHeld(false);
-    setState({ status: 'loading' });
+    if (shownFor.current !== actor.id) {
+      shownFor.current = actor.id;
+      holds.current.clear();
+      waiting.current = null;
+      setHeld(false);
+      setState({ status: 'loading' });
+    }
     void reload();
-  }, [reload]);
+  }, [actor.id, reload]);
 
   return { state, reload, hold, held };
 }

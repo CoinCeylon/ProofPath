@@ -1,3 +1,4 @@
+import { useText } from './ui/language.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fromHex, newNonce, signRegistryAction, type RegistryAction } from '@proofpath/protocol';
 import type { Actor } from './api.js';
@@ -15,18 +16,10 @@ import {
   type RegistryIssuer,
   type RegistrySnapshot,
 } from './registryApi.js';
-
-// Issuer-only controls. A van operator issues driver credentials (standing or
-// a one-day key for a substitute driver); a school issues gate-staff
-// credentials and approves the van operators it works with.
-//
-// The issuer key is NOT part of the app. The issuer pastes their own key; it
-// is kept in this page's memory only and wiped when they press Forget or
-// leave the page. Every action is signed here and sent to the coordinator
-// (POST /api/registry/actions), which checks the signature, freshness, replay
-// and the registry rules. Everything shown comes from the coordinator.
+import { DetailHelp, Button, StatusBadge } from './ui/primitives.js';
 
 export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
+  const t = useText();
   const [reg, setReg] = useState<RegistrySnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [phoneKey, setPhoneKey] = useState<string | null>(null);
@@ -64,7 +57,6 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
       .catch(() => setPendingKey(null));
   }, [reload]);
 
-  // Wipe the issuer key from memory when leaving the page.
   useEffect(() => () => forgetKey(), []);
 
   function applyKey() {
@@ -74,18 +66,18 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
     setKeyInput('');
     const pub = issuerPublicKeyFor(clean);
     if (!pub) {
-      setError('An issuer key is 64 hex characters.');
+      setError('An issuer key must be 64 hex characters.');
       return;
     }
     const match = reg?.issuers.find((i) => i.publicKey === pub);
     if (!match) {
-      setError('That key is not an issuer in the coordinator’s registry.');
+      setError('Key not found in coordinator registry.');
       return;
     }
     forgetKey();
     secretRef.current = fromHex(clean);
     setIssuer(match);
-    setNotice(`Signing as ${match.id}. The key is kept in this page's memory only.`);
+    setNotice(`Signing as ${match.id}. Key stays in memory only.`);
   }
 
   async function act(build: (base: { issuerId: string; nonce: string; at: number }) => RegistryAction, done: string) {
@@ -97,7 +89,7 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
     try {
       const action = build({ issuerId: issuer.id, nonce: newNonce(), at: Date.now() });
       const actionId = await submitRegistryAction(signRegistryAction(action, secret));
-      setNotice(`${done} (coordinator action ${actionId.slice(0, 12)}…)`);
+      setNotice(`${done} (${actionId.slice(0, 12)}…)`);
     } catch (e) {
       setError(
         e instanceof CoordinatorError ? explain(e.code, e.message) : e instanceof Error ? e.message : String(e),
@@ -110,41 +102,43 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
 
   return (
     <section className="card">
-      <h2>Issuer Controls</h2>
-      <p className="muted">
-        For van operators and schools only. Your issuer key is never stored in this app: paste it to sign, and it is
-        wiped when you press Forget or leave this page. Every action goes to the coordinator, which checks it.
-      </p>
+      <div className="trip-header">
+        <div className="trip-title-block">
+          <div className="inline-heading">
+            <h2>Issuer Controls</h2>
+            <DetailHelp label={t("About Issuer Controls")}>Van operator &amp; school registry signing (key kept in memory only).</DetailHelp>
+          </div>
+        </div>
+        <StatusBadge tone={issuer ? 'pass' : 'idle'}>
+          {issuer ? t('Key loaded') : t('No key')}
+        </StatusBadge>
+      </div>
 
-      {!actor && <p className="state-box">Pick any account first so the app can read the coordinator&apos;s registry.</p>}
-      {loadError && <p className="state-box state-error">Could not read the coordinator&apos;s registry: {loadError}</p>}
-      {busy && <p className="state-box">Signing and sending to the coordinator…</p>}
+      {!actor && <p className="state-box">{t("Choose an account from the session bar to read the registry.")}</p>}
+      {loadError && <p className="state-box state-error">Registry error: {loadError}</p>}
+      {busy && <p className="state-box">{t("Submitting signed action…")}</p>}
       {notice && <p className="state-box">{notice}</p>}
-      {error && <p className="state-box state-error">{error}</p>}
+      {error && <p className="state-box state-error">{t(error)}</p>}
 
       {reg && (
         <div className="check-list">
           <div className="check-row">
             <div className="check-top">
-              <strong>Issuer key</strong>
-              <span className={`badge ${issuer ? 'badge-pass' : 'badge-idle'}`}>
-                {issuer ? `SIGNING AS ${issuer.id.toUpperCase()}` : 'NO KEY'}
-              </span>
+              <strong>Issuer Secret Key</strong>
+              {issuer && (
+                <Button size="compact" variant="danger" onClick={forgetKey}>
+                  {t("Forget")}
+                </Button>
+              )}
             </div>
             {issuer ? (
-              <>
-                <p className="muted">
-                  {issuer.id} ({issuer.kind === 'operator' ? 'van operator' : 'school'}) · key{' '}
-                  <code>{fingerprint(issuer.publicKey)}</code>
-                </p>
-                <button type="button" onClick={forgetKey}>
-                  Forget key
-                </button>
-              </>
+              <DetailHelp label={t("Issuer Key Details")}>
+                {issuer.id} ({issuer.kind}) · <code>{fingerprint(issuer.publicKey)}</code>
+              </DetailHelp>
             ) : (
-              <>
+              <div className="check-list">
                 <label className="field">
-                  <span>Paste your issuer secret key (64 hex characters)</span>
+                  <span>64-Hex Issuer Secret Key</span>
                   <input
                     type="password"
                     autoComplete="off"
@@ -153,10 +147,10 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                     onChange={(e) => setKeyInput(e.target.value)}
                   />
                 </label>
-                <button type="button" disabled={keyInput.trim().length === 0} onClick={applyKey}>
-                  Use this key
-                </button>
-              </>
+                <Button size="action" variant="primary" disabled={keyInput.trim().length === 0} onClick={applyKey}>
+                  {t("Use Key")}
+                </Button>
+              </div>
             )}
           </div>
 
@@ -179,8 +173,8 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                       ...(hours !== null ? { expiresAt: base.at + hours * 60 * 60 * 1000 } : {}),
                     }),
                     hours !== null
-                      ? `Day key issued for ${hours} hours to ${fingerprint(publicKey)}`
-                      : `${role === 'driver' ? 'Driver' : 'Gate staff'} credential issued to ${fingerprint(publicKey)}`,
+                      ? `Issued ${hours}h day key to ${fingerprint(publicKey)}`
+                      : `Issued ${role} credential to ${fingerprint(publicKey)}`,
                   );
                 }}
               />

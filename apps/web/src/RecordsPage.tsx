@@ -1,33 +1,38 @@
+import { type Translate, useText } from './ui/language.js';
 import { useEffect, useState } from 'react';
 import type { Actor } from './api.js';
 import { fingerprint } from './device/session.js';
 import { flushOutbox } from './sync/outbox.js';
+import { AppIcon } from './ui/icons.js';
+import { useAppMode } from './ui/mode.js';
+import { DetailHelp, Button, StatusBadge, type BadgeTone } from './ui/primitives.js';
 import { capturedAtOf, getWitness, listWitnesses, WITNESS_CHANGED, type WitnessRecord } from './witness/witnessStore.js';
 
-// "My Records": every handover pair the SIGNED-IN account took part in on
-// this phone, with both signatures, kept whether or not the coordinator
-// received it. A shared phone may hold other accounts' pairs; those are never
-// listed here. The records are also the outbox: a pair the coordinator has
-// not confirmed is sent automatically (sync/OutboxBar.tsx), and can be sent
-// again by hand here, through the same outbox, so a collector pickup goes as
-// a pass redemption and a gate batch as a gate claim. A confirmed pair stays
-// here as this phone's witness copy.
+const EVENT_NAMES: Readonly<Record<string, string>> = {
+  H1: 'Morning Pickup',
+  H2: 'School Arrival',
+  H3: 'Afternoon Pickup',
+  H4: 'Home Pickup',
+  direct_dropoff: 'Parent Drop-Off',
+  gate_pickup: 'Gate Pickup',
+  self_release: 'Walked Home Alone',
+  driver_transfer: 'Driver Swap',
+};
 
-function summary(r: WitnessRecord): string {
+function summary(r: WitnessRecord, t: Translate): string {
   if (r.kind === 'release') {
     const st = r.evidence.statement;
-    return `${st.children.length} child(ren) walked home alone from ${st.stopId} · self-release, driver's signature only`;
+    return t`${st.children.length} child(ren) · Self-release`;
   }
   if (r.kind === 'stop') {
     const o = r.evidence.offer;
-    const how = o.attestation === 'sms_otp' ? ' · SMS code (weaker)' : '';
-    return `${o.children.length} child(ren) at ${o.stopId} · ${o.giverRole} → ${o.receiverRole}${how}`;
+    const how = o.attestation === 'sms_otp' ? ' · SMS code' : '';
+    return t`${o.children.length} child(ren) · ${o.giverRole} → ${o.receiverRole}${how}`;
   }
   const e = r.evidence;
-  return `${e.offer.scope.schoolId} batch · receiver ticked ${e.receiverObserved.length}, giver ticked ${e.giverObserved.length} of ${e.roster.length}`;
+  return t`School gate · ${e.receiverObserved.length} of ${e.roster.length} children`;
 }
 
-/** The other phone's key, or for a self-release the driver's own key (there is no other phone). */
 function otherKey(r: WitnessRecord): { label: string; key: string } {
   if (r.kind === 'release') return { label: 'signed by', key: r.evidence.statement.driverKey };
   return {
@@ -36,14 +41,16 @@ function otherKey(r: WitnessRecord): { label: string; key: string } {
   };
 }
 
-function badge(r: WitnessRecord): { cls: string; text: string } {
-  if (r.status === 'committed') return { cls: 'badge-pass', text: 'COORDINATOR HAS IT' };
-  if (r.sync === 'waiting_parent') return { cls: 'badge-running', text: 'HELD FOR AN EARLIER HANDOVER' };
-  if (r.sync === 'disputed') return { cls: 'badge-fail', text: 'DISPUTED' };
-  return { cls: 'badge-running', text: 'ONLY ON THIS PHONE' };
+function badge(r: WitnessRecord): { tone: BadgeTone; text: string } {
+  if (r.status === 'committed') return { tone: 'pass', text: 'Sent' };
+  if (r.sync === 'waiting_parent') return { tone: 'warn', text: 'Waiting' };
+  if (r.sync === 'disputed') return { tone: 'danger', text: 'Needs Checking' };
+  return { tone: 'warn', text: 'Not Sent Yet' };
 }
 
 export function RecordsPage({ actor }: { actor: Actor | null }) {
+  const t = useText();
+  const { isDev } = useAppMode();
   const actorId = actor?.id ?? null;
   const [records, setRecords] = useState<WitnessRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +58,6 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    // Start empty for every account, so one account never sees another's list.
     setRecords(null);
     setError(null);
     setNotes({});
@@ -82,10 +88,10 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
       const result = await flushOutbox(actor, r.id);
       const after = await getWitness(r.id);
       const note = result.offline
-        ? 'Could not reach the coordinator. It stays on this phone and will be sent automatically.'
+        ? t('No connection. Saved on this phone and will send by itself.')
         : after?.status === 'committed'
-          ? 'Sent. The coordinator has it now.'
-          : (after?.lastError ?? 'Sent; see the state above.');
+          ? t('Sent.')
+          : (after?.lastError ?? t('Updated.'));
       setNotes((n) => ({ ...n, [r.id]: note }));
     } catch (e) {
       setNotes((n) => ({ ...n, [r.id]: e instanceof Error ? e.message : String(e) }));
@@ -97,24 +103,31 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
   if (!actor) {
     return (
       <section className="card">
-        <h2>My Records</h2>
-        <p className="state-box">Sign in to see the handovers your account signed on this phone.</p>
+        <h2>{t("History")}</h2>
+        <p className="state-box">{t("Sign in to see your handovers.")}</p>
       </section>
     );
   }
 
   return (
     <section className="card">
-      <h2>My Records</h2>
-      <p className="muted">
-        Every handover <strong>{actor.displayName}</strong> signed on this phone, with both phones&apos; signatures. They
-        stay on this phone even after the coordinator has them; any it does not have yet are sent automatically when the
-        phone is online. Other accounts&apos; handovers on this phone are not shown.
-      </p>
-      {error && <p className="state-box state-error">Could not read this phone&apos;s records: {error}</p>}
-      {records === null && !error && <p className="state-box">Reading records…</p>}
+      <div className="trip-header">
+        <div className="session-id">
+          <AppIcon name="records" size={26} />
+          <div className="trip-title-block">
+            <div className="inline-heading">
+              <h2>{t("History")}</h2>
+              <DetailHelp label={t("About History")}>{t`Every handover confirmed on this phone by ${actor.displayName}.`}</DetailHelp>
+            </div>
+          </div>
+        </div>
+        {records && <StatusBadge tone="idle">{records.length} {t("Saved")}</StatusBadge>}
+      </div>
+
+      {error && <p className="state-box state-error">{t("Could not read records:")} {t(error)}</p>}
+      {records === null && !error && <p className="state-box">{t("Loading…")}</p>}
       {records !== null && records.length === 0 && (
-        <p className="state-box">No handovers signed by this account on this phone yet.</p>
+        <p className="state-box">{t("No handovers yet.")}</p>
       )}
 
       {records !== null && records.length > 0 && (
@@ -122,36 +135,42 @@ export function RecordsPage({ actor }: { actor: Actor | null }) {
           {records.map((r) => {
             const b = badge(r);
             return (
-              <li key={r.id} className="roster-row">
-                <div>
-                  <strong>
-                    {r.event} · {new Date(capturedAtOf(r)).toLocaleString()}
-                  </strong>
-                  <div className="muted">
-                    {summary(r)} · I was the {r.myRole} · trip {r.tripId}
-                    {r.redeem ? ' · collector pass' : ''}
+              <li key={r.id} className="check-row">
+                <div className="check-top">
+                  <div className="roster-row-info">
+                    <strong>{t(EVENT_NAMES[r.event] ?? r.event)}</strong>
+                    <span className="muted">
+                      {new Date(capturedAtOf(r)).toLocaleString()} · {summary(r, t)}
+                    </span>
                   </div>
-                  <div className="muted">
-                    Receipt <code>{r.id.slice(0, 16)}…</code> · {otherKey(r).label}{' '}
-                    <code>{fingerprint(otherKey(r).key)}</code>
+                  <StatusBadge tone={b.tone}>{t(b.text)}</StatusBadge>
+                </div>
+
+                {isDev && (
+                  <DetailHelp label={t("Handover Details")}>
+                    Receipt <code>{r.id.slice(0, 16)}…</code> · {t(otherKey(r).label)}{' '}
+                    <code>{fingerprint(otherKey(r).key)}</code> · trip {r.tripId}
+                  </DetailHelp>
+                )}
+
+                {r.status === 'not_sent' && r.lastError && <p className="muted">{r.lastError}</p>}
+                {r.reviewCaseIds && r.reviewCaseIds.length > 0 && (
+                  <div className="inline-heading">{t("Being Checked By Safeguarding")} <DetailHelp label={t("Case Number")}>{r.reviewCaseIds.join(', ')}</DetailHelp></div>
+                )}
+                {notes[r.id] && <p className="muted">{notes[r.id]}</p>}
+
+                {r.status === 'not_sent' && (
+                  <div className="trip-actions">
+                    <Button
+                      size="action"
+                      variant="primary"
+                      disabled={sending !== null}
+                      onClick={() => void sendAgain(r)}
+                    >
+                      {sending === r.id ? t('Sending…') : t('Send Again')}
+                    </Button>
                   </div>
-                  {r.status === 'committed' && r.committedAt && (
-                    <div className="muted">Coordinator recorded it at {new Date(r.committedAt).toLocaleString()}</div>
-                  )}
-                  {r.status === 'not_sent' && r.lastError && <div className="muted">Last answer: {r.lastError}</div>}
-                  {r.reviewCaseIds && r.reviewCaseIds.length > 0 && (
-                    <div className="muted">Review case(s): {r.reviewCaseIds.join(', ')}</div>
-                  )}
-                  {notes[r.id] && <div className="muted">{notes[r.id]}</div>}
-                </div>
-                <div className="trip-actions">
-                  <span className={`badge ${b.cls}`}>{b.text}</span>
-                  {r.status === 'not_sent' && (
-                    <button type="button" disabled={sending !== null} onClick={() => void sendAgain(r)}>
-                      {sending === r.id ? 'Sending…' : 'Send again'}
-                    </button>
-                  )}
-                </div>
+                )}
               </li>
             );
           })}
