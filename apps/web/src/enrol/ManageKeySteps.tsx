@@ -23,9 +23,9 @@ export function ChangePinStep({
 
   if (!open) {
     return (
-      <div className="diag-row">
-        <div className="diag-info">
-          <span className="diag-title">3. Change PIN</span>
+      <div className="check-row pin-action">
+        <div className="pin-copy">
+          <strong>3. Change PIN</strong>
           <span className="muted">Pick a new PIN for this phone.</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>
@@ -119,9 +119,9 @@ export function ReplaceKeyStep({
 
   if (!open) {
     return (
-      <div className="diag-row">
-        <div className="diag-info">
-          <span className="diag-title">4. Forgot Your PIN?</span>
+      <div className="check-row pin-action">
+        <div className="pin-copy">
+          <strong>4. Forgot Your PIN?</strong>
           <span className="muted">Start over with a new PIN. Use this if you forgot your PIN or lost the phone.</span>
         </div>
         <Button size="action" variant="secondary" onClick={() => setOpen(true)}>

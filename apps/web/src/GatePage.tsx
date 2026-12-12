@@ -106,7 +106,6 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
       {notice && <p className="state-box">{notice}</p>}
 
       <div className={signer ? 'sky-grid' : 'check-list'}>
-        {/* Primary Column: Active Gate Handovers First (no scrolling past a long roster) */}
         {signer && (
           <section className="sky-col" aria-label="Gate Handovers">
             <div className="sky-step-panel">
@@ -179,7 +178,6 @@ export function GatePage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: ()
           </section>
         )}
 
-        {/* Secondary Column: Today's Children Roster + Gate Tools */}
         <section className="sky-col" aria-label="Children And Gate Tools">
           <div className="card compact">
             <CollapsiblePanel

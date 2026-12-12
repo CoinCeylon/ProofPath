@@ -189,13 +189,11 @@ export function GuardianPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup
 
       {notice && <p className="state-box">{notice}</p>}
 
-      <div className="sky-grid sky-grid-guardian">
-        {/* Left Column: Signature Sky Track Vertical Journey Spine */}
+      <div className="sky-grid">
         <section className="sky-col" aria-label="Child Journey">
           <CustodyStepper plans={plans} activeBody={childrenInsideActiveStep} />
         </section>
 
-        {/* Right Column (or bottom thumb zone on mobile): Active Handover + Secondary Workflows */}
         <section className="sky-col" aria-label="Handover And Options">
           {!signer && hasPendingHandover && (
             <div className="sky-dock">

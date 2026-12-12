@@ -269,7 +269,7 @@ export function ScanOfferPanel({
         <>
           <p className="muted">Now let them scan this code. It stays here until you tap Done.</p>
           <div className="qr-stage">
-            <QrCode text={ret.qr} label="Handover Code" />
+            <QrCode text={ret.qr} label="Handover Code" reveal />
             <DevCopyCode text={ret.qr} />
           </div>
         </>

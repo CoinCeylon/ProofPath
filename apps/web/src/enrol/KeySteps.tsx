@@ -67,13 +67,15 @@ export function KeyStatusStep({
   return (
     <div className="check-row">
       <div className="check-top">
-        <strong>1. Phone Lock</strong>
+        <div className="inline-heading">
+          <strong>1. Phone Lock</strong>
+          <DetailHelp label="Phone Lock">
+            Unlock with your PIN before you confirm handovers. Lock it when you are done.
+            {isDev ? <> · Key <code>{fingerprint(publicKey)}</code> · Created {new Date(createdAt).toLocaleString()}</> : ''}
+          </DetailHelp>
+        </div>
         <StatusBadge tone={unlocked ? 'pass' : 'idle'}>{unlocked ? 'Unlocked' : 'Locked'}</StatusBadge>
       </div>
-      <DetailHelp label="Phone Lock">
-        Unlock with your PIN before you confirm handovers. Lock it when you are done.
-        {isDev ? <> · Key <code>{fingerprint(publicKey)}</code> · Created {new Date(createdAt).toLocaleString()}</> : ''}
-      </DetailHelp>
       {unlocked ? (
         <Button size="action" variant="secondary" onClick={onLock}>
           Lock

@@ -148,7 +148,7 @@ export function ShowOfferPanel({
         <>
           {secondsLeft > 0 && !scanning ? (
             <div className="qr-stage">
-              <QrCode text={shown.qr} label="My Code" />
+              <QrCode text={shown.qr} label="My Code" reveal />
               <DevCopyCode text={shown.qr} />
             </div>
           ) : !scanning ? (

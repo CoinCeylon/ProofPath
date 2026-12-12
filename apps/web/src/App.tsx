@@ -596,10 +596,7 @@ function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
       </div>
       <div className="mode-grid">
         <button type="button" className="mode-tile mode-tile-user" onClick={() => onPick('user')}>
-          <span className="tile-top">
-            <span className="workspace-icon"><AppIcon name="mode-user" size={44} /></span>
-            <span className="tile-chip">{USER_ROLES.length} Roles</span>
-          </span>
+          <img className="workspace-art" src="/school-run.svg" alt="" />
           <span className="tile-bottom">
             <span className="tile-text">
               <span className="tile-v">Families &amp; Staff</span>
@@ -609,10 +606,7 @@ function ModePicker({ onPick }: { onPick: (mode: AppMode) => void }) {
           </span>
         </button>
         <button type="button" className="mode-tile" onClick={() => onPick('dev')}>
-          <span className="tile-top">
-            <span className="workspace-icon"><AppIcon name="mode-dev" size={44} /></span>
-            <span className="tile-chip">Tools</span>
-          </span>
+          <img className="workspace-art" src="/developer.svg" alt="" />
           <span className="tile-bottom">
             <span className="tile-text">
               <span className="tile-v">Developer</span>
@@ -642,6 +636,7 @@ function RolePicker({ onPick, onBack }: { onPick: (role: Role) => void; onBack: 
               <span className="role-tile-title">{label}</span>
               <span className="role-tile-sub">{subtitle}</span>
             </span>
+            <AppIcon name="arrow" size={20} />
           </button>
         ))}
       </div>

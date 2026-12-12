@@ -34,7 +34,7 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
   const [value, setValue] = useState('');
   if (!DEV_CODE_TOOLS || !isDev) return null;
   return (
-    <div className="diag-row">
+    <div className="trip-actions paste-code">
       <input
         type="text"
         aria-label="Paste handover code (dev only)"
@@ -42,7 +42,6 @@ export function DevPasteCode({ onCode }: { onCode: (text: string) => boolean }) 
         spellCheck={false}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        style={{ height: 36, padding: '0 10px', background: 'var(--control)' }}
       />
       <Button
         size="action"

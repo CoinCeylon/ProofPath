@@ -276,7 +276,7 @@ export function GateGiverPanel({
           <p className="muted">Now let them scan both codes. They stay here until you tap Done.</p>
           <div className="qr-stage">
             <strong>1 · First Code</strong>
-            <QrCode text={signed.qr} label="Code 1" />
+            <QrCode text={signed.qr} label="Code 1" reveal />
             <DevCopyCode text={signed.qr} />
           </div>
           <div className="qr-stage">

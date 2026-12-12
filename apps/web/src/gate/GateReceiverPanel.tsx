@@ -197,7 +197,7 @@ export function GateReceiverPanel({
             <>
               <div className="qr-stage">
                 <strong>1 · First Code</strong>
-                <QrCode text={shown.signed.qr} label="Code 1" />
+                <QrCode text={shown.signed.qr} label="Code 1" reveal />
                 <DevCopyCode text={shown.signed.qr} />
               </div>
               <div className="qr-stage">

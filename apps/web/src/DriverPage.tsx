@@ -183,7 +183,6 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
       {notice && <p className="state-box">{notice}</p>}
 
       <div className="sky-grid">
-        {/* Left Column: Unified Sky Track Vertical Route Spine (Home Stops + School Gate) */}
         <section className="sky-col" aria-label="Route Stops">
           <ol className="sky-spine">
             {familyEntries.map((stop) => {
@@ -490,7 +489,6 @@ export function DriverPage({ actor, onOpenSetup }: { actor: Actor; onOpenSetup: 
           </ol>
         </section>
 
-        {/* Right Column (collapsed extras below on mobile): Driver Operations */}
         <section className="sky-col" aria-label="Driver Tools">
           <div className="card compact">
             <CollapsiblePanel

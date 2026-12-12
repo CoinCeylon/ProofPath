@@ -10,7 +10,7 @@
 //     chain.
 
 const CACHE = 'proofpath-shell-v4';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg'];
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/school-run.svg', '/developer.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
