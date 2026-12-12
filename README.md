@@ -1,160 +1,142 @@
-# ProofPath.
+![ProofPath: verifiable custody for school transport](assets/proofpath-banner.png)
 
-**Verifiable custody for school transport.**
+# ProofPath
 
-> Who has confirmed the handover? A tamper-proof chain of custody for every child, every school day, from the morning van to the adult who collects them.
+**Every handover of a child on the school run, confirmed by both adults and kept in a record nobody can quietly change.**
 
-ProofPath is a UniHack 2026 project by team **404 Braincells** from Edith Cowan University (ECU) Sri Lanka, built on a hybrid **Cardano + Midnight** design.
+A UniHack 2026 project by team **404 Braincells**, Edith Cowan University Sri Lanka. Built on **Cardano** and **Midnight**, on test networks only, with made-up data.
 
-> [!NOTE]
-> **Status: building.** The shared scaffold is in place and the team is working through the [implementation plan](docs/proofpath-implementation-plan.png) (25–29 November 2026). Read the full proposal: [docs/proofpath-proposal-draft-v1.0.pdf](docs/proofpath-proposal-draft-v1.0.pdf). Everything runs on test networks only; no real funds are used.
+<!-- Demo video: add the link here -->
 
-## Getting started
+## The problem
 
-You need Node.js 22 or later. From the repository root:
+A Sri Lankan school child can change hands four times a day: parent → van driver → school → van driver → parent. Today that's confirmed by word of mouth, phone calls and WhatsApp.
 
-```sh
-npm install
-npm run dev:api    # coordinator on http://127.0.0.1:8787
-npm run dev:web    # PWA on http://localhost:5173 (proxies /api to the coordinator)
+GPS shows where the van is. It doesn't show **who has the child**. When something goes wrong, the driver, the school and the family each have their own story, and nobody has a record the others trust.
+
+## How it works
+
+1. The adult **receiving** the child shows a QR code on their phone. It expires after 30 seconds.
+2. The adult **handing over** scans it, checks the children's names and confirms.
+3. Their phone shows a code back, and the first phone scans it.
+
+Both phones have now signed the same handover, and each keeps its own copy. At the school gate, staff do this once for the whole van, and both sides tick the children they can see.
+
+| Handover | From | To |
+|---|---|---|
+| Morning pickup | Parent | Driver |
+| School arrival | Driver | Gate staff |
+| Afternoon pickup | Gate staff | Driver |
+| Home drop-off | Driver | Parent, or someone they've approved |
+
+**When things go wrong:**
+
+- **The lists don't match:** if gate staff tick two children and the driver ticks one, the second child stays with the driver and a case opens for the school's safeguarding lead.
+- **A child is still on the van:** the driver can't finish the route.
+- **Someone else is collecting:** the parent sends a one-time pass. A screenshot, a second use or an out-of-date pass is refused.
+- **There's no signal:** handovers are signed offline and sent later.
+
+The app works in **English and Sinhala** and runs in the phone's browser, so there's nothing to install.
+
+## Why Cardano and Midnight
+
+A normal database could store these signatures. What it can't offer is an owner that the school, the van operator and the family all trust.
+
+```mermaid
+flowchart LR
+  A["Phones<br/>sign each handover"] --> B["Coordinator<br/>live status, alarms, offline sync"]
+  B -->|"one seal a day"| C["Cardano<br/>approved phones and daily outcome"]
+  B -->|"one-time passes"| D["Midnight<br/>private proof of permission to collect"]
+  C -->|"read back by the parent's phone"| A
 ```
 
-Before pushing, run:
+- **Cardano (public)** holds the list of approved driver and gate phones, and one permanent seal per trip per day. The contract checks the phones' signatures itself and works out whether the day was `Complete`, `Incomplete` or had a `Discrepancy`. Our server can't choose the outcome.
+- **Midnight (private)** lets a collector prove they're allowed to collect a child without revealing who they are. Each pass works once.
+- **Neither is needed at the school gate.** Handovers are confirmed straight away by the coordinator, and the chains are used around them.
+
+No names, children or home stops go on either chain. School gate times do, for now. See [known gaps](docs/threat-model.md#known-gaps-in-the-prototype).
+
+## What's built
+
+| Part | Status |
+|---|---|
+| App for parents, drivers, gate staff, collectors and safeguarding leads | ✅ Working |
+| Two-phone handovers, school gate lists, offline sync | ✅ Working |
+| Cases, end-of-route check, alarms inside the app | ✅ Working |
+| Approved-phone registry and daily seals on Cardano | ✅ Live on Preprod |
+| One-time collector passes on Midnight | ✅ Live on Preprod |
+| SMS alerts and SMS code fallback | 🟡 Built, simulated by default. Not yet used with real messages |
+| Push notifications | 🟡 The server can send them, but the app doesn't sign phones up yet |
+| Automated phone calls for unanswered alarms | 🟡 Simulated |
+| Operator safety-record proof, cross-chain attestation | ⬜ Designed, not built |
+
+### See it on chain
+
+| What | Where |
+|---|---|
+| A full day through the coordinator, sealed `Complete` | [Cardano transaction](https://preprod.cardanoscan.io/transaction/836ae250bfb6050e1300ac6d2d55d49d8e30eee7a88ddc3a14f8aed3e19cac88) |
+| Three trips sealed together, one with each outcome | [Cardano transaction](https://preprod.cardanoscan.io/transaction/56450ae42331a57602c7b8d2bea444541ebe7f37fd849a8583762a5838d004ff) |
+| Collector contract on Midnight Preprod | `a0d469a4e49bcebe806ff05a3e040d4a93dd40655316584d9b93a03112ac8ddb` |
+| The five Midnight transactions, as its indexer reports them | [preprod-receipts.json](contracts/compact/preprod-receipts.json) |
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 22 or later.
+
+```sh
+npm ci
+npm run build
+npm run start -w @proofpath/api
+```
+
+Open <http://localhost:8787>, choose **Developer**, and pick an account to look around.
+
+A handover needs two devices scanning each other. The [walkthrough](docs/walkthrough.md) shows how to set that up and takes you through a full school day, a disputed handover and an offline one.
+
+To run the tests:
 
 ```sh
 npm run typecheck
 npm test
 ```
 
-| Folder | What lives there | Lane |
-|---|---|---|
-| `packages/protocol` | Shared custody types, signing and the evidence schema | Janitha |
-| `services/api` | Coordinator API (Fastify) | Hansaka |
-| `apps/web` | PWA (Vite + React) | Danula |
-| `contracts/aiken` | Cardano registry and trip-seal validator | Janitha |
-| `contracts/compact` | Midnight collector credential | Janitha |
-| `fixtures` | Shared seed data and signed examples | Everyone reads, generated by script |
+## What's in this repository
 
-Each person works on a branch from `main` and merges at the end of each day, as shown in the implementation plan.
-
-## The problem
-
-A Sri Lankan school child changes hands up to four times a day: guardian → van driver → school → driver → guardian. These handovers are verbal and visual, coordinated over phone calls and WhatsApp groups. GPS trackers show *where the van is*, not *who has the child*. That leaves three gaps:
-
-1. **No shared record.** When a child is not where they should be, nobody can quickly and reliably establish who last confirmed receiving them.
-2. **Conflicting incentives.** After an incident, the driver, the school and the family each hold a partial account, and each has a reason to tell it in their own favour.
-3. **No natural owner.** Many vans serve two to four schools on one route, so a database run by any one party is a record the others must simply trust.
-
-## The solution
-
-A progressive web app in which every handover is confirmed by **the two adults who see the child change hands**, using a co-presence handshake between their phones.
-
-- **Last confirmed holder.** Each child on today's roster has exactly one last confirmed holder at any time. Custody moves only through a handover signed by both the giver and the receiver.
-- **Co-presence handshake.** The receiver's app shows a short-lived (about 30 s) QR code with a signed handover offer. The giver scans it, checks it and countersigns. Both phones have to be in the same place.
-- **Batched gate confirmation.** At the school gate, staff do a visual headcount and sign the van's whole list once.
-- **Silence is never success.** If a confirmation is missing past its time window, the server raises an alarm. If a child is still with the driver at the end of the route, the trip cannot close (end-of-route sweep).
-- **Authorised collectors.** A guardian can name someone else to collect the child and issue a one-time collector credential that cannot be reused or used after the plan changes.
-- **Tiered alerts.** In-app status, web push for routine events, SMS plus in-app alarms for critical events, and escalating calls if nobody acknowledges.
-
-### The four handovers
-
-| Handover | From → To | Holder becomes |
-|---|---|---|
-| H1 · Morning boarding | Guardian → Driver | Driver |
-| H2 · Arrival at school | Driver → Gate staff | School |
-| H3 · Afternoon boarding | Gate staff → Driver | Driver |
-| H4 · Home stop | Driver → Guardian or collector | Guardian |
-
-## Architecture
-
-```
-Web app (PWA) ──signed──▶ Coordinator (off-chain) ──seal──▶ Cardano (public)
-                            │                                 ▲
-                            │                                 │ attested handoff (2-of-3)
-                            └───────────proofs──────────────▶ Midnight (private)
-```
-
-| Layer | Role |
+| Folder | What's there |
 |---|---|
-| **Web app (PWA)** | One codebase for guardians, drivers, gate staff, collectors and reviewers. Handshake and device signing keys (WebCrypto), offline queue, on-duty alarms. No wallets or tokens for users. |
-| **Coordinator (off-chain)** | Real-time custody authority, watchdog timers, alerts (push, SMS, calls), end-of-day relayer that pays fees, Midnight proof server. |
-| **Cardano (public)** | Credential registry for drivers and staff devices. Aiken trip-seal validator. Each day's handovers are sealed as salted Merkle roots with an outcome of `Complete`, `Discrepancy` or `Incomplete`. |
-| **Midnight (private)** | Private custody state, one-time collector credentials, and (stretch goal) a safety-record proof for operators. |
-
-The blockchain is **not on the real-time path.** Gate releases can't wait for proof generation or block inclusion, so the coordinator decides in real time and the chains act as the tamper-proof audit and dispute layer, written at the end of each day. The coordinator is trusted for availability and ordering, but it can't forge a handover: every handover carries both witnesses' signatures, and each device keeps a copy of what it signed.
-
-### Why a blockchain?
-
-A conventional stack can provide signatures and encryption. What it can't provide cheaply is a **neutral witness**. The school, the operator and the family each have reasons to distrust whoever runs the log, and one van often serves several schools, so a public chain is the cheapest place to keep a record that none of them controls.
-
-## Safety boundary
-
-ProofPath **does** prove who confirmed each handover, when they were together and under which plan. It raises alarms when a confirmation is missing and keeps a record that no single party can alter after sealing.
-
-ProofPath **does not** prove a child is physically safe, stop two colluding adults, or replace staff checks, safeguarding procedures or emergency services. Any pilot runs alongside existing procedures and never replaces them.
-
-## Privacy
-
-- No names or child identifiers go on Cardano. A seal's permanent record holds only salted Merkle roots, the day's start and the outcome.
-- The seal transaction does carry each school gate batch's signed bytes, because the validator checks the phones' signatures itself. Those include the trip, school and batch ids, the two phones' public keys, the headcounts and the exact gate times. Home-stop handovers never go on chain. This is accepted for the testnet prototype; see the known limits in [contracts/aiken/README.md](contracts/aiken/README.md) for why and what would remove it.
-- Salts are fresh per trip, and writes are batched at the end of the day, so the public chain can't be used to build a pattern-of-life record.
-- Roster and contact details stay on the coordinator, encrypted at rest and accessed by role.
-- The design follows Sri Lanka's Personal Data Protection Act No. 9 of 2022. The pilot uses consenting adult volunteers only.
-
-## Hackathon scope
-
-| | |
-|---|---|
-| **Build** | PWA with all roles; co-presence handshake; offline queue; coordinator with custody state, watchdog timers and tiered alerts; Aiken trip-seal validator and credential registry on Cardano testnet; Compact collector credential contract on Midnight Preprod; end-of-day relayer |
-| **Stretch** | Safety-record proof; attested cross-chain handoff with three demo attesters |
-| **Simulated** | Tier 3 automated calls; multi-school routes in demo data |
-| **Out of scope** | Mainnet deployment, NFC badges, native apps, payments |
-
-## Timeline
-
-| Dates (2026) | Work |
-|---|---|
-| 22–24 Nov | Toolchains on both chains, hello-world contracts, design locked, pilot requests sent |
-| 25–29 Nov | Integrated build with a merge gate each day ([implementation plan](docs/proofpath-implementation-plan.png)); dual-chain release on 29 Nov |
-| 30 Nov – 4 Dec | Buffer for anything that slipped; security testing of the PWA and coordinator |
-| 2–8 Dec | ECU bus field test; school interview and dismissal observation |
-| 5–10 Dec | Private custody state on Midnight; attested handoff; safety-record proof (stretch) |
-| 9–12 Dec | Metrics write-up, threat model, documentation, demo video |
-| 14 Dec, 12:00 | Submission deadline |
-| 17 Dec | Finale, University of Kelaniya |
-
-## Team
-
-| Member | Responsibilities |
-|---|---|
-| Janitha Illankoon | Lead developer: evidence protocol and device signing, Aiken validator and registry, Compact collector credential, relayer |
-| Hansaka Jayasuriya (team leader) | Coordinator API, custody, alerts and offline replay; threat model, security testing, pilot coordination with ECU |
-| Danula Osanda | PWA role pages and offline sync; school interview and observation, documentation, demo video, pitch |
-
-## Contributing
-
-> [!IMPORTANT]
-> **Every change goes through a pull request. This is a requirement, not a suggestion.** Please don't commit or push to `main`, don't merge into `main` yourself, and don't edit files on `main` through the GitHub web editor. Pushing a branch isn't enough either: if there's no pull request, I won't see it as ready for review.
-
-I review every pull request myself before anything reaches `main`. That way I know what changed, I can check that it fits with the protocol, contracts and fixtures the rest of the code depends on, and I can catch conflicts before they land. After reviewing, I'll either merge it, ask for changes in the pull request, or decide not to take it and explain why.
-
-**To contribute code, the README or any other file:**
-
-1. Run `git checkout main` and `git pull` to get the latest version.
-2. Create a branch named after you and the change: `git checkout -b yourname/short-description`.
-3. Commit your changes and run `git push -u origin yourname/short-description`.
-4. [Open a pull request](https://github.com/JanithaIllankoon/ProofPath/compare) from your branch into `main`. Say what it changes and how you tested it.
-5. Leave the merge to me. If I ask for changes, push them to the same branch and the pull request updates on its own.
-
-**Don't edit the proposal files directly.** I'm the only one who maintains `docs/proofpath-proposal.tex` and the PDF. A PDF can't be merged, so if two people edit it at the same time, one person's work gets lost. **To suggest a change to the proposal**, [open an issue](https://github.com/JanithaIllankoon/ProofPath/issues/new) instead:
-
-1. Give it a short title, for example `proposal: clarify the end-of-route sweep`.
-2. Say which section or page it's about.
-3. Describe the change. Paste the new wording if you've written it.
-
-I'll review it, update the LaTeX source, rebuild the PDF and close the issue.
+| `apps/web` | The app (React) |
+| `services/api` | The coordinator: live status, alarms, cases and offline sync (Fastify) |
+| `packages/protocol` | What each phone signs, and the rules shared by every part |
+| `contracts/aiken` | Cardano contracts: phone registry and daily seal (Aiken) |
+| `contracts/compact` | Midnight contract: one-time collector passes (Compact) |
+| `contracts/deploy` | Tools that deploy to Cardano and seal each day |
+| `fixtures` | Made-up test accounts, keys and signed examples |
+| `staging` | Hosting the demo on a fixed address |
 
 ## Documents
 
-- [Project proposal, Draft v1.0](docs/proofpath-proposal-draft-v1.0.pdf): full design, threat model, edge cases, pilot plan, assumptions and open decisions
-- [Implementation and merge plan](docs/proofpath-implementation-plan.png): who builds what each day from 25 to 29 November, and how each day's work merges
+- [Who it's for and how it could last](docs/business-case.md): users, who pays, running costs
+- [Threat model](docs/threat-model.md): what could go wrong, what we do about it, known gaps
+- [Measurements](docs/metrics.md): real fees, test results, and what we haven't measured
+- [Walkthrough](docs/walkthrough.md): run it yourself
+- [Original proposal](docs/proofpath-proposal-draft-v1.0.pdf) and [use case diagram](docs/proofpath-uml.png): the full design from November, including parts that aren't built
+
+## What it doesn't do
+
+ProofPath proves **who confirmed** a handover. It doesn't prove a child is physically safe, and it can't stop two adults who agree to lie. It works alongside staff checks, safeguarding procedures and emergency services, and never replaces them.
+
+This is a prototype. Please don't use it with real children's details.
+
+## Team
+
+**404 Braincells**, Edith Cowan University Sri Lanka
+
+| | |
+|---|---|
+| **Hansaka Jayasuriya** (team leader) | Coordinator, alarms, cases and offline sync |
+| **Janitha Illankoon** (lead developer) | Handover protocol, Cardano and Midnight contracts |
+| **Danula Osanda** | App, offline mode, device testing and demo video |
+
+## Licence
+
+[Apache 2.0](LICENSE)
