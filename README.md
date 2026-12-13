@@ -41,6 +41,18 @@ Both phones have now signed the same handover, and each keeps its own copy. At t
 - **A record nobody can edit.** Each day is sealed on Cardano, and a parent's phone can check that their child's handovers are in it.
 - **English and Sinhala**, in the phone's browser, with nothing to install.
 
+## Screenshots
+
+On a phone, with the made-up demo data.
+
+<p>
+  <img src="assets/screenshots/welcome.jpg" width="160" alt="Welcome screen: choose Families and Staff or Developer">
+  <img src="assets/screenshots/parent.jpg" width="160" alt="Parent's page: where both children are right now and the day's steps">
+  <img src="assets/screenshots/driver.jpg" width="160" alt="Driver's route: the first home stop and its two children">
+  <img src="assets/screenshots/driver-code.jpg" width="160" alt="Driver's handover code for the parent to scan">
+  <img src="assets/screenshots/parent-sinhala.jpg" width="160" alt="Parent's page in Sinhala">
+</p>
+
 ## Who it's for
 
 | Who | What they get |
