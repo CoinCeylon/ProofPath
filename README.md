@@ -6,7 +6,11 @@
 
 A UniHack 2026 project by team **404 Braincells**, Edith Cowan University Sri Lanka. Built on **Cardano** and **Midnight**, on test networks only, with made-up data.
 
-**Demo video:** <https://www.youtube.com/watch?v=05F5SR11Kfs>
+## Demo video
+
+<a href="https://www.youtube.com/watch?v=05F5SR11Kfs"><img src="assets/demo-video-thumbnail.jpg" alt="Watch the ProofPath demo video on YouTube: who has the child right now?" width="640"></a>
+
+Click the picture to watch it on YouTube: <https://www.youtube.com/watch?v=05F5SR11Kfs>
 
 ## Contents
 
