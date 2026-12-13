@@ -21,6 +21,8 @@ import type {
   PlanEditRecord,
   Rider,
   StoreErrorResult,
+  StoreState,
+  Trip,
   TripStore,
 } from './store.js';
 
@@ -96,6 +98,26 @@ const GUARDIAN_ALLOWED_CHANGES = new Set<PlanChangeKind>([
 ]);
 
 const SCHOOL_ALLOWED_CHANGES = new Set<PlanChangeKind>(['schedule_edit', 'confirmed_absence']);
+
+function resolveActorIdForHolder(state: StoreState, trip: Trip, rider: Rider, holder: Holder): string | undefined {
+  switch (holder) {
+    case 'school':
+      return state.actors.find((a) => a.role === 'gate_staff' && a.schoolId === rider.schoolId)?.id;
+    case 'driver': {
+      const activeDrivers = new Set<string>([trip.driverId, ...(trip.substituteDriverIds ?? [])]);
+      if (rider.lastHolderActorId && activeDrivers.has(rider.lastHolderActorId)) {
+        return rider.lastHolderActorId;
+      }
+      return trip.driverId;
+    }
+    case 'guardian':
+      return rider.guardianIds[0];
+    case 'collector':
+      return rider.authorizedCollector?.collectorActorId;
+    case 'released':
+      return undefined;
+  }
+}
 
 export class IncidentService {
   private readonly store: TripStore;
@@ -1081,8 +1103,14 @@ export class IncidentService {
       if (storedCase.riderId) {
         const trip = state.trips.find((t) => t.id === storedCase.tripId);
         const rider = trip?.riders.find((r) => r.id === storedCase.riderId);
-        if (rider) {
+        if (rider && trip) {
           rider.currentHolder = input.resolvedHolder;
+          const resolvedActorId = resolveActorIdForHolder(state, trip, rider, input.resolvedHolder);
+          if (resolvedActorId) {
+            rider.lastHolderActorId = resolvedActorId;
+          } else {
+            delete rider.lastHolderActorId;
+          }
         }
       }
 

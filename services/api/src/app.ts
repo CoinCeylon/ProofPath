@@ -54,10 +54,53 @@ export interface BuildAppOptions {
   resetCode?: string | undefined;
 }
 
+const SECURITY_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "style-src-attr 'unsafe-inline'",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "media-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 // The coordinator API: seed data and contracts, enrolment and handover commits,
 // pickups and incidents, offline replay, and daily seals.
 export function buildApp(opts: BuildAppOptions = {}) {
   const app = Fastify({ logger: opts.logger ?? false });
+
+  // Harden all HTTP responses (HTML, assets, JSON, and 4xx/5xx errors) with defense-in-depth headers.
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+    reply.header('cross-origin-opener-policy', 'same-origin');
+    reply.header('cross-origin-resource-policy', 'same-origin');
+    reply.header('cross-origin-embedder-policy', 'credentialless');
+    reply.header('content-security-policy', SECURITY_CSP);
+
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    const isHttps =
+      req.protocol === 'https' ||
+      (typeof forwardedProto === 'string' && forwardedProto.split(',')[0]?.trim().toLowerCase() === 'https');
+    if (isHttps) {
+      reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
+
+    if (!reply.getHeader('cache-control')) {
+      reply.header('cache-control', 'no-store');
+    }
+
+    return payload;
+  });
 
   const store =
     opts.store ??
