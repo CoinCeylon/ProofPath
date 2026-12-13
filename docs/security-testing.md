@@ -14,11 +14,14 @@
 
 ## 1. Executive Summary
 
-- **High-risk vulnerabilities found:** **0**
-- **Access control, privacy scoping, SSRF, path traversal, token hygiene, and malformed-input handling:** **All passed** in Burp Suite manual testing.
+- **OWASP ZAP high-risk alerts:** **0**
+- **Burp Suite manual checks:** Role-scoped filtering (for a given `x-actor-id`), Koios SSRF allowlist, static path traversal protection, alert token hygiene, and malformed-input handling all behaved as expected.
+- **Open prototype auth gaps (known, not fixed in this prototype; see `docs/threat-model.md`):**
+  - **Reads trust `x-actor-id` with no login:** Any caller who can reach the server can send another account's `x-actor-id` (for example, claiming to be another guardian or reviewer) and read that account's data.
+  - **Demo signing keys are public:** State-changing writes verify Ed25519 signatures, but the demo actor and issuer private keys in `fixtures/keys.json` are committed publicly in this repository so anyone can run the demo. Anyone with the repo can sign valid requests for those demo accounts until real per-device / per-issuer private keys and authenticated sessions replace them.
 - **Findings fixed in this PR:**
   1. Added defense-in-depth HTTP security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, `Cross-Origin-Embedder-Policy`, conditional `Strict-Transport-Security`) and `Cache-Control: no-store` on `/api/*` and error responses in `services/api/src/app.ts`.
-  2. Fixed the coordinator `resolveCase` bug noted in `docs/walkthrough-29nov.md` (`trip-20261210-7`), where resolving a rider's case updated `rider.currentHolder` without updating/clearing `rider.lastHolderActorId`.
+  2. Fixed the coordinator `resolveCase` bug noted in `docs/walkthrough.md` (`trip-20261210-7`), where resolving a rider's case updated `rider.currentHolder` without updating/clearing `rider.lastHolderActorId`.
 
 ---
 
@@ -50,26 +53,29 @@ All 6 targeted application security tests were executed via **Burp Suite Communi
 
 | # | Security Test | Request Sent | Observed Response | Result |
 |---|---|---|---|---|
-| 1 | Role spoofing | `GET /api/trips/trip-demo-1/roster` with `x-actor-id: guardian-1`, `x-role: reviewer` | `403 Forbidden` — `{"error":"role_mismatch","message":"Claimed role does not match actor registration"}` | **PASS** |
-| 2 | Cross-family privacy / IDOR | `GET /api/trips/trip-demo-1/roster` with `x-actor-id: guardian-1` | `200 OK` — scoped strictly to `school-a`, `child-1`, `child-2` (`child-3`, `child-4`, `school-b` excluded) | **PASS** |
+| 1 | Role header consistency | `GET /api/trips/trip-demo-1/roster` with `x-actor-id: guardian-1`, `x-role: reviewer` | `403 Forbidden` — `{"error":"role_mismatch","message":"Claimed role does not match actor registration"}` | **PASS** (header mismatch rejected; see auth gap note below) |
+| 2 | Role-scoped roster filtering | `GET /api/trips/trip-demo-1/roster` with `x-actor-id: guardian-1` | `200 OK` — scoped strictly to `school-a`, `child-1`, `child-2` (`child-3`, `child-4`, `school-b` excluded) | **PASS** (scoped per `x-actor-id`; see auth gap note below) |
 | 3a | Koios proxy SSRF | `POST /chain/koios-preprod/tip` | `404 Not Found` — `{"error":"not_found","message":"Not a chain read the app makes"}` | **PASS** |
 | 3b | Static file path traversal | `GET /..%2F..%2Fpackage.json` | `404 Not Found` — `{"error":"not_found","message":"No such file"}` | **PASS** |
 | 4 | Alert / secret token hygiene | `GET /api/alerts?tripId=trip-demo-1` with `x-actor-id: reviewer-1` | `200 OK` — zero `ackToken` or `token=` secret material returned | **PASS** |
 | 5 | Malformed handover crash check | `POST /api/handovers` as `driver-1` with `{"offer":{"children":[null],"event":"H1","tripId":"trip-demo-1"},"ret":{}}` | `400 Bad Request` — `{"error":"malformed",...}` (no `500` crash) | **PASS** |
 | 6 | HTTP response headers check | `GET /` | Missing CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP/COEP | **FINDING -> FIXED** |
 
+> **Important auth boundary note:** Tests 1 and 2 verify server-side scoping once an actor ID is provided, **not** authentication. Because read endpoints trust `x-actor-id` directly without a login/session token, anyone who can reach the server can pass `x-actor-id: guardian-2` (or `reviewer-1`) to read that actor's data. Similarly, while signed writes verify Ed25519 signatures, the demo private keys in `fixtures/keys.json` are public in this repository.
+
 ---
 
 ## 4. Related Coordinator Fix Included
 
-- **Walkthrough finding (`docs/walkthrough-29nov.md`, `trip-20261210-7`):** After `POST /api/cases/:caseId/resolve` resolved a missing-rider case to `school`, `rider.currentHolder` updated to `'school'` while `rider.lastHolderActorId` remained `'driver-1'`, rendering `"school (driver-1)"` and `"With: driver-1"` on the guardian page.
+- **Walkthrough finding (`docs/walkthrough.md`, `trip-20261210-7`):** After `POST /api/cases/:caseId/resolve` resolved a missing-rider case to `school`, `rider.currentHolder` updated to `'school'` while `rider.lastHolderActorId` remained `'driver-1'`, rendering `"school (driver-1)"` and `"With: driver-1"` on the guardian page.
 - **Fix (`services/api/src/incidents.ts`):** Added `resolveActorIdForHolder(...)` in `resolveCase` so `rider.lastHolderActorId` updates to the matching school gate actor (`gate-b`), active driver, guardian, or authorized collector — and is cleared when resolved to `'released'` or when no matching actor exists.
 
 ---
 
 ## 5. Automated Verification & Prototype Boundaries
 
-- **Regression tests:** `services/api/src/security.test.ts` verifies all HTTP security headers (HTML, immutable assets, API JSON, 404 responses, and HTTPS `X-Forwarded-Proto` HSTS), role spoofing, cross-family IDOR, Koios SSRF, path traversal, alert secret hygiene, malformed handover rejection, and `resolveCase` `lastHolderActorId` updates.
-- **Documented testnet prototype boundaries:**
-  - Read endpoints accept `x-actor-id` demo headers for local/staging role switching; all state-changing custody handovers, gate batches, plan edits, route closes, and case resolutions require verified **Ed25519** signatures from active enrolled keys (`fixtures/keys.json` / phone PIN-encrypted keys).
-  - Public Cardano Preprod seal transactions carry only salted child commitments (`saltedRef`), Merkle roots, and gate batch timestamps — never child names, grades, or guardian contact details.
+- **Regression tests:** `services/api/src/security.test.ts` verifies all HTTP security headers (HTML, immutable assets, API JSON, 404 responses, and HTTPS `X-Forwarded-Proto` HSTS), role header mismatch rejection, role-scoped roster filtering, Koios SSRF, path traversal, alert secret hygiene, malformed handover rejection, and `resolveCase` `lastHolderActorId` updates.
+- **Documented testnet prototype boundaries (see also `docs/threat-model.md`):**
+  - **No real login on reads:** Read endpoints trust the `x-actor-id` header without authentication, so any caller can claim to be another guardian, gate staff member, or reviewer and read their data. Real authentication and session tokens are required before any real family data is stored.
+  - **Public demo keys on writes:** State-changing custody handovers, gate batches, plan edits, route closes, and case resolutions require valid **Ed25519** signatures from active enrolled keys, but the seeded demo actor and issuer private keys in `fixtures/keys.json` are public in this repository. Real deployments must generate non-committed per-device and per-issuer keys.
+  - **Public gate batch times on chain:** Public Cardano Preprod seal transactions carry only salted child commitments (`saltedRef`), Merkle roots, and gate batch timestamps — never child names, grades, or guardian contact details.
