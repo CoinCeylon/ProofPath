@@ -22,6 +22,7 @@ import { CollectorPage } from './CollectorPage.js';
 import { cachedActors, saveActors } from './device/actorCache.js';
 import { KeyRegistrationNotice } from './device/KeyRegistrationNotice.js';
 import { ResetPhoneButton } from './device/ResetPhoneButton.js';
+import { ResetServerButton } from './device/ResetServerButton.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
@@ -597,6 +598,7 @@ export function App() {
             {devMode ? (
               <div className="check-list">
                 <ResetPhoneButton />
+                <ResetServerButton />
                 <Button size="full" variant="dev" onClick={exitDeveloperMode}>
                   {t("Exit Developer Mode")}
                 </Button>

@@ -153,6 +153,11 @@ export const sinhala: Readonly<Record<string, string>> = {
   "Erase Everything": "ඔක්කොම මකන්න",
   "Erasing…": "මකනවා…",
   "Close ProofPath in your other tabs, then try again.": "අනිත් tab වල ProofPath වහලා ආයෙ උත්සාහ කරන්න.",
+  "Reset Server": "Server එක Reset කරන්න",
+  "This clears every handover, case, alert and linked phone on the server for everyone, and resets this phone too. Other phones then need Reset This Phone. You can't undo this.":
+    "මේකෙන් server එකේ හැම භාරදීමක්ම, case, alert සහ link කරපු phones ඔක්කොටම මැකෙනවා, මේ phone එකත් reset වෙනවා. අනිත් phones වල පස්සේ ‘මේ Phone එක Reset කරන්න’ ඔබන්න ඕනේ. මේක ආපහු හරවන්න බෑ.",
+  "Reset Code": "Reset Code එක",
+  "Wrong reset code.": "Reset code එක වැරදියි.",
   "Welcome": "ආයුබෝවන්",
   "Choose Your Workspace": "ඔබේ කොටස තෝරන්න",
   "Families & Staff": "පවුල් සහ කාර්ය මණ්ඩලය",

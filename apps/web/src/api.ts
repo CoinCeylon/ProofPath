@@ -136,6 +136,20 @@ export function fetchRoster(actor: Actor, tripId: string): Promise<RosterRespons
   });
 }
 
+/** Whether Developer mode's Reset Server is turned on (RESET_CODE on the coordinator). */
+export function fetchServerResetStatus(): Promise<{ enabled: boolean }> {
+  return fetchJson<{ enabled: boolean }>('/api/dev/reset');
+}
+
+/** Puts the coordinator back to the trip's seed: every handover, case and linked phone is cleared. */
+export function resetServer(code: string): Promise<{ reset: true; trips: string[] }> {
+  return fetchJson<{ reset: true; trips: string[] }>('/api/dev/reset', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
 export function fetchStagingConfig(): Promise<StagingStatus> {
   return fetchJson<StagingStatus>('/api/staging/config');
 }

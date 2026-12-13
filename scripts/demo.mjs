@@ -78,6 +78,7 @@ start('coordinator', ['--import', 'tsx', 'services/api/src/server.ts'], {
     PASS_PROOF_CHAIN: 'local',
     PASS_PROOF_WORKER_MS: '3000',
     SMS_PROVIDER: 'mock',
+    RESET_CODE: '',
     PUBLIC_ORIGIN: '',
   },
 });

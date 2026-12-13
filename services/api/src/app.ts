@@ -8,6 +8,7 @@ import { ReplayService } from './replay.js';
 import { registerAlertRoutes } from './routes/alerts.js';
 import { registerContractRoutes } from './routes/contracts.js';
 import { registerCustodyRoutes } from './routes/custody.js';
+import { registerDevResetRoutes } from './routes/dev-reset.js';
 import { registerEnrolmentRoutes } from './routes/enrolment.js';
 import { registerIncidentRoutes } from './routes/incidents.js';
 import { registerPassProofRoutes } from './routes/pass-proof.js';
@@ -49,6 +50,8 @@ export interface BuildAppOptions {
   preprodSealRunPath?: string | undefined;
   /** The built PWA (apps/web/dist) to serve on this origin, with its Koios chain reader. Off unless given. */
   web?: { distPath: string; chainFetch?: typeof fetch | undefined } | undefined;
+  /** Turns on Developer mode's Reset Server (routes/dev-reset.ts). Defaults to RESET_CODE. */
+  resetCode?: string | undefined;
 }
 
 // The coordinator API: seed data and contracts, enrolment and handover commits,
@@ -202,6 +205,10 @@ export function buildApp(opts: BuildAppOptions = {}) {
   registerSealRoutes(app, store, seals, replay);
   registerContractRoutes(app);
   registerStagingRoutes(app, store, stagingConfig);
+  registerDevResetRoutes(app, store, {
+    code: 'resetCode' in opts ? opts.resetCode : process.env.RESET_CODE,
+    reseed: () => store.seed(loadSeedDataset(opts.fixturesPath), loadRegistryDataset(opts.registryFixturePath)),
+  });
   if (opts.web) {
     registerWebRoutes(app, opts.web.distPath);
     registerChainForward(app, opts.web.chainFetch);

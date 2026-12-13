@@ -31,6 +31,7 @@ Copy `.env.example` to `.env` and fill in:
 | `STORE_SECRET` | A random 32-byte hex secret. It encrypts the trip store |
 | `PASS_PROOF_CHAIN` | `live` for real Midnight proofs (needs the proof server in Docker and a funded wallet, see `contracts/compact/README.md`). Leave it out to use the compiled contract in memory |
 | `VAPID_*`, `SMS_*` | Real push and SMS. The **Checks** tab in Developer mode lists what's still missing |
+| `RESET_CODE` | Optional. A code of 12 characters or more that turns on **Reset Server** in Developer mode. Leave it out to keep it off |
 
 ## Each time: start it
 
@@ -41,6 +42,8 @@ Make a fresh trip with `node --import tsx staging/dated-seed.ts` and put the two
 ```
 
 It refuses uncommitted changes, checks `.env` without printing any values, starts the proof server if `PASS_PROOF_CHAIN=live`, runs the tests, builds the app, starts the coordinator in the background, and waits until it answers locally and at `PUBLIC_ORIGIN`. The log is `staging/coordinator.log`. With real Midnight proofs, the wallet syncs for about an hour before collector passes work; everything else works straight away.
+
+To run the same trip again, open Developer mode, choose **Reset Server** and type the `RESET_CODE`: every handover, case and linked phone is cleared, with no restart. Then **Reset This Phone** on each phone. Once the trip has a collector pass or a seal, it can't be run again on chain, so the reset refuses: make a new trip instead.
 
 To stop it:
 
