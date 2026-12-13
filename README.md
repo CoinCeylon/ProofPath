@@ -6,7 +6,7 @@
 
 A UniHack 2026 project by team **404 Braincells**, Edith Cowan University Sri Lanka. Built on **Cardano** and **Midnight**, on test networks only, with made-up data.
 
-<!-- Demo video: add the link here -->
+**Demo video:** <https://www.youtube.com/watch?v=05F5SR11Kfs>
 
 ## Project overview
 

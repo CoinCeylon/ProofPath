@@ -1,7 +1,7 @@
 {
   "_note": "The release pin. Every copy of these values (web app, API fixtures, deploy and Midnight run records, toolchain) is checked against this file by contracts/deploy/src/release.test.ts. A commit can't hold its own hash, so the released commit is the git tag below, made when status becomes released.",
   "name": "UniHack 2026 release",
-  "status": "candidate",
+  "status": "released",
   "tag": "release-unihack2026",
   "network": "preprod",
   "toolchain": {
