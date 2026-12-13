@@ -8,6 +8,21 @@ A UniHack 2026 project by team **404 Braincells**, Edith Cowan University Sri La
 
 **Demo video:** <https://www.youtube.com/watch?v=05F5SR11Kfs>
 
+## Contents
+
+- [Project overview](#project-overview): the problem and our solution
+- [Key features](#key-features)
+- [Screenshots](#screenshots)
+- [Who it's for](#who-its-for)
+- [Technical overview](#technical-overview): [how Cardano and Midnight are used](#how-cardano-and-midnight-are-used), [technologies](#technologies)
+- [What's built](#whats-built): [see it on chain](#see-it-on-chain)
+- [Viability and sustainability](#viability-and-sustainability)
+- [Set up and test it](#set-up-and-test-it): [install and start](#1-install-and-start), [run the tests](#5-run-the-automated-tests), [if something doesn't work](#if-something-doesnt-work)
+- [What's in this repository](#whats-in-this-repository)
+- [Documents](#documents)
+- [What it doesn't do](#what-it-doesnt-do)
+- [Team](#team) · [Licence](#licence)
+
 ## Project overview
 
 ### The problem
