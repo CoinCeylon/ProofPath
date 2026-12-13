@@ -147,6 +147,12 @@ export const sinhala: Readonly<Record<string, string>> = {
   "Switch": "මාරු වෙන්න",
   "Loading test page…": "Test පිටුව විවෘත වෙනවා…",
   "Exit Developer Mode": "Developer Mode එකෙන් ඉවත් වෙන්න",
+  "Reset This Phone": "මේ Phone එක Reset කරන්න",
+  "This erases this phone's account, key, PIN, collector passes and any handovers it hasn't sent. The coordinator keeps its records. You can't undo this.":
+    "මේ phone එකේ account එක, key එක, PIN එක, collector passes සහ තාම යවපු නැති භාරදීම් මැකෙනවා. Coordinator එකේ වාර්තා එහෙමම තියෙනවා. මේක ආපහු හරවන්න බෑ.",
+  "Erase Everything": "ඔක්කොම මකන්න",
+  "Erasing…": "මකනවා…",
+  "Close ProofPath in your other tabs, then try again.": "අනිත් tab වල ProofPath වහලා ආයෙ උත්සාහ කරන්න.",
   "Welcome": "ආයුබෝවන්",
   "Choose Your Workspace": "ඔබේ කොටස තෝරන්න",
   "Families & Staff": "පවුල් සහ කාර්ය මණ්ඩලය",

@@ -21,6 +21,7 @@ import { isInviteHash } from './collector/passApi.js';
 import { CollectorPage } from './CollectorPage.js';
 import { cachedActors, saveActors } from './device/actorCache.js';
 import { KeyRegistrationNotice } from './device/KeyRegistrationNotice.js';
+import { ResetPhoneButton } from './device/ResetPhoneButton.js';
 import { lockActiveSigner, useActiveSigner } from './device/session.js';
 import { DriverPage } from './DriverPage.js';
 import { EnrolPage } from './EnrolPage.js';
@@ -594,9 +595,12 @@ export function App() {
         {!ackLink && (mode !== null || devMode || route === 'collector') && (
           <footer className="app-footer">
             {devMode ? (
-              <Button size="full" variant="dev" onClick={exitDeveloperMode}>
-                {t("Exit Developer Mode")}
-              </Button>
+              <div className="check-list">
+                <ResetPhoneButton />
+                <Button size="full" variant="dev" onClick={exitDeveloperMode}>
+                  {t("Exit Developer Mode")}
+                </Button>
+              </div>
             ) : (
               <div className={currentActor ? 'btn-grid-2' : ''}>
                 <Button size="full" variant="ghost" onClick={enterDeveloperMode}>
