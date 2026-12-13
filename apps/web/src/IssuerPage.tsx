@@ -7,7 +7,9 @@ import { pendingReplacement } from './device/replaceKey.js';
 import { fingerprint } from './device/session.js';
 import { ApprovalsSection } from './issuer/ApprovalsSection.js';
 import { CredentialsSection } from './issuer/CredentialsSection.js';
-import { DEV_CODE_TOOLS } from './handover/DevCodeTools.js';
+// Only the issuers list: the made-up van company and school keys. The test
+// accounts' and phones' keys in the same file stay out of the app.
+import { issuers as testIssuers } from '@proofpath/fixtures/keys.json';
 import { IssueSection } from './issuer/IssueSection.js';
 import { explain, issuerPublicKeyFor } from './issuer/issuers.js';
 import {
@@ -60,14 +62,14 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
 
   useEffect(() => () => forgetKey(), []);
 
-  /** Development builds only: signs as one of the made-up issuers in fixtures/keys.json. */
-  async function applyTestIssuer(issuerId: string) {
-    // Checked here too, so a production build never includes the test keys.
-    if (import.meta.env.DEV) {
-      const { default: keys } = await import('@proofpath/fixtures/keys.json');
-      const secret = keys.issuers.find((i) => i.issuerId === issuerId)?.secretKeyHex;
-      if (secret) applyKey(secret);
-    }
+  /**
+   * Signs as one of the made-up issuers in fixtures/keys.json. These keys are
+   * public in the repository already (staging/README.md), so the buttons are in
+   * every build: setting up a test phone on staging needs no pasted key.
+   */
+  function applyTestIssuer(issuerId: string) {
+    const secret = testIssuers.find((i) => i.issuerId === issuerId)?.secretKeyHex;
+    if (secret) applyKey(secret);
   }
 
   function applyKey(input = keyInput) {
@@ -161,19 +163,17 @@ export function IssuerPage({ actor = null }: { actor?: Actor | null }) {
                 <Button size="action" variant="primary" disabled={keyInput.trim().length === 0} onClick={() => applyKey()}>
                   {t("Use Key")}
                 </Button>
-                {DEV_CODE_TOOLS && (
-                  <div className="trip-actions">
-                    {[
-                      ['operator-1', 'Van Company Test Key'],
-                      ['school-a', 'School A Test Key'],
-                      ['school-b', 'School B Test Key'],
-                    ].map(([id, label]) => (
-                      <Button key={id} size="action" variant="dev" onClick={() => void applyTestIssuer(id!)}>
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
-                )}
+                <div className="trip-actions">
+                  {[
+                    ['operator-1', 'Van Company Test Key'],
+                    ['school-a', 'School A Test Key'],
+                    ['school-b', 'School B Test Key'],
+                  ].map(([id, label]) => (
+                    <Button key={id} size="action" variant="dev" onClick={() => applyTestIssuer(id!)}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
